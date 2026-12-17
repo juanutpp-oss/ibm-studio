@@ -1,0 +1,343 @@
+import { createStore } from 'zustand/vanilla';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import {
+  type AppNotification, type AudioConsoleProfile, type AvailabilityStatus, type ChurchEvent, type DmxFixture, type DmxScene,
+  type EventAvailability, type EventSchedule, type ID, type Ministry, type PhotoPreset, type Position, type ProjectionTheme,
+  type ScheduleStatus, type ServiceItem, type Song, type User,
+  SEED_AUDIO_PROFILES, SEED_AVAILABILITIES, SEED_EVENTS, SEED_FIXTURES, SEED_MINISTRIES, SEED_POSITIONS, SEED_PRESETS,
+  SEED_SCENES, SEED_SCHEDULES, SEED_SERVICE_ITEMS, SEED_SONGS, SEED_THEMES, SEED_USERS,
+  expandRecurrence, pollTitle, reorder, uid,
+} from '@ibm/core';
+import type { OutboxEntry, Remote, RemoteChange, TableName } from './remote';
+
+type CollectionKey =
+  | 'users' | 'events' | 'availabilities' | 'schedules' | 'serviceItems' | 'songs' | 'themes' | 'presets'
+  | 'fixtures' | 'scenes' | 'audioProfiles' | 'notifications';
+
+const TABLE_OF: Record<CollectionKey, TableName> = {
+  users: 'users', events: 'events', availabilities: 'event_availabilities', schedules: 'event_schedules',
+  serviceItems: 'service_items', songs: 'songs', themes: 'projection_themes', presets: 'photo_presets',
+  fixtures: 'dmx_fixtures', scenes: 'dmx_scenes', audioProfiles: 'audio_console_profiles', notifications: 'notifications',
+};
+const KEY_OF = Object.fromEntries(Object.entries(TABLE_OF).map(([k, v]) => [v, k])) as Record<TableName, CollectionKey>;
+
+export interface Settings {
+  whatsapp: { instance_name: string; group_name: string; group_jid: string; connection_status: 'connected' | 'disconnected' };
+  terabox: { root_share_url: string; account_email: string; connected: boolean };
+  dmx: { output: 'none' | 'artnet' | 'sacn' | 'usb'; target_ip: string; universe: number; fps: number };
+  cloud: { supabase_url: string; supabase_anon_key: string; bot_url: string };
+}
+
+export interface LiveState {
+  eventId: ID | null;
+  itemIndex: number;
+  itemStartedAt: number | null; // ms epoch
+  serviceStartedAt: number | null;
+}
+
+export interface StudioData {
+  users: User[];
+  ministries: Ministry[];
+  positions: Position[];
+  events: ChurchEvent[];
+  availabilities: EventAvailability[];
+  schedules: EventSchedule[];
+  serviceItems: ServiceItem[];
+  songs: Song[];
+  themes: ProjectionTheme[];
+  presets: PhotoPreset[];
+  fixtures: DmxFixture[];
+  scenes: DmxScene[];
+  audioProfiles: AudioConsoleProfile[];
+  notifications: AppNotification[];
+  settings: Settings;
+  currentUserId: ID;
+  activeEventId: ID | null;
+  live: LiveState;
+  outbox: OutboxEntry[];
+  online: boolean;
+  lastSyncAt: number | null;
+}
+
+export interface StudioActions {
+  setCurrentUser(id: ID): void;
+  setActiveEvent(id: ID | null): void;
+  // Eventos
+  createEvent(input: Omit<ChurchEvent, 'id' | 'status'> & { status?: ChurchEvent['status'] }): ChurchEvent;
+  updateEvent(id: ID, patch: Partial<ChurchEvent>): void;
+  deleteEvent(id: ID): void;
+  generateOccurrences(id: ID, count?: number): ChurchEvent[];
+  // Disponibilidade (WhatsApp ou app)
+  setAvailability(eventId: ID, userId: ID, status: AvailabilityStatus, source?: EventAvailability['source']): void;
+  // Escala
+  assign(eventId: ID, positionId: ID, userId: ID): EventSchedule;
+  unassign(scheduleId: ID): void;
+  respondSchedule(scheduleId: ID, status: ScheduleStatus, reason?: string): void;
+  // Liturgia
+  addServiceItem(eventId: ID, item: Partial<ServiceItem> & Pick<ServiceItem, 'title' | 'type'>): void;
+  updateServiceItem(id: ID, patch: Partial<ServiceItem>): void;
+  removeServiceItem(id: ID): void;
+  moveServiceItem(eventId: ID, from: number, to: number): void;
+  // Coleções genéricas
+  upsert<K extends CollectionKey>(key: K, row: StudioData[K][number]): void;
+  remove(key: CollectionKey, id: ID): void;
+  // Notificações
+  notify(title: string, body: string, eventId?: ID): void;
+  markAllRead(): void;
+  // Configurações / ao vivo
+  updateSettings<S extends keyof Settings>(section: S, patch: Partial<Settings[S]>): void;
+  setLive(patch: Partial<LiveState>): void;
+  // Sincronização
+  attachRemote(remote: Remote | null): Promise<void>;
+  flushOutbox(): Promise<void>;
+  applyRemoteChange(c: RemoteChange): void;
+  resetDemo(): void;
+}
+
+export type StudioState = StudioData & StudioActions;
+
+export function initialData(): StudioData {
+  return {
+    users: SEED_USERS, ministries: SEED_MINISTRIES, positions: SEED_POSITIONS, events: SEED_EVENTS,
+    availabilities: SEED_AVAILABILITIES, schedules: SEED_SCHEDULES, serviceItems: SEED_SERVICE_ITEMS, songs: SEED_SONGS,
+    themes: SEED_THEMES, presets: SEED_PRESETS, fixtures: SEED_FIXTURES, scenes: SEED_SCENES, audioProfiles: SEED_AUDIO_PROFILES,
+    notifications: [
+      { id: 'n_seed', title: 'Bem-vindo ao IBM Studio', body: 'Modo demonstração: os dados ficam salvos neste navegador.', created_at: new Date().toISOString(), read: false },
+    ],
+    settings: {
+      whatsapp: { instance_name: 'ibm-studio', group_name: 'Escala IBM', group_jid: '', connection_status: 'disconnected' },
+      terabox: { root_share_url: 'https://1024terabox.com/s/17us0RjyZc-mhHmB-cD8btg', account_email: '', connected: false },
+      dmx: { output: 'none', target_ip: '255.255.255.255', universe: 0, fps: 44 },
+      cloud: { supabase_url: '', supabase_anon_key: '', bot_url: '' },
+    },
+    currentUserId: 'usr_marcos',
+    activeEventId: 'evt_dom20',
+    live: { eventId: null, itemIndex: 0, itemStartedAt: null, serviceStartedAt: null },
+    outbox: [],
+    online: true,
+    lastSyncAt: null,
+  };
+}
+
+const hasLocalStorage = () => {
+  try { return typeof localStorage !== 'undefined'; } catch { return false; }
+};
+
+let remote: Remote | null = null;
+let unsubscribeRemote: (() => void) | null = null;
+
+export function createStudioStore(opts: { persistKey?: string } = {}) {
+  const store = createStore<StudioState>()(
+    persist(
+      (set, get) => {
+        function push(op: 'upsert' | 'delete', key: CollectionKey, row?: Record<string, unknown>, rowId?: ID) {
+          const table = TABLE_OF[key];
+          if (key === 'notifications') return; // notificações locais não sobem
+          const entry: OutboxEntry = { id: uid('ob'), op, table, row, rowId, at: Date.now() };
+          if (!remote) { set((s) => ({ outbox: [...s.outbox, entry].slice(-2000) })); return; }
+          const p = op === 'upsert' ? remote.upsert(table, row!) : remote.remove(table, rowId!);
+          p.then(() => set({ online: true, lastSyncAt: Date.now() })).catch(() => set((s) => ({ online: false, outbox: [...s.outbox, entry] })));
+        }
+
+        function upsertLocal<K extends CollectionKey>(key: K, row: StudioData[K][number]) {
+          set((s) => {
+            const list = s[key] as { id: ID }[];
+            const r = row as { id: ID };
+            const idx = list.findIndex((x) => x.id === r.id);
+            const next = idx >= 0 ? list.map((x, i) => (i === idx ? r : x)) : [...list, r];
+            return { [key]: next } as Partial<StudioState>;
+          });
+        }
+        function removeLocal(key: CollectionKey, id: ID) {
+          set((s) => ({ [key]: (s[key] as { id: ID }[]).filter((x) => x.id !== id) }) as Partial<StudioState>);
+        }
+        function save<K extends CollectionKey>(key: K, row: StudioData[K][number]) {
+          upsertLocal(key, row);
+          push('upsert', key, row as unknown as Record<string, unknown>);
+        }
+        function drop(key: CollectionKey, id: ID) {
+          removeLocal(key, id);
+          push('delete', key, undefined, id);
+        }
+
+        return {
+          ...initialData(),
+
+          setCurrentUser: (id) => set({ currentUserId: id }),
+          setActiveEvent: (id) => set({ activeEventId: id }),
+
+          createEvent(input) {
+            const ev: ChurchEvent = { status: 'published', ...input, id: uid('evt') } as ChurchEvent;
+            save('events', ev);
+            const title = pollTitle(ev);
+            if (remote?.requestPoll) {
+              remote.requestPoll(ev.id).catch(() => get().notify('Falha ao enviar enquete', `Não foi possível enviar "${title}" ao grupo. Tente reenviar.`, ev.id));
+            } else {
+              // Modo demonstração: simula o disparo do bot.
+              save('events', { ...ev, whatsapp_poll_id: uid('demo_poll') });
+            }
+            get().notify('Enquete enviada', `"${title}" enviada ao grupo ${get().settings.whatsapp.group_name}: ( ) Vou estar · ( ) Não posso ir`, ev.id);
+            return ev;
+          },
+          updateEvent(id, patch) {
+            const ev = get().events.find((e) => e.id === id);
+            if (ev) save('events', { ...ev, ...patch });
+          },
+          deleteEvent(id) {
+            drop('events', id);
+            for (const s of get().schedules.filter((x) => x.event_id === id)) removeLocal('schedules', s.id);
+            for (const s of get().serviceItems.filter((x) => x.event_id === id)) removeLocal('serviceItems', s.id);
+            for (const a of get().availabilities.filter((x) => x.event_id === id)) removeLocal('availabilities', a.id);
+            if (get().activeEventId === id) set({ activeEventId: null });
+          },
+          generateOccurrences(id, count = 4) {
+            const ev = get().events.find((e) => e.id === id);
+            if (!ev?.recurrence_rule) return [];
+            const dates = expandRecurrence(ev.date_time, ev.recurrence_rule, count + 1).slice(1);
+            const existing = new Set(get().events.filter((e) => e.title === ev.title).map((e) => e.date_time));
+            const created: ChurchEvent[] = [];
+            for (const d of dates) {
+              if (existing.has(d)) continue;
+              created.push(get().createEvent({ ...ev, date_time: d, recurrence_rule: undefined, whatsapp_poll_id: undefined }));
+            }
+            return created;
+          },
+
+          setAvailability(eventId, userId, status, source = 'app') {
+            const prev = get().availabilities.find((a) => a.event_id === eventId && a.user_id === userId);
+            const row: EventAvailability = { id: prev?.id ?? uid('av'), event_id: eventId, user_id: userId, status, source, updated_at: new Date().toISOString() };
+            save('availabilities', row);
+            const user = get().users.find((u) => u.id === userId);
+            const ev = get().events.find((e) => e.id === eventId);
+            if (user && ev && prev?.status !== status) {
+              const label = status === 'available' ? 'Vou estar ✅' : status === 'unavailable' ? 'Não posso ir ❌' : 'removeu o voto (Incerto)';
+              get().notify('Disponibilidade atualizada', `${user.name}: ${label} — ${pollTitle(ev)}`, eventId);
+            }
+          },
+
+          assign(eventId, positionId, userId) {
+            const row: EventSchedule = { id: uid('sch'), event_id: eventId, user_id: userId, position_id: positionId, status: 'pending' };
+            save('schedules', row);
+            return row;
+          },
+          unassign: (id) => drop('schedules', id),
+          respondSchedule(id, status, reason) {
+            const s = get().schedules.find((x) => x.id === id);
+            if (!s) return;
+            save('schedules', { ...s, status, decline_reason: status === 'declined' ? reason : undefined });
+            const user = get().users.find((u) => u.id === s.user_id);
+            const ev = get().events.find((e) => e.id === s.event_id);
+            if (user && ev) get().notify(status === 'confirmed' ? 'Escala confirmada' : 'Escala recusada', `${user.name} ${status === 'confirmed' ? 'confirmou' : 'recusou'} — ${pollTitle(ev)}${reason ? ` (${reason})` : ''}`, ev.id);
+          },
+
+          addServiceItem(eventId, item) {
+            const list = get().serviceItems.filter((i) => i.event_id === eventId);
+            save('serviceItems', { duration_sec: 300, ...item, id: uid('si'), event_id: eventId, order_index: list.length } as ServiceItem);
+          },
+          updateServiceItem(id, patch) {
+            const it = get().serviceItems.find((x) => x.id === id);
+            if (it) save('serviceItems', { ...it, ...patch });
+          },
+          removeServiceItem(id) {
+            const it = get().serviceItems.find((x) => x.id === id);
+            drop('serviceItems', id);
+            if (it) {
+              const rest = get().serviceItems.filter((x) => x.event_id === it.event_id).sort((a, b) => a.order_index - b.order_index);
+              rest.forEach((x, i) => x.order_index !== i && save('serviceItems', { ...x, order_index: i }));
+            }
+          },
+          moveServiceItem(eventId, from, to) {
+            const list = get().serviceItems.filter((i) => i.event_id === eventId);
+            for (const x of reorder(list, from, to)) save('serviceItems', x);
+          },
+
+          upsert: (key, row) => save(key, row),
+          remove: (key, id) => drop(key, id),
+
+          notify(title, body, eventId) {
+            const n: AppNotification = { id: uid('n'), title, body, event_id: eventId, created_at: new Date().toISOString(), read: false };
+            set((s) => ({ notifications: [n, ...s.notifications].slice(0, 200) }));
+            notificationListeners.forEach((l) => l(n));
+          },
+          markAllRead: () => set((s) => ({ notifications: s.notifications.map((n) => ({ ...n, read: true })) })),
+
+          updateSettings(section, patch) {
+            set((s) => ({ settings: { ...s.settings, [section]: { ...s.settings[section], ...patch } } }));
+          },
+          setLive: (patch) => set((s) => ({ live: { ...s.live, ...patch } })),
+
+          async attachRemote(r) {
+            unsubscribeRemote?.();
+            unsubscribeRemote = null;
+            remote = r;
+            if (!r) return;
+            await get().flushOutbox();
+            try {
+              const data = await r.pullAll();
+              const patch: Partial<StudioData> = {};
+              for (const [table, rows] of Object.entries(data) as [TableName, Record<string, unknown>[]][]) {
+                if (rows?.length) (patch as Record<string, unknown>)[KEY_OF[table]] = rows;
+              }
+              set({ ...patch, online: true, lastSyncAt: Date.now() });
+            } catch {
+              set({ online: false });
+            }
+            unsubscribeRemote = r.subscribe((c) => get().applyRemoteChange(c));
+          },
+          async flushOutbox() {
+            if (!remote) return;
+            const pending = [...get().outbox];
+            const failed: OutboxEntry[] = [];
+            for (const e of pending) {
+              try {
+                if (e.op === 'upsert') await remote.upsert(e.table, e.row!);
+                else await remote.remove(e.table, e.rowId!);
+              } catch { failed.push(e); }
+            }
+            set({ outbox: failed, online: failed.length === 0, lastSyncAt: Date.now() });
+          },
+          applyRemoteChange(c) {
+            const key = KEY_OF[c.table];
+            if (!key) return;
+            if (c.type === 'delete' && c.rowId) { removeLocal(key, c.rowId); return; }
+            if (!c.row) return;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const row = c.row as any;
+            if (key === 'availabilities') {
+              const a = row as EventAvailability;
+              const prev = get().availabilities.find((x) => x.id === a.id);
+              upsertLocal(key, row);
+              if (prev?.status !== a.status) {
+                const user = get().users.find((u) => u.id === a.user_id);
+                const ev = get().events.find((e) => e.id === a.event_id);
+                if (user && ev) get().notify('Disponibilidade (WhatsApp)', `${user.name}: ${a.status === 'available' ? 'Vou estar ✅' : a.status === 'unavailable' ? 'Não posso ir ❌' : '(Incerto)'} — ${pollTitle(ev)}`, ev.id);
+              }
+              return;
+            }
+            upsertLocal(key, row);
+          },
+          resetDemo: () => set({ ...initialData() }),
+        };
+      },
+      {
+        name: opts.persistKey ?? 'ibm-studio-data',
+        version: 1,
+        storage: hasLocalStorage() ? createJSONStorage(() => localStorage) : undefined,
+        partialize: (s) => {
+          const { online: _o, ...rest } = s;
+          return Object.fromEntries(Object.entries(rest).filter(([, v]) => typeof v !== 'function')) as Partial<StudioState>;
+        },
+      },
+    ),
+  );
+  return store;
+}
+
+type NotificationListener = (n: AppNotification) => void;
+const notificationListeners = new Set<NotificationListener>();
+export function onNotification(l: NotificationListener): () => void {
+  notificationListeners.add(l);
+  return () => notificationListeners.delete(l);
+}
+
+export type StudioStore = ReturnType<typeof createStudioStore>;
