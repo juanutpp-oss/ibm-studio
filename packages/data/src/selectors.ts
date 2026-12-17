@@ -1,7 +1,10 @@
-import type { ID } from '@ibm/core';
+import type { ID, User } from '@ibm/core';
 import type { StudioData } from './store';
 
-export const currentUser = (s: StudioData) => s.users.find((u) => u.id === s.currentUserId) ?? s.users[0];
+/** Usado enquanto o cadastro ainda não carregou (nunca tem permissão de escrita). */
+export const GUEST_USER: User = { id: '', name: 'Convidado', email: '', whatsapp_phone: '', role: 'volunteer', ministry_ids: [], position_ids: [], created_at: '' };
+export const currentUser = (s: StudioData): User =>
+  s.users.find((u) => u.id === s.currentUserId) ?? (s.mode === 'cloud' ? GUEST_USER : s.users[0] ?? GUEST_USER);
 export const eventById = (s: StudioData, id: ID | null | undefined) => s.events.find((e) => e.id === id);
 export const itemsOfEvent = (s: StudioData, id: ID | null | undefined) =>
   s.serviceItems.filter((i) => i.event_id === id).sort((a, b) => a.order_index - b.order_index);

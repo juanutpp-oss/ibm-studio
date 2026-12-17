@@ -11,6 +11,6 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "demo": "pnpm --filter @ibm/desktop build:demo && pnpm --filter @ibm/web-mobile build:demo"
+    "demo": "pnpm --filter @ibm/desktop build:demo && pnpm --filter @ibm/web-mobile build:demo && node -e \"const f=require('fs');f.copyFileSync('apps/desktop/dist-demo/index.html','demo/ibm-studio-desktop.html');f.copyFileSync('apps/web-mobile/dist-demo/index.html','demo/ibm-studio-mobile.html');console.log('demo/ atualizado')\""
   }
 }

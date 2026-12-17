@@ -55,17 +55,35 @@ pnpm test && pnpm typecheck
 cd crates/ibm-native && cargo test
 ```
 
-Gerar os HTML de demonstração: `pnpm demo` (saída em `apps/*/dist-demo/index.html`).
+Gerar os HTML de demonstração: `pnpm demo` (gera `apps/*/dist-demo/index.html` e copia para `demo/`).
 
-## Conectando à nuvem (Supabase)
+## Conectando à nuvem (Supabase) e login
 
-1. Crie um projeto no Supabase e rode `supabase/migrations/0001_init.sql` e depois `supabase/seed.sql` (SQL Editor ou Supabase CLI).
-2. Crie `apps/desktop/.env` e `apps/web-mobile/.env` a partir de `.env.example`:
-   `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_BOT_URL`.
-   No desktop também é possível preencher em **Configurações → Nuvem**.
-3. Cadastre os usuários (com WhatsApp no formato `55DDDNUMERO`) e vincule `auth_user_id` à conta do Supabase Auth.
+1. Crie um projeto no Supabase e rode, no SQL Editor (ou com a Supabase CLI), nesta ordem:
+   `supabase/migrations/0001_init.sql`, `supabase/migrations/0002_auth_profiles.sql` e, se quiser dados de exemplo, `supabase/seed.sql`.
+2. Cadastre o **primeiro Administrador** (rode uma vez, com os dados reais):
+   ```sql
+   insert into public.users (name, email, whatsapp_phone, role)
+   values ('Nome do Pastor', 'email@dominio.com', '5522999990000', 'admin');
+   ```
+3. Crie `apps/desktop/.env` e `apps/web-mobile/.env` a partir de `.env.example`
+   (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_BOT_URL`). No desktop também dá para preencher em **Configurações → Nuvem**; o app recarrega e mostra a tela de login.
+4. No painel do Supabase, em Authentication (os nomes dos menus podem ter mudado, confira):
+   - **Mantenha a confirmação de e-mail ligada** (provedor Email). O vínculo do perfil só acontece com e-mail confirmado.
+   - **URL Configuration**: coloque o endereço publicado do PWA (e `http://localhost:5173`/`1420` em desenvolvimento) em Site URL / Redirect URLs. Os links de confirmação, de nova senha e o retorno do Google usam esse endereço.
+   - **Google** (opcional): ative o provedor com Client ID/Secret criados no Google Cloud.
 
-Sem configuração, o app funciona 100% local e acumula as alterações numa fila (outbox) que é enviada quando a nuvem for conectada.
+### Como funciona o acesso
+
+- O Administrador cadastra a pessoa no app (**Configurações → Usuários**) com nome, **e-mail**, WhatsApp e perfil.
+- A pessoa toca em “Primeiro acesso? Criar conta” (ou “Entrar com Google”) usando **o mesmo e-mail**.
+- Ao entrar, o app chama `claim_profile()`, que vincula a conta ao cadastro (`auth_user_id`) e devolve o perfil. E-mail não cadastrado ou não confirmado mostra “Acesso ainda não liberado”, sem nenhum dado.
+- Também há “Esqueci minha senha” (o link abre a tela de nova senha) e “Sair” no menu do usuário.
+- Ao entrar na nuvem, os **dados de demonstração são descartados** e nunca são enviados ao banco.
+
+Sem configuração, o app continua no modo demonstração, 100% local (troca de perfil simulada).
+
+> O botão Google aparece só no PWA/navegador. No app Tauri ele fica oculto: o login com Google lá exige abrir o navegador do sistema e um deep link de retorno, o que ainda está pendente.
 
 ## ChatBot WhatsApp
 

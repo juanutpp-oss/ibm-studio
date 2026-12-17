@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, Camera, Lightbulb, MonitorPlay, Settings, SlidersVertical } from 'lucide-react';
 import { canRead, type TabKey } from '@ibm/core';
-import { currentUser, useStudio } from '@ibm/data';
-import { EmptyState, Logo, cn } from '@ibm/ui';
+import { currentUser, useAuth, useStudio } from '@ibm/data';
+import { EmptyState, LoginScreen, Logo, cn } from '@ibm/ui';
+import { isTauri } from './lib/platform';
 import { StatusBar } from './components/StatusBar';
 import { NotificationBell } from './components/NotificationBell';
 import { UserMenu } from './components/UserMenu';
@@ -24,7 +25,13 @@ export function App() {
   const [tab, setTab] = useState<MainTab>('escala');
   const [mediaSub, setMediaSub] = useState<MediaSub>('projecao');
 
+  const authStatus = useAuth((a) => a.status);
   useEffect(() => startDmxRuntime(), []);
+
+  if (authStatus !== 'demo' && authStatus !== 'signed_in') {
+    // Google no app nativo exige abrir o navegador do sistema + deep link (pendente); na web funciona.
+    return <div className="h-full overflow-y-auto"><LoginScreen showGoogle={!isTauri()} /></div>;
+  }
 
   const allowed = (t: TabKey) => canRead(user.role, t);
   const mediaAllowed = allowed('projecao') || allowed('fotografia');

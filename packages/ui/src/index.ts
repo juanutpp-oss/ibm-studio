@@ -7,3 +7,4 @@ export * from './Metronome';
 export * from './ServiceOrder';
 export * from './NewEventDialog';
 export * from './SongEditor';
+export * from './LoginScreen';

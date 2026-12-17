@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Bell, CalendarCheck, CalendarDays, Cake, Check, ChevronLeft, Moon, Music, Plus, Sun, X } from 'lucide-react';
 import { ROLE_LABELS, canWrite, formatDateBR, formatDateLong, parseLocal, pollTitle, type ChurchEvent, type ID } from '@ibm/core';
-import { currentUser, positionName, upcomingEvents, useStudio } from '@ibm/data';
+import { authActions, currentUser, positionName, upcomingEvents, useAuth, useStudio } from '@ibm/data';
 import {
-  AvailabilityBadge, Avatar, Badge, Button, Card, Dialog, Input, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
+  AvailabilityBadge, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
   ServiceOrder, SongStudy, cn,
 } from '@ibm/ui';
 
@@ -18,6 +18,7 @@ export function MobileApp() {
   const [songId, setSongId] = useState<ID | null>(null);
   const user = useStudio(currentUser);
   const unread = useStudio((s) => s.notifications.filter((n) => !n.read).length);
+  const authStatus = useAuth((a) => a.status);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -25,7 +26,9 @@ export function MobileApp() {
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? '#0b0e14' : '#f5f6fa');
   }, [theme]);
 
-  if (!logged) return <Login onDone={() => { localStorage.setItem('ibm-mobile-logged', '1'); setLogged(true); }} />;
+  const cloud = authStatus !== 'demo';
+  if (cloud && authStatus !== 'signed_in') return <div className="h-full overflow-y-auto"><LoginScreen subtitle={<>Escalas do Ministério de Louvor, Mídia e Som<br />Igreja Batista Memorial · Nova Friburgo</>} /></div>;
+  if (!cloud && !logged) return <Login onDone={() => { localStorage.setItem('ibm-mobile-logged', '1'); setLogged(true); }} />;
 
   const back = eventId || songId;
   const title = songId ? 'Música' : eventId ? 'Evento' : { minhas: 'Minhas Escalas', eventos: 'Eventos', repertorio: 'Repertório', notificacoes: 'Notificações' }[tab];
@@ -36,7 +39,7 @@ export function MobileApp() {
         {back ? <button className="p-1" onClick={() => (songId ? setSongId(null) : setEventId(null))}><ChevronLeft size={22} /></button> : <LogoMark size={26} />}
         <h1 className="flex-1 text-base font-bold">{title}</h1>
         <button className="rounded-lg p-2 text-muted" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Tema">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
-        <button className="rounded-full" onClick={() => { if (confirm('Sair?')) { localStorage.removeItem('ibm-mobile-logged'); setLogged(false); } }} aria-label="Sair"><Avatar name={user.name} /></button>
+        <button className="rounded-full" onClick={() => { if (!confirm('Sair?')) return; if (cloud) void authActions.signOut(); else { localStorage.removeItem('ibm-mobile-logged'); setLogged(false); } }} aria-label="Sair"><Avatar name={user.name} /></button>
       </header>
       <main className="flex-1 overflow-y-auto p-3">
         {songId ? <SongView id={songId} /> : eventId ? <EventDetail id={eventId} onSong={setSongId} /> : (
@@ -63,7 +66,6 @@ export function MobileApp() {
 function Login({ onDone }: { onDone: () => void }) {
   const users = useStudio((s) => s.users);
   const setCurrentUser = useStudio((s) => s.setCurrentUser);
-  const [email, setEmail] = useState('');
   return (
     <div className="mx-auto flex h-full max-w-sm flex-col justify-center gap-5 p-6">
       <div className="flex flex-col items-center gap-2 text-center">
@@ -71,11 +73,8 @@ function Login({ onDone }: { onDone: () => void }) {
         <h1 className="text-2xl font-bold">IBM Studio</h1>
         <p className="text-sm text-muted">Escalas do Ministério de Louvor, Mídia e Som<br />Igreja Batista Memorial · Nova Friburgo</p>
       </div>
-      <Card className="space-y-2 p-4">
-        <Input placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Input placeholder="Senha" type="password" />
-        <Button variant="primary" className="w-full justify-center" onClick={() => { const u = users.find((x) => x.email === email); if (u) { setCurrentUser(u.id); onDone(); } else alert('Modo demonstração: escolha um perfil abaixo. O login real usa Supabase Auth (e-mail/senha ou Google).'); }}>Entrar</Button>
-        <Button className="w-full justify-center" onClick={() => alert('Login com Google via Supabase Auth — disponível quando a nuvem estiver configurada.')}>Entrar com Google</Button>
+      <Card className="p-3 text-xs text-muted">
+        <b className="text-fg">Modo demonstração.</b> O login com e-mail/senha e Google aparece quando o app é publicado com a nuvem (Supabase) configurada.
       </Card>
       <div>
         <SectionTitle>Demonstração · entrar como</SectionTitle>

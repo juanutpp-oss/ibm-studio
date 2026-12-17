@@ -1,6 +1,6 @@
 # IBM Studio — O que foi feito e o que ficou faltando
 
-Data: 17/12/2026 · Versão 0.1 · Use esta lista para saber **de onde continuar**.
+Data: 17/12/2026 · Versão 0.2 (login real Supabase) · Use esta lista para saber **de onde continuar**.
 
 Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardware/serviço real · ❌ não feito
 
@@ -29,8 +29,11 @@ Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardw
 | Shell do Desktop (4 abas + subabas Projeção/Fotografia + status de conexão) | ✅ |
 | Shell do PWA (bottom tab bar, tema claro/escuro, instalável) | ✅ |
 | RBAC na interface (6 perfis) | ✅ (troca de perfil simulada no modo demonstração) |
-| **Login real (Supabase Auth: e-mail/senha e Google)** | ❌ telas existem; falta ligar `signInWithPassword`/`signInWithOAuth`, vincular `auth_user_id` e escolher o usuário atual pela sessão |
-| Gerenciamento de usuários no painel Admin | ✅ local / 🟡 com nuvem (convite por e-mail ❌) |
+| **Login real (Supabase Auth)**: e-mail/senha, criar conta, esqueci a senha, sair, sessão persistente | 🟡 implementado; testado com um Supabase simulado (E2E no navegador) e com o SQL num PostgreSQL local. **Ainda não testado contra um projeto Supabase real** |
+| Vínculo conta ↔ cadastro (`claim_profile()`, só com e-mail confirmado) | ✅ validado em PostgreSQL local (maiúsculas/minúsculas, e-mail não confirmado, conta duplicada, e-mail sem cadastro) |
+| Login com Google | 🟡 PWA/navegador (precisa ativar o provedor no Supabase) · ❌ no app Tauri (falta navegador do sistema + deep link) |
+| Gerenciamento de usuários no painel Admin | ✅ local / 🟡 com nuvem (e-mail obrigatório; convite automático por e-mail ❌: exigiria a service role num servidor, ex. no bot) |
+| Trocar o e-mail de uma pessoa já vinculada | ❌ hoje o Admin precisa limpar `auth_user_id` no banco |
 
 ## Fase 2 — Aba Escala + ChatBot WhatsApp
 
@@ -133,7 +136,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardw
 ## Sugestão de ordem para continuar
 
 1. **Validar o hardware/serviços reais**: Axios 24 (interface web?), nó Art-Net, número do bot + Evolution API.
-2. **Supabase em produção + login real** (Fase 1 pendente).
+2. **Criar o projeto Supabase real** e testar o login de ponta a ponta (o código está pronto; falta validar no serviço real). Depois: Google no Tauri e convite por e-mail.
 3. **Bot WhatsApp de ponta a ponta** com payload real e QR Code no painel.
 4. **SQLite local + asset protocol** no Tauri (robustez offline e mídia nas janelas de saída).
 5. **Bíblia completa** (importador + armazenamento) e **servidor local para OBS/tablet**.

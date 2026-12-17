@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Remote, RemoteChange, TableName } from './remote';
 
 const SYNC_TABLES: TableName[] = [
-  'users', 'events', 'event_availabilities', 'event_schedules', 'service_items', 'songs',
+  'ministries', 'roles_positions', 'users', 'events', 'event_availabilities', 'event_schedules', 'service_items', 'songs',
   'projection_themes', 'photo_presets', 'dmx_fixtures', 'dmx_scenes', 'audio_console_profiles', 'notifications',
 ];
 
@@ -38,7 +38,7 @@ export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemot
       return out;
     },
     subscribe(onChange) {
-      const channel = client.channel('ibm-studio-sync');
+      const channel = client.channel(`ibm-studio-sync-${Math.random().toString(36).slice(2, 10)}`);
       for (const table of SYNC_TABLES) {
         channel.on('postgres_changes', { event: '*', schema: 'public', table }, (payload) => {
           const change: RemoteChange =

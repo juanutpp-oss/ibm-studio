@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { Cloud, HardDriveUpload, Lightbulb, MessageCircle, QrCode, RotateCcw, Users } from 'lucide-react';
 import { ROLE_LABELS, formatPhoneBR, normalizePhone, uid, type Role, type User } from '@ibm/core';
-import { useStudio } from '@ibm/data';
+import { useAuth, useStudio } from '@ibm/data';
 import { Avatar, Badge, Button, Card, Dialog, Field, Input, SectionTitle, Select } from '@ibm/ui';
 import { isTauri } from '../../lib/platform';
-import { setupCloud } from '../../lib/cloud';
+
 
 export function ConfigTab() {
   const s = useStudio((x) => x);
   const [editing, setEditing] = useState<User | null>(null);
   const [qr, setQr] = useState(false);
+  const authStatus = useAuth((a) => a.status);
   const wa = s.settings.whatsapp, tb = s.settings.terabox, dmx = s.settings.dmx, cloud = s.settings.cloud;
   return (
     <div className="h-full overflow-y-auto">
@@ -46,8 +47,11 @@ export function ConfigTab() {
           <Field label="Supabase anon key"><Input type="password" value={cloud.supabase_anon_key} onChange={(e) => s.updateSettings('cloud', { supabase_anon_key: e.target.value })} /></Field>
           <Field label="URL do serviço do bot"><Input value={cloud.bot_url} onChange={(e) => s.updateSettings('cloud', { bot_url: e.target.value })} placeholder="https://bot.suaigreja.org" /></Field>
           <div className="flex items-center gap-2">
-            <Button variant="primary" onClick={async () => alert((await setupCloud()) ? 'Conectado à nuvem.' : 'Preencha URL e chave.')}>Conectar</Button>
-            <span className="text-xs text-muted">{s.outbox.length} alteração(ões) aguardando sincronização</span>
+            <Button variant="primary" disabled={!cloud.supabase_url || !cloud.supabase_anon_key}
+              onClick={() => { if (confirm('Conectar à nuvem? O app vai reiniciar e pedir login. Os dados de demonstração deste computador NÃO serão enviados.')) location.reload(); }}>
+              {authStatus === 'signed_in' ? 'Aplicar e reiniciar' : 'Conectar e fazer login'}
+            </Button>
+            <span className="text-xs text-muted">{authStatus === 'signed_in' ? `Conectado · ${s.outbox.length} alteração(ões) pendentes` : 'Modo demonstração (local)'}</span>
           </div>
         </Card>
 
@@ -87,10 +91,10 @@ export function ConfigTab() {
           </table>
         </Card>
 
-        <Card className="col-span-full flex items-center justify-between p-4">
+        {authStatus === 'demo' && <Card className="col-span-full flex items-center justify-between p-4">
           <div><div className="text-sm font-semibold">Restaurar dados de demonstração</div><div className="text-xs text-muted">Apaga as alterações locais deste computador.</div></div>
           <Button variant="danger" onClick={() => { if (confirm('Restaurar os dados de demonstração?')) s.resetDemo(); }}><RotateCcw size={14} /> Restaurar</Button>
-        </Card>
+        </Card>}
       </div>
 
       <Dialog open={qr} onClose={() => setQr(false)} title="Parear WhatsApp do ChatBot">
@@ -108,13 +112,13 @@ export function ConfigTab() {
 function UserEditor({ user, onClose }: { user: User; onClose: () => void }) {
   const s = useStudio((x) => x);
   const [d, setD] = useState(user);
-  const valid = d.name.trim() && normalizePhone(d.whatsapp_phone).length >= 12;
+  const valid = d.name.trim() && /\S+@\S+\.\S+/.test(d.email) && normalizePhone(d.whatsapp_phone).length >= 12;
   return (
     <Dialog open onClose={onClose} title={user.name ? 'Editar usuário' : 'Novo usuário'}
       footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" disabled={!valid} onClick={() => { s.upsert('users', { ...d, whatsapp_phone: normalizePhone(d.whatsapp_phone) }); onClose(); }}>Salvar</Button></>}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Nome" className="col-span-2"><Input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} /></Field>
-        <Field label="E-mail"><Input value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} /></Field>
+        <Field label="E-mail" hint="O mesmo e-mail com que a pessoa vai entrar (libera o acesso)"><Input type="email" value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} /></Field>
         <Field label="WhatsApp (com DDI/DDD)" hint="Obrigatório: vincula o voto da enquete à pessoa"><Input value={d.whatsapp_phone} onChange={(e) => setD({ ...d, whatsapp_phone: e.target.value })} placeholder="55 22 99999-0000" /></Field>
         <Field label="Perfil de permissão" className="col-span-2">
           <Select value={d.role} onChange={(e) => setD({ ...d, role: e.target.value as Role })}>{Object.entries(ROLE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>

@@ -11,11 +11,11 @@ import {
 import type { OutboxEntry, Remote, RemoteChange, TableName } from './remote';
 
 type CollectionKey =
-  | 'users' | 'events' | 'availabilities' | 'schedules' | 'serviceItems' | 'songs' | 'themes' | 'presets'
+  | 'ministries' | 'positions' | 'users' | 'events' | 'availabilities' | 'schedules' | 'serviceItems' | 'songs' | 'themes' | 'presets'
   | 'fixtures' | 'scenes' | 'audioProfiles' | 'notifications';
 
 const TABLE_OF: Record<CollectionKey, TableName> = {
-  users: 'users', events: 'events', availabilities: 'event_availabilities', schedules: 'event_schedules',
+  ministries: 'ministries', positions: 'roles_positions', users: 'users', events: 'events', availabilities: 'event_availabilities', schedules: 'event_schedules',
   serviceItems: 'service_items', songs: 'songs', themes: 'projection_themes', presets: 'photo_presets',
   fixtures: 'dmx_fixtures', scenes: 'dmx_scenes', audioProfiles: 'audio_console_profiles', notifications: 'notifications',
 };
@@ -57,6 +57,8 @@ export interface StudioData {
   outbox: OutboxEntry[];
   online: boolean;
   lastSyncAt: number | null;
+  /** 'demo' = dados de demonstração locais; 'cloud' = dados vindos do Supabase. */
+  mode: 'demo' | 'cloud';
 }
 
 export interface StudioActions {
@@ -92,6 +94,8 @@ export interface StudioActions {
   flushOutbox(): Promise<void>;
   applyRemoteChange(c: RemoteChange): void;
   resetDemo(): void;
+  /** Troca para o modo nuvem: descarta dados de demonstração e a fila local (nunca envia demo ao banco). */
+  enterCloudMode(): void;
 }
 
 export type StudioState = StudioData & StudioActions;
@@ -116,6 +120,7 @@ export function initialData(): StudioData {
     outbox: [],
     online: true,
     lastSyncAt: null,
+    mode: 'demo',
   };
 }
 
@@ -276,7 +281,7 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
               const data = await r.pullAll();
               const patch: Partial<StudioData> = {};
               for (const [table, rows] of Object.entries(data) as [TableName, Record<string, unknown>[]][]) {
-                if (rows?.length) (patch as Record<string, unknown>)[KEY_OF[table]] = rows;
+                if (Array.isArray(rows) && KEY_OF[table]) (patch as Record<string, unknown>)[KEY_OF[table]] = rows;
               }
               set({ ...patch, online: true, lastSyncAt: Date.now() });
             } catch {
@@ -317,6 +322,14 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
             upsertLocal(key, row);
           },
           resetDemo: () => set({ ...initialData() }),
+          enterCloudMode() {
+            if (get().mode === 'cloud') return;
+            set({
+              mode: 'cloud', outbox: [], users: [], events: [], availabilities: [], schedules: [], serviceItems: [], songs: [],
+              presets: [], fixtures: [], scenes: [], audioProfiles: [], notifications: [], activeEventId: null, currentUserId: '',
+              live: { eventId: null, itemIndex: 0, itemStartedAt: null, serviceStartedAt: null },
+            });
+          },
         };
       },
       {
