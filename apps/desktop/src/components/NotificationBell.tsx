@@ -1,0 +1,40 @@
+import { useState } from 'react';
+import { Bell } from 'lucide-react';
+import { useStudio } from '@ibm/data';
+import { Button, cn } from '@ibm/ui';
+
+export function NotificationBell() {
+  const notifications = useStudio((s) => s.notifications);
+  const markAllRead = useStudio((s) => s.markAllRead);
+  const [open, setOpen] = useState(false);
+  const unread = notifications.filter((n) => !n.read).length;
+  return (
+    <div className="relative">
+      <button className="relative rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-fg" onClick={() => setOpen((o) => !o)} aria-label="Notificações">
+        <Bell size={18} />
+        {unread > 0 && <span className="absolute top-1 right-1 min-w-4 rounded-full bg-danger px-1 text-[10px] font-bold text-white">{unread}</span>}
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 z-50 mt-2 w-96 rounded-xl border border-line bg-surface shadow-2xl">
+            <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+              <span className="text-sm font-semibold">Notificações</span>
+              <Button size="sm" variant="ghost" onClick={markAllRead}>Marcar como lidas</Button>
+            </div>
+            <div className="max-h-96 overflow-y-auto">
+              {notifications.slice(0, 40).map((n) => (
+                <div key={n.id} className={cn('border-b border-line/60 px-4 py-2.5', !n.read && 'bg-accent/5')}>
+                  <div className="flex items-center gap-2 text-xs font-semibold">{!n.read && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}{n.title}</div>
+                  <div className="text-xs text-muted">{n.body}</div>
+                  <div className="mt-0.5 text-[10px] text-muted/60">{new Date(n.created_at).toLocaleString('pt-BR')}</div>
+                </div>
+              ))}
+              {notifications.length === 0 && <p className="p-6 text-center text-sm text-muted">Nada por aqui.</p>}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

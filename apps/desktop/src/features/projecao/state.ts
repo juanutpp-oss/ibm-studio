@@ -1,0 +1,65 @@
+import { create } from 'zustand';
+import { createBus } from '../../lib/bus';
+
+export type BgKind = 'color' | 'gradient' | 'image' | 'video';
+export interface BackgroundLayer { kind: BgKind; value: string; name: string } // value: cor, css gradient ou URL
+export interface MediaLayer { kind: 'image' | 'video'; url: string; name: string; withAudio?: boolean }
+export interface TextLayer { text: string; label?: string; reference?: string; kind: 'lyric' | 'bible' | 'notice' }
+
+export interface ProjectionState {
+  background: BackgroundLayer | null;
+  media: MediaLayer | null;
+  text: TextLayer | null;
+  nextText: string | null;
+  logo: boolean;
+  alert: string | null;
+  countdownTo: number | null; // epoch ms
+  blackout: boolean;
+  stageTimer: { label: string; endsAt: number | null } | null;
+  stageMessage: string | null;
+  rev: number;
+}
+
+export const BUILTIN_BACKGROUNDS: BackgroundLayer[] = [
+  { kind: 'gradient', name: 'Azul IBM', value: 'radial-gradient(ellipse at 30% 20%, #1e3a8a 0%, #0b1d3a 45%, #050b17 100%)' },
+  { kind: 'gradient', name: 'Aurora', value: 'linear-gradient(135deg, #0f172a 0%, #312e81 40%, #0e7490 100%)' },
+  { kind: 'gradient', name: 'Âmbar', value: 'radial-gradient(circle at 50% 120%, #b45309 0%, #451a03 50%, #0c0a09 100%)' },
+  { kind: 'gradient', name: 'Adoração', value: 'linear-gradient(160deg, #1e1b4b 0%, #4c1d95 50%, #0f172a 100%)' },
+  { kind: 'color', name: 'Preto', value: '#000000' },
+  { kind: 'color', name: 'Grafite', value: '#111827' },
+];
+
+const initial: ProjectionState = {
+  background: BUILTIN_BACKGROUNDS[0], media: null, text: null, nextText: null, logo: false, alert: null,
+  countdownTo: null, blackout: false, stageTimer: null, stageMessage: null, rev: 0,
+};
+
+export const projectionBus = createBus<ProjectionState>('ibm-projection');
+const STORAGE_KEY = 'ibm-projection-live';
+
+function load(): ProjectionState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return { ...initial, ...JSON.parse(raw) };
+  } catch { /* noop */ }
+  return initial;
+}
+
+interface Store extends ProjectionState {
+  update(p: Partial<ProjectionState>): void;
+  replace(s: ProjectionState): void;
+}
+
+export const useProjection = create<Store>((set, get) => ({
+  ...load(),
+  update(p) {
+    set({ ...p, rev: get().rev + 1 });
+    const { update: _u, replace: _r, ...state } = get();
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* noop */ }
+    void projectionBus.publish(state);
+  },
+  replace(s) { set(s); },
+}));
+
+/** Pede o estado atual (usado pelas janelas de saída ao abrir). */
+export const helloBus = createBus<{ hello: true }>('ibm-projection-hello');

@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { formatDuration, type ProjectionTheme } from '@ibm/core';
+import { LogoMark } from '@ibm/ui';
+import type { ProjectionState } from './state';
+
+export type StageKind = 'main' | 'stage' | 'lower';
+
+function useTick(ms = 500) {
+  const [, setN] = useState(0);
+  useEffect(() => { const t = setInterval(() => setN((n) => n + 1), ms); return () => clearInterval(t); }, [ms]);
+}
+
+/** Renderiza uma saída 1920×1080 escalada para caber no contêiner (preview ou janela fullscreen). */
+export function Stage({ kind, state, theme, className }: { kind: StageKind; state: ProjectionState; theme?: ProjectionTheme; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.2);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setScale(Math.min(el.clientWidth / 1920, el.clientHeight / 1080)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={className} style={{ position: 'relative', overflow: 'hidden', background: kind === 'lower' ? 'transparent' : '#000' }}>
+      <div style={{ width: 1920, height: 1080, transform: `scale(${scale})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }}>
+        {kind === 'main' && <MainOutput state={state} theme={theme} />}
+        {kind === 'stage' && <StageOutput state={state} />}
+        {kind === 'lower' && <LowerThirdOutput state={state} />}
+      </div>
+    </div>
+  );
+}
+
+const fill: CSSProperties = { position: 'absolute', inset: 0 };
+
+function FadeText({ children, k, style }: { children: React.ReactNode; k: string; style?: CSSProperties }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => { setVisible(false); const t = requestAnimationFrame(() => setVisible(true)); return () => cancelAnimationFrame(t); }, [k]);
+  return <div style={{ ...style, transition: 'opacity 350ms ease, transform 350ms ease', opacity: visible ? 1 : 0, transform: visible ? 'none' : 'translateY(12px)' }}>{children}</div>;
+}
+
+function MainOutput({ state, theme }: { state: ProjectionState; theme?: ProjectionTheme }) {
+  useTick(500);
+  const bg = state.background;
+  const font = theme?.font_family ?? 'Inter Variable, Inter, sans-serif';
+  const size = theme?.font_size ?? 64;
+  return (
+    <div style={{ ...fill, fontFamily: font, color: theme?.text_color ?? '#fff' }}>
+      {/* Camada 1 — Fundo */}
+      {bg && (bg.kind === 'video'
+        ? <video src={bg.value} autoPlay loop muted playsInline style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} />
+        : bg.kind === 'image'
+          ? <img src={bg.value} style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} />
+          : <div style={{ ...fill, background: bg.value }} />)}
+      {/* Camada 2 — Mídia */}
+      {state.media && (state.media.kind === 'video'
+        ? <video key={state.media.url} src={state.media.url} autoPlay playsInline muted={!state.media.withAudio} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />
+        : <img src={state.media.url} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />)}
+      {/* Camada 3 — Texto */}
+      {state.text && (
+        <div style={{ ...fill, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '80px 140px' }}>
+          <FadeText k={state.text.text} style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: state.text.kind === 'bible' ? size * 0.85 : size, fontWeight: 700, lineHeight: 1.25, whiteSpace: 'pre-line', textShadow: '0 4px 24px rgba(0,0,0,.65)' }}>{state.text.text}</div>
+            {state.text.reference && <div style={{ marginTop: 36, fontSize: size * 0.55, fontWeight: 500, opacity: 0.85 }}>{state.text.reference}</div>}
+          </FadeText>
+        </div>
+      )}
+      {/* Camada 4 — Overlay / Alertas */}
+      {state.logo && (
+        <div style={{ ...fill, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 30, background: state.text || state.media ? 'transparent' : 'rgba(0,0,0,.25)' }}>
+          <LogoMark size={state.text || state.media ? 0 : 220} />
+          {!(state.text || state.media) && <div style={{ fontSize: 72, fontWeight: 800, letterSpacing: -1 }}>Igreja Batista Memorial</div>}
+        </div>
+      )}
+      {state.logo && (state.text || state.media) && <div style={{ position: 'absolute', right: 50, top: 40 }}><LogoMark size={90} /></div>}
+      {state.countdownTo && (
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: state.alert ? 170 : 60, textAlign: 'center', fontSize: 120, fontWeight: 800, fontVariantNumeric: 'tabular-nums', textShadow: '0 4px 24px rgba(0,0,0,.7)' }}>
+          {formatDuration(Math.max(0, (state.countdownTo - Date.now()) / 1000))}
+        </div>
+      )}
+      {state.alert && (
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, background: '#dc2626', padding: '28px 60px', fontSize: 56, fontWeight: 800, textAlign: 'center' }}>{state.alert}</div>
+      )}
+      {state.blackout && <div style={{ ...fill, background: '#000' }} />}
+    </div>
+  );
+}
+
+function StageOutput({ state }: { state: ProjectionState }) {
+  useTick(500);
+  const now = new Date();
+  const remaining = state.stageTimer?.endsAt ? (state.stageTimer.endsAt - Date.now()) / 1000 : null;
+  return (
+    <div style={{ ...fill, background: '#000', color: '#fff', fontFamily: 'Inter Variable, Inter, sans-serif', display: 'flex', flexDirection: 'column', padding: 50 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: 64, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+        <span>{now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+        {state.stageTimer && (
+          <span style={{ fontSize: 40, color: '#9ca3af' }}>
+            {state.stageTimer.label}{' '}
+            {remaining !== null && <b style={{ fontSize: 72, color: remaining < 0 ? '#ef4444' : remaining < 60 ? '#f59e0b' : '#22c55e' }}>{formatDuration(remaining)}</b>}
+          </span>
+        )}
+      </div>
+      {state.stageMessage && <div style={{ marginTop: 20, background: '#1d4ed8', borderRadius: 16, padding: '16px 28px', fontSize: 44, fontWeight: 700 }}>{state.stageMessage}</div>}
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center' }}>
+        <div style={{ fontSize: 96, fontWeight: 800, lineHeight: 1.2, whiteSpace: 'pre-line' }}>
+          {state.blackout ? '' : state.text?.text ?? <span style={{ color: '#4b5563' }}>—</span>}
+        </div>
+      </div>
+      <div style={{ borderTop: '3px solid #374151', paddingTop: 24, fontSize: 52, color: '#9ca3af', whiteSpace: 'pre-line', lineHeight: 1.25 }}>
+        <span style={{ color: '#f59e0b', fontSize: 32, fontWeight: 700, display: 'block' }}>PRÓXIMO</span>
+        {state.nextText ?? '—'}
+      </div>
+    </div>
+  );
+}
+
+function LowerThirdOutput({ state }: { state: ProjectionState }) {
+  const t = state.blackout ? null : state.text;
+  const lines = t?.text.split('\n').filter(Boolean) ?? [];
+  return (
+    <div style={{ ...fill, background: 'transparent', fontFamily: 'Inter Variable, Inter, sans-serif' }}>
+      {t && (
+        <FadeText k={t.text} style={{ position: 'absolute', left: 120, right: 120, bottom: 70 }}>
+          <div style={{ background: 'linear-gradient(90deg, rgba(11,29,58,.92), rgba(11,29,58,.75))', borderLeft: '10px solid #4f8cff', borderRadius: 14, padding: '22px 40px', color: '#fff' }}>
+            {lines.slice(0, 2).map((l, i) => <div key={i} style={{ fontSize: 50, fontWeight: 700, lineHeight: 1.25 }}>{l}</div>)}
+            {t.reference && <div style={{ fontSize: 30, opacity: 0.8, marginTop: 6 }}>{t.reference}</div>}
+          </div>
+        </FadeText>
+      )}
+    </div>
+  );
+}

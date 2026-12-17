@@ -1,0 +1,93 @@
+// Ponte entre o frontend e o backend nativo (Tauri v2 / Rust).
+// No navegador (modo demonstração) cada função tem um fallback seguro.
+
+export const isTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke: inv } = await import('@tauri-apps/api/core');
+  return inv<T>(cmd, args);
+}
+
+export type OutputKind = 'main' | 'stage' | 'lower';
+
+const OUTPUT_TITLES: Record<OutputKind, string> = {
+  main: 'IBM Studio — Telão',
+  stage: 'IBM Studio — Retorno de Palco',
+  lower: 'IBM Studio — Transmissão (Lower Third)',
+};
+
+/** Abre uma saída de projeção. No Tauri: janela nativa (fullscreen no monitor escolhido). */
+export async function openOutputWindow(kind: OutputKind, monitorIndex?: number): Promise<void> {
+  const url = `${location.pathname}#/output/${kind}`;
+  if (!isTauri()) {
+    window.open(url, `ibm-output-${kind}`, 'popup,width=960,height=540');
+    return;
+  }
+  const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+  const { availableMonitors } = await import('@tauri-apps/api/window');
+  const label = `output-${kind}`;
+  const existing = await WebviewWindow.getByLabel(label);
+  if (existing) { await existing.setFocus(); return; }
+  const monitors = await availableMonitors();
+  const m = monitorIndex !== undefined ? monitors[monitorIndex] : monitors[monitors.length > 1 ? 1 : 0];
+  new WebviewWindow(label, {
+    url,
+    title: OUTPUT_TITLES[kind],
+    x: m ? m.position.x / m.scaleFactor : undefined,
+    y: m ? m.position.y / m.scaleFactor : undefined,
+    width: 1280,
+    height: 720,
+    fullscreen: kind !== 'lower' && monitors.length > 1,
+    decorations: kind === 'lower',
+    transparent: kind === 'lower',
+  });
+}
+
+export async function listMonitors(): Promise<{ name: string; width: number; height: number }[]> {
+  if (!isTauri()) return [{ name: 'Monitor do navegador', width: screen.width, height: screen.height }];
+  const { availableMonitors } = await import('@tauri-apps/api/window');
+  return (await availableMonitors()).map((m, i) => ({ name: m.name ?? `Monitor ${i + 1}`, width: m.size.width, height: m.size.height }));
+}
+
+/** Envia um frame DMX via Art-Net (UDP 6454) pelo backend Rust. */
+export async function artnetSend(targetIp: string, universe: number, data: Uint8Array): Promise<boolean> {
+  if (!isTauri()) return false;
+  await invoke('artnet_send', { targetIp, universe, data: Array.from(data) });
+  return true;
+}
+
+/** Mede latência até a mesa de som. No Tauri: conexão TCP real; no navegador: tempo de resposta HTTP. */
+export async function pingHost(host: string, port = 80): Promise<number | null> {
+  if (isTauri()) {
+    try { return await invoke<number>('tcp_ping', { host, port, timeoutMs: 1500 }); } catch { return null; }
+  }
+  const t0 = performance.now();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2000);
+  try {
+    await fetch(`http://${host}:${port}/`, { mode: 'no-cors', signal: ctrl.signal, cache: 'no-store' });
+    return Math.round(performance.now() - t0);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Abre a interface web da mesa em janela nativa separada (evita bloqueios de iframe / mixed content). */
+export async function openConsoleWindow(url: string): Promise<void> {
+  if (!isTauri()) { window.open(url, 'ibm-console', 'popup,width=1400,height=900'); return; }
+  const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+  const existing = await WebviewWindow.getByLabel('console');
+  if (existing) await existing.close();
+  new WebviewWindow('console', { url, title: 'Duonn Axios 24 — IBM Studio', width: 1400, height: 900 });
+}
+
+/** Grava arquivo exportado (foto) no disco. No navegador: download. */
+export async function saveBlob(blob: Blob, filename: string): Promise<void> {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}

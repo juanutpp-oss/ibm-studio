@@ -1,0 +1,325 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle, BookOpen, Eraser, Film, Image as ImageIcon, Lightbulb, ListMusic, Monitor, MonitorOff, Music, Radio, Search,
+  Timer, Tv, Upload, X,
+} from 'lucide-react';
+import { SAMPLE_BIBLE, formatBibleRef, lookupVerses, parseBibleRef, type BibleTranslation, type ServiceItem } from '@ibm/core';
+import { itemsOfEvent, useStudio } from '@ibm/data';
+import { Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON } from '@ibm/ui';
+import { Stage } from './Stage';
+import { BUILTIN_BACKGROUNDS, helloBus, useProjection, type BackgroundLayer, type MediaLayer, type TextLayer } from './state';
+import { openOutputWindow } from '../../lib/platform';
+import { useHardware } from '../../lib/status';
+import { setStageDim, triggerScene } from '../iluminacao/runtime';
+import { useLiturgyLive } from '../../components/LiveClock';
+
+interface Slide { label: string; text: string; reference?: string; kind: TextLayer['kind'] }
+type Source = { type: 'item'; id: string } | { type: 'song'; id: string } | { type: 'bible'; query: string } | null;
+
+const bibles: BibleTranslation[] = [SAMPLE_BIBLE];
+
+export function ProjecaoTab() {
+  const s = useStudio((x) => x);
+  const proj = useProjection();
+  const live = useLiturgyLive();
+  const [panel, setPanel] = useState<'culto' | 'musicas' | 'biblia' | 'midias'>('culto');
+  const [source, setSource] = useState<Source>(null);
+  const [liveKey, setLiveKey] = useState<string | null>(null);
+  const [liveIdx, setLiveIdx] = useState<number>(-1);
+  const [bibleQuery, setBibleQuery] = useState('jo 3 16');
+  const [bibleId, setBibleId] = useState(bibles[0].id);
+  const [songQuery, setSongQuery] = useState('');
+  const [media, setMedia] = useState<MediaLayer[]>([]);
+  const [alertText, setAlertText] = useState('');
+  const [autoLight, setAutoLight] = useState(true);
+  const [autoDim, setAutoDim] = useState(true);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const eventId = s.activeEventId;
+  const items = itemsOfEvent(s, eventId);
+  const theme = s.themes.find((t) => t.layout_type === 'main');
+
+  // Responde às janelas de saída recém-abertas com o estado atual.
+  useEffect(() => helloBus.subscribe(() => useProjection.getState().update({})), []);
+
+  // Escala → Projeção: acompanha o bloco ao vivo da liturgia.
+  useEffect(() => {
+    if (live.live.eventId && live.item && live.live.eventId === eventId) setSource({ type: 'item', id: live.item.id });
+  }, [live.live.eventId, live.live.itemIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const bible = bibles.find((b) => b.id === bibleId) ?? bibles[0];
+  const slidesFor = (src: Source): Slide[] => {
+    if (!src) return [];
+    if (src.type === 'song') return songSlides(src.id);
+    if (src.type === 'bible') return bibleSlides(src.query);
+    const it = items.find((i) => i.id === src.id);
+    if (!it) return [];
+    if (it.type === 'song' && it.song_id) return songSlides(it.song_id);
+    if (it.type === 'bible' && it.bible_ref) return bibleSlides(it.bible_ref);
+    return [{ label: it.type === 'media' ? 'Mídia' : 'Aviso', text: it.title, kind: 'notice' }];
+  };
+  function songSlides(id: string): Slide[] {
+    const song = s.songs.find((x) => x.id === id);
+    return song ? song.lyrics_slides.map((sl) => ({ label: sl.label, text: sl.text, kind: 'lyric' as const })) : [];
+  }
+  function bibleSlides(q: string): Slide[] {
+    const ref = parseBibleRef(q);
+    if (!ref) return [];
+    return lookupVerses(bible, ref).map((v) => ({ label: `v. ${v.verse}`, text: v.text, reference: `${v.ref} (${bible.id})`, kind: 'bible' as const }));
+  }
+  const slides = useMemo(() => slidesFor(source), [source, s.songs, items, bibleId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sourceKey = source ? JSON.stringify(source) : '';
+  const sourceItem = source?.type === 'item' ? items.find((i) => i.id === source.id) : undefined;
+  const sourceSongId = source?.type === 'song' ? source.id : sourceItem?.song_id;
+
+  function selectItem(it: ServiceItem) {
+    setSource({ type: 'item', id: it.id });
+    if (autoLight && it.song_id) {
+      const sc = s.songs.find((x) => x.id === it.song_id)?.default_light_scene_id;
+      if (sc) triggerScene(sc, 3000);
+    }
+  }
+
+  function goSlide(i: number) {
+    if (i < 0 || i >= slides.length) return;
+    const sl = slides[i];
+    setLiveKey(sourceKey);
+    setLiveIdx(i);
+    proj.update({
+      text: { text: sl.text, label: sl.label, reference: sl.reference, kind: sl.kind },
+      nextText: slides[i + 1]?.text ?? null,
+      blackout: false,
+      stageTimer: live.isLive ? { label: live.item!.title, endsAt: (s.live.itemStartedAt ?? Date.now()) + live.item!.duration_sec * 1000 } : null,
+    });
+  }
+  const showMedia = (m: MediaLayer) => {
+    proj.update({ media: m });
+    if (autoDim && m.kind === 'video') setStageDim(0.3, 1500);
+  };
+  const clearMedia = () => { proj.update({ media: null }); if (autoDim) setStageDim(1, 1500); };
+  const setBg = (b: BackgroundLayer | null) => proj.update({ background: b });
+
+  // Atalhos de teclado
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input,textarea,select')) return;
+      const onThis = liveKey === sourceKey;
+      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); goSlide(onThis ? liveIdx + 1 : 0); }
+      else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); goSlide(onThis ? liveIdx - 1 : 0); }
+      else if (e.key === 'Escape' && e.shiftKey) setBg(null);
+      else if (e.key === 'Escape') proj.update({ text: null, nextText: null });
+      else if (e.key.toLowerCase() === 'b') proj.update({ blackout: !proj.blackout });
+      else if (e.key.toLowerCase() === 'l') proj.update({ logo: !proj.logo });
+      else if (e.key.toLowerCase() === 'm') clearMedia();
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  });
+
+  const outputs = useHardware((h) => h.outputsOpen);
+  const open = (k: 'main' | 'stage' | 'lower') => { void openOutputWindow(k); useHardware.getState().set({ outputsOpen: { ...outputs, [k]: true } }); };
+
+  const onFiles = (files: FileList | null) => {
+    if (!files) return;
+    const added: MediaLayer[] = [];
+    for (const f of Array.from(files)) {
+      const kind = f.type.startsWith('video') ? 'video' : f.type.startsWith('image') ? 'image' : null;
+      if (kind) added.push({ kind, url: URL.createObjectURL(f), name: f.name, withAudio: kind === 'video' });
+    }
+    setMedia((m) => [...m, ...added]);
+  };
+
+  return (
+    <div className="flex h-full">
+      {/* Coluna esquerda: fontes */}
+      <aside className="flex w-80 shrink-0 flex-col border-r border-line">
+        <div className="p-2">
+          <Segmented size="sm" className="w-full" value={panel} onChange={setPanel} options={[
+            { value: 'culto', label: <span className="flex items-center gap-1"><ListMusic size={13} />Culto</span> },
+            { value: 'musicas', label: <span className="flex items-center gap-1"><Music size={13} />Músicas</span> },
+            { value: 'biblia', label: <span className="flex items-center gap-1"><BookOpen size={13} />Bíblia</span> },
+            { value: 'midias', label: <span className="flex items-center gap-1"><Film size={13} />Mídias</span> },
+          ]} />
+        </div>
+        <div className="flex-1 overflow-y-auto px-2 pb-3">
+          {panel === 'culto' && (
+            <>
+              <SectionTitle>Playlist do culto · {s.events.find((e) => e.id === eventId)?.title ?? '—'}</SectionTitle>
+              {items.map((it, idx) => {
+                const Icon = ITEM_ICON[it.type];
+                const isLive = live.live.eventId === eventId && live.live.itemIndex === idx;
+                return (
+                  <button key={it.id} onClick={() => selectItem(it)}
+                    className={cn('mb-1 flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm', source?.type === 'item' && source.id === it.id ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-surface-2')}>
+                    <Icon size={14} className="shrink-0 text-muted" />
+                    <span className="flex-1 truncate">{it.title}</span>
+                    {isLive && <Badge tone="ok">AO VIVO</Badge>}
+                    {it.song_id && s.songs.find((x) => x.id === it.song_id)?.default_light_scene_id && <Lightbulb size={12} className="text-amber-400" />}
+                  </button>
+                );
+              })}
+              {items.length === 0 && <p className="p-3 text-xs text-muted">A ordem de culto do evento ativo está vazia. Monte-a na aba Escala.</p>}
+            </>
+          )}
+          {panel === 'musicas' && (
+            <>
+              <div className="relative mb-2"><Search size={14} className="absolute top-2.5 left-2.5 text-muted" /><Input className="pl-8" placeholder="Buscar música..." value={songQuery} onChange={(e) => setSongQuery(e.target.value)} /></div>
+              {s.songs.filter((x) => x.title.toLowerCase().includes(songQuery.toLowerCase())).map((x) => (
+                <button key={x.id} onClick={() => setSource({ type: 'song', id: x.id })} className={cn('mb-1 w-full rounded-lg border px-2.5 py-2 text-left text-sm', source?.type === 'song' && source.id === x.id ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-surface-2')}>
+                  {x.title}<div className="text-[11px] text-muted">{x.lyrics_slides.length} slides · {x.artist}</div>
+                </button>
+              ))}
+            </>
+          )}
+          {panel === 'biblia' && (
+            <div className="space-y-2">
+              <form onSubmit={(e) => { e.preventDefault(); setSource({ type: 'bible', query: bibleQuery }); }} className="flex gap-1.5">
+                <Input value={bibleQuery} onChange={(e) => setBibleQuery(e.target.value)} placeholder="ex: jo 3 16, sl 23, 1co 13 4-7" />
+                <Button type="submit" variant="primary" size="icon"><Search size={15} /></Button>
+              </form>
+              <div className="text-[11px] text-muted">{(() => { const r = parseBibleRef(bibleQuery); return r ? `→ ${formatBibleRef(r)}` : 'Referência não reconhecida'; })()}</div>
+              <select value={bibleId} onChange={(e) => setBibleId(e.target.value)} className="h-8 w-full rounded-lg border border-line bg-bg px-2 text-xs">
+                {bibles.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              <Card className="border-warn/30 bg-warn/5 p-2.5 text-[11px] text-muted">
+                A demonstração contém só alguns versículos (Gn 1:1, Sl 23:1-3, Jo 3:16, Jo 14:6, Fp 4:13). NVI, ARA e NTLH são protegidas por direitos autorais: importe arquivos das traduções que a igreja tem licença para usar.
+              </Card>
+            </div>
+          )}
+          {panel === 'midias' && (
+            <div className="space-y-3">
+              <input ref={fileRef} type="file" multiple accept="image/*,video/*" className="hidden" onChange={(e) => onFiles(e.target.files)} />
+              <Button size="sm" className="w-full justify-center" onClick={() => fileRef.current?.click()}><Upload size={14} /> Importar imagens / vídeos</Button>
+              <SectionTitle>Camada 2 · Mídia</SectionTitle>
+              {media.map((m, i) => (
+                <div key={i} className="flex items-center gap-2 rounded-lg border border-line p-2 text-xs">
+                  {m.kind === 'video' ? <Film size={14} /> : <ImageIcon size={14} />}
+                  <span className="flex-1 truncate">{m.name}</span>
+                  <Button size="sm" onClick={() => showMedia(m)}>Mostrar</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setBg({ kind: m.kind, value: m.url, name: m.name })}>Fundo</Button>
+                </div>
+              ))}
+              {media.length === 0 && <p className="px-1 text-[11px] text-muted">Vídeos de avisos, slides da pregação (imagens) ou loops de fundo.</p>}
+              <SectionTitle>Camada 1 · Fundos</SectionTitle>
+              <div className="grid grid-cols-3 gap-1.5">
+                {BUILTIN_BACKGROUNDS.map((b) => (
+                  <button key={b.name} onClick={() => setBg(b)} className={cn('aspect-video rounded-md border text-[9px] font-semibold text-white/80', proj.background?.name === b.name ? 'border-accent ring-1 ring-accent' : 'border-line')} style={{ background: b.value }}>{b.name}</button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* Centro: slides */}
+      <section className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
+          <span className="text-sm font-semibold">{source ? (sourceItem?.title ?? (source.type === 'song' ? s.songs.find((x) => x.id === source.id)?.title : source.type === 'bible' ? (parseBibleRef(source.query) ? formatBibleRef(parseBibleRef(source.query)!) : source.query) : '')) : 'Selecione um item'}</span>
+          {sourceSongId && s.songs.find((x) => x.id === sourceSongId)?.default_light_scene_id && (
+            <Badge tone="warn"><Lightbulb size={11} /> Cena: {s.scenes.find((sc) => sc.id === s.songs.find((x) => x.id === sourceSongId)?.default_light_scene_id)?.name}</Badge>
+          )}
+          {sourceItem?.notes_projection && <Badge tone="accent">Nota: {sourceItem.notes_projection}</Badge>}
+          <div className="ml-auto flex items-center gap-1 text-[11px] text-muted"><Kbd>←</Kbd><Kbd>→</Kbd> slides <Kbd>Esc</Kbd> limpar <Kbd>B</Kbd> preto <Kbd>L</Kbd> logo</div>
+        </div>
+        <div className="grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto p-4 2xl:grid-cols-3">
+          {slides.map((sl, i) => {
+            const isLive = liveKey === sourceKey && liveIdx === i;
+            return (
+              <button key={i} onClick={() => goSlide(i)} className={cn('group flex flex-col overflow-hidden rounded-xl border text-left transition', isLive ? 'border-danger ring-2 ring-danger' : 'border-line hover:border-accent')}>
+                <div className="flex items-center justify-between bg-surface-2 px-3 py-1 text-[11px] font-semibold text-muted">
+                  <span>{i + 1}. {sl.label}</span>{isLive && <span className="flex items-center gap-1 text-danger"><Radio size={11} />NO AR</span>}
+                </div>
+                <div className="flex min-h-24 items-center justify-center bg-[#0b1d3a] p-3 text-center text-sm font-semibold whitespace-pre-line text-white">{sl.text}</div>
+              </button>
+            );
+          })}
+          {source && slides.length === 0 && <p className="col-span-full p-6 text-center text-sm text-muted">Nada para projetar neste item (verifique a referência ou a letra cadastrada).</p>}
+          {sourceItem?.type === 'media' && (
+            <Card className="col-span-full flex items-center gap-3 p-3 text-sm">
+              <Film size={18} className="text-muted" /> Item de mídia: importe o vídeo em <b>Mídias</b> e clique em “Mostrar”. {autoDim && <Badge tone="warn">A luz do palco reduz 70% ao exibir vídeo</Badge>}
+            </Card>
+          )}
+        </div>
+      </section>
+
+      {/* Direita: saídas e controles */}
+      <aside className="flex w-[420px] shrink-0 flex-col gap-3 overflow-y-auto border-l border-line p-3">
+        <OutputPreview label="Telão principal" kind="main" onOpen={() => open('main')} opened={!!outputs.main}><Stage kind="main" state={proj} theme={theme} className="aspect-video w-full rounded-lg" /></OutputPreview>
+        <div className="grid grid-cols-2 gap-3">
+          <OutputPreview label="Retorno de palco" kind="stage" onOpen={() => open('stage')} opened={!!outputs.stage}><Stage kind="stage" state={proj} className="aspect-video w-full rounded-lg" /></OutputPreview>
+          <OutputPreview label="Transmissão (OBS)" kind="lower" onOpen={() => open('lower')} opened={!!outputs.lower}>
+            <Stage kind="lower" state={proj} className="aspect-video w-full rounded-lg bg-[repeating-conic-gradient(#1f2937_0%_25%,#111827_0%_50%)] bg-[length:16px_16px]" />
+          </OutputPreview>
+        </div>
+
+        <Card className="p-3">
+          <SectionTitle>Camadas</SectionTitle>
+          <LayerRow n={1} label="Fundo" value={proj.background?.name} onClear={() => setBg(null)} />
+          <LayerRow n={2} label="Mídia" value={proj.media?.name} onClear={clearMedia} />
+          <LayerRow n={3} label="Texto" value={proj.text ? proj.text.text.split('\n')[0] : undefined} onClear={() => proj.update({ text: null, nextText: null })} />
+          <LayerRow n={4} label="Overlay" value={[proj.logo && 'Logo', proj.alert && 'Alerta', proj.countdownTo && 'Cronômetro'].filter(Boolean).join(' + ') || undefined}
+            onClear={() => proj.update({ logo: false, alert: null, countdownTo: null })} />
+        </Card>
+
+        <div className="grid grid-cols-2 gap-2">
+          <Button onClick={() => proj.update({ text: null, nextText: null })}><Eraser size={14} /> Limpar Texto</Button>
+          <Button onClick={() => setBg(null)}><X size={14} /> Limpar Fundo</Button>
+          <Button variant={proj.blackout ? 'danger' : 'secondary'} onClick={() => proj.update({ blackout: !proj.blackout })}><MonitorOff size={14} /> Tela Preta</Button>
+          <Button variant={proj.logo ? 'primary' : 'secondary'} onClick={() => proj.update({ logo: !proj.logo })}><Tv size={14} /> Logo IBM</Button>
+        </div>
+
+        <Card className="space-y-2 p-3">
+          <SectionTitle>Alerta rápido no telão</SectionTitle>
+          <div className="flex gap-1.5">
+            <Input value={alertText} onChange={(e) => setAlertText(e.target.value)} placeholder="Ex: Placa ABC-1234, favor comparecer" />
+            <Button variant="danger" onClick={() => alertText && proj.update({ alert: alertText })}><AlertTriangle size={14} /></Button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {['Pais do(a) ____ ao berçário', 'Veículo bloqueando a garagem', 'Silencie o celular'].map((a) => (
+              <button key={a} className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted hover:text-fg" onClick={() => setAlertText(a)}>{a}</button>
+            ))}
+            {proj.alert && <Button size="sm" variant="ghost" onClick={() => proj.update({ alert: null })}>Remover alerta</Button>}
+          </div>
+          <SectionTitle className="pt-2">Cronômetro regressivo</SectionTitle>
+          <div className="flex gap-1.5">
+            {[1, 3, 5, 10].map((m) => <Button key={m} size="sm" onClick={() => proj.update({ countdownTo: Date.now() + m * 60000 })}><Timer size={12} />{m} min</Button>)}
+            {proj.countdownTo && <Button size="sm" variant="ghost" onClick={() => proj.update({ countdownTo: null })}>Parar</Button>}
+          </div>
+          <SectionTitle className="pt-2">Mensagem só para o palco</SectionTitle>
+          <div className="flex gap-1.5">
+            {['Mais um refrão', 'Encerrar', '2 minutos'].map((m) => <Button key={m} size="sm" onClick={() => proj.update({ stageMessage: m })}>{m}</Button>)}
+            {proj.stageMessage && <Button size="sm" variant="ghost" onClick={() => proj.update({ stageMessage: null })}><X size={12} /></Button>}
+          </div>
+        </Card>
+
+        <Card className="space-y-2 p-3 text-xs">
+          <SectionTitle>Automação com Iluminação</SectionTitle>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={autoLight} onChange={(e) => setAutoLight(e.target.checked)} /> Disparar a cena de luz vinculada à música (fade 3 s)</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={autoDim} onChange={(e) => setAutoDim(e.target.checked)} /> Reduzir a luz do palco em 70% ao exibir vídeo</label>
+        </Card>
+      </aside>
+    </div>
+  );
+}
+
+function OutputPreview({ label, children, onOpen, opened }: { label: string; kind: string; children: React.ReactNode; onOpen: () => void; opened: boolean }) {
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-muted">
+        <span className="flex items-center gap-1">{opened && <span className="h-1.5 w-1.5 rounded-full bg-ok" />}{label}</span>
+        <button className="flex items-center gap-1 hover:text-fg" onClick={onOpen}><Monitor size={11} /> Abrir</button>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function LayerRow({ n, label, value, onClear }: { n: number; label: string; value?: string; onClear: () => void }) {
+  return (
+    <div className="flex items-center gap-2 py-1 text-xs">
+      <span className="flex h-5 w-5 items-center justify-center rounded bg-surface-3 text-[10px] font-bold">{n}</span>
+      <span className="w-14 text-muted">{label}</span>
+      <span className={cn('flex-1 truncate', value ? 'text-fg' : 'text-muted/50')}>{value ?? 'vazio'}</span>
+      {value && <button className="text-muted hover:text-danger" onClick={onClear}><X size={13} /></button>}
+    </div>
+  );
+}

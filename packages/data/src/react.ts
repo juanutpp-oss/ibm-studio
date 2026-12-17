@@ -13,3 +13,4 @@ if (typeof window !== 'undefined') {
     if (e.key === 'ibm-studio-data') void studioStore.persist.rehydrate();
   });
 }
+export { useShallow } from 'zustand/react/shallow';
