@@ -1,0 +1,141 @@
+# IBM Studio — O que foi feito e o que ficou faltando
+
+Data: 17/12/2026 · Versão 0.1 · Use esta lista para saber **de onde continuar**.
+
+Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardware/serviço real · ❌ não feito
+
+---
+
+## ⚠️ Pontos de incerteza (verificar antes de confiar)
+
+1. **Anexos recebidos:** `Holyrics-setup-64.exe`, `LumikitSHOW2027.exe`, `LightCraft.zip` e `PdfCraft.zip` são **executáveis Windows fechados**, não código-fonte. Não foram usados nem descompilados; serviram só de referência conceitual, como o blueprint prevê. Nada do código veio deles.
+2. **Duonn Axios 24:** **não confirmei** que a mesa expõe uma interface web por IP, nem qual porta/caminho usa. A aba Som carrega `http://IP:PORTA/` num iframe ou numa janela separada. Se a mesa usar um app próprio ou um protocolo fechado, essa abordagem não serve: confira o manual / suporte da Duonn.
+3. **Evolution API:** os endpoints (`/message/sendPoll`, `/instance/connect`, `/group/fetchAllGroups`) e, principalmente, o **formato do webhook de voto** seguem o que eu entendo da v2, **sem teste com um servidor real**. O parser (`services/whatsapp-bot/src/votes.ts`) aceita dois formatos prováveis; capture um voto real com `LOG_WEBHOOKS=1` e ajuste.
+4. **TeraBox:** **não tenho uma fonte verificada** de que exista uma API pública oficial e estável para criar pastas e enviar arquivos. O upload para o TeraBox **não foi implementado** (há simulação e "baixar para o computador").
+5. **9º dígito do WhatsApp:** a comparação de telefones tolera JIDs brasileiros sem o 9 adicional. Esse comportamento é conhecido, mas **confirme com os números reais** da igreja.
+6. **Bíblia:** a amostra (Gn 1:1, Sl 23:1-3, Jo 3:16, Jo 14:6, Fp 4:13) foi escrita **de memória**, no estilo Almeida: confira o texto. NVI, ARA e NTLH são protegidas por direitos autorais; a igreja precisa de arquivos licenciados.
+7. **Músicas de exemplo:** as letras são originais e fictícias. Ao cadastrar o repertório real, respeite os direitos autorais (ex.: licença CCLI).
+8. Não acessei os sites de referência do blueprint (LouveApp, Asaph etc.). As funcionalidades seguem a descrição do documento.
+
+---
+
+## Fase 1 — Fundação & Auth
+
+| Item | Status |
+| --- | --- |
+| Monorepo (pnpm workspaces), TypeScript estrito, testes (vitest) | ✅ (Turborepo não incluído; pnpm já basta) |
+| Tipos do Core Schema (`packages/core/src/types.ts`) | ✅ |
+| Schema Supabase + RLS por perfil + trigger de notificação + Realtime | ✅ validado num PostgreSQL local com stubs do Supabase |
+| Shell do Desktop (4 abas + subabas Projeção/Fotografia + status de conexão) | ✅ |
+| Shell do PWA (bottom tab bar, tema claro/escuro, instalável) | ✅ |
+| RBAC na interface (6 perfis) | ✅ (troca de perfil simulada no modo demonstração) |
+| **Login real (Supabase Auth: e-mail/senha e Google)** | ❌ telas existem; falta ligar `signInWithPassword`/`signInWithOAuth`, vincular `auth_user_id` e escolher o usuário atual pela sessão |
+| Gerenciamento de usuários no painel Admin | ✅ local / 🟡 com nuvem (convite por e-mail ❌) |
+
+## Fase 2 — Aba Escala + ChatBot WhatsApp
+
+| Item | Status |
+| --- | --- |
+| CRUD de cultos/eventos com modelos e funções necessárias | ✅ |
+| Recorrência semanal + "Gerar próximas 4" | ✅ (editar a série inteira ❌) |
+| Montagem com **Disponíveis** (verde) / **(Incerto)** (âmbar) / **Indisponíveis** (seção apagada) | ✅ |
+| Alerta ao escalar quem está (Incerto) | ✅ |
+| Detector de conflitos (2 funções no mesmo culto / eventos sobrepostos) | ✅ |
+| Ordem de culto drag-and-drop, horários calculados, notas por Mídia/Luz/Som/Banda | ✅ |
+| Repertório: tom original/IBM, BPM, compasso, letra em slides, cifra com **transpositor**, metrônomo, campo harmônico, links | ✅ |
+| Matriz mensal (pessoas × cultos) | ✅ |
+| Confirmação/recusa de escala com motivo (PWA) | ✅ |
+| Aniversariantes do mês | ✅ |
+| Notificações in-app (sino + toasts) | ✅ |
+| Envio de enquete ao criar evento (bot + `requestPoll`) | 🟡 código pronto, sem teste real |
+| Captura de votos via webhook → `event_availabilities` | 🟡 parser hipotético (ver item 3 acima) |
+| QR Code de pareamento exibido no painel Admin | ❌ endpoint `/api/whatsapp/qr` existe; a UI mostra um placeholder |
+| Push notification no celular (Web Push / FCM) | ❌ |
+| Lembretes automáticos antes do culto (WhatsApp/Push) | ❌ |
+| Escala automática/inteligente (rodízio) | ❌ |
+| Fluxo de troca entre voluntários com aprovação do líder | ❌ |
+| Player Spotify/YouTube embutido na ordem do culto | ❌ (só links) |
+| Hospedagem do bot + Evolution API (VPS/Docker) | ❌ |
+
+## Fase 3 — Aba Mídia › Projeção
+
+| Item | Status |
+| --- | --- |
+| Engine de 4 camadas independentes (Fundo, Mídia, Texto, Overlay/Alertas) | ✅ |
+| Saídas Telão / Retorno de Palco (relógio, cronômetro, próximo slide) / Lower Third | ✅ janelas nativas no Tauri; popups no navegador |
+| Playlist do culto puxada da aba Escala + acompanhamento do bloco ao vivo | ✅ |
+| Busca bíblica por sigla (`jo 3 16`, `1co 13 4-7`, `sl 23`) | ✅ parser / ❌ textos completos |
+| Importar Bíblia (JSON) e guardar offline (IndexedDB/SQLite) | ❌ |
+| Alertas rápidos, cronômetro regressivo, mensagem só para o palco | ✅ |
+| Limpar Texto / Limpar Fundo / Tela Preta / Logo + atalhos | ✅ |
+| Fundos prontos + importação de imagens/vídeos | ✅ (sessão atual apenas) |
+| Arquivos de mídia via asset protocol do Tauri (`convertFileSrc`) | ❌ hoje usa blob URLs, que **podem não aparecer nas janelas de saída do Tauri**: testar e corrigir |
+| Servidor local HTTP/WebSocket para Browser Source do OBS e retorno no tablet | ❌ (hoje: captura da janela Lower Third no OBS) |
+| NDI | ❌ |
+| PDF da pregação, câmera ao vivo | ❌ |
+| Editor visual de temas, transição "Slide", automação por slide | ❌ (fade pronto; automação por música pronta) |
+
+## Fase 4 — Aba Mídia › Fotografia
+
+| Item | Status |
+| --- | --- |
+| Importação (selecionar, pasta/cartão SD, arrastar e soltar) | ✅ JPEG/PNG/WebP |
+| Edição não-destrutiva em WebGL2: exposição, contraste, realces, sombras, brancos, pretos, temperatura, matiz, vibração, saturação, nitidez, redução de ruído, endireitar, recorte | ✅ |
+| Antes/Depois com divisor, filmstrip, presets da igreja, copiar/colar e lote | ✅ |
+| Marca d'água da IBM | ✅ |
+| **Regra: `SALVAR NA NUVEM` só aparece com todas as fotos salvas** | ✅ (testado em `packages/core`) |
+| Modal com nome sugerido do culto (`Culto Domingo (20-12-2026)`) | ✅ |
+| Revelação em alta resolução (JPEG) com barra de progresso | ✅ (limitada ao `MAX_TEXTURE_SIZE` da GPU) |
+| **Upload real para o TeraBox** (criar pasta, enviar, retomar) | ❌ ver item 4 |
+| Arquivos RAW (CR2/NEF/ARW/DNG) via libraw no Rust | ❌ |
+| Curva de tons | ❌ |
+| Persistir a sessão de edição (fechar o app hoje perde a sessão) | ❌ |
+| Salvar numa pasta local no Tauri (plugin dialog/fs) | ❌ (hoje faz download) |
+
+## Fase 5 — Iluminação (DMX) & Som (Duonn Axios 24)
+
+| Item | Status |
+| --- | --- |
+| Art-Net (ArtDmx, UDP 6454) no backend Rust | ✅ testado com `cargo test` / 🟡 sem nó Art-Net real |
+| Engine de cenas a ~44 Hz: fade com easing, chases, tap tempo | ✅ |
+| Master geral + masters por grupo, BLACKOUT (Espaço), FREEZE, F1–F12 | ✅ |
+| Visualização do palco, programador RGB/dimmer, gravar cena | ✅ |
+| Moving heads: pad X/Y e presets (Púlpito, Banda, Teto, Público) | ✅ |
+| Patch: biblioteca de fixtures, mapa 1–512, detecção de sobreposição | ✅ |
+| sACN, USB-DMX (Enttec/FTDI) | ❌ |
+| MIDI (Launchpad/NanoKontrol) e OSC | ❌ |
+| Timeline/timecode | ❌ |
+| Mover a engine DMX para o Rust (não depender do timer do WebView) | ❌ recomendado |
+| Editor de perfis de fixture e posição arrastável no palco | ❌ |
+| Som: IP/porta, perfis (templo/eventos externos), padrão, conexão automática | ✅ |
+| Ping/latência (TCP no Rust; HTTP no navegador) e badge de status | ✅ / 🟡 no navegador qualquer resposta HTTP conta como "conectado" |
+| Interface da mesa em iframe + janela separada | 🟡 depende do item 2 |
+| Painel lateral: ordem do culto, cronômetro, escalados, contagem de microfones, notas de som | ✅ |
+
+## Fase 6 — Cross-tab & Polimento
+
+| Item | Status |
+| --- | --- |
+| WhatsApp → Escala (classificação automática) | ✅ simulado / 🟡 real |
+| Escala → Projeção (playlist automática + bloco ao vivo) | ✅ |
+| Escala → Fotografia (nome da pasta) | ✅ |
+| Escala → Som (ordem, escalados, notas) | ✅ |
+| Projeção → Iluminação (cena por música com fade 3 s; vídeo reduz palco 70%) | ✅ |
+| Cronômetro da liturgia unificado (barra superior, palco, som, luz) | ✅ |
+| **Banco local SQLite** (tauri-plugin-sql) | ❌ hoje: localStorage (~5 MB) + fila de sincronização; conflitos = "última gravação vence" |
+| Sincronização entre os PCs da cabine sem internet (LAN) | ❌ |
+| Backup local / exportar-importar | ❌ |
+| Instaladores .exe/.dmg + auto-update + assinatura de código | ❌ (o build Linux do Tauri compila; falta CI para Windows/macOS) |
+| Testes E2E (Playwright) e de acessibilidade | ❌ |
+
+---
+
+## Sugestão de ordem para continuar
+
+1. **Validar o hardware/serviços reais**: Axios 24 (interface web?), nó Art-Net, número do bot + Evolution API.
+2. **Supabase em produção + login real** (Fase 1 pendente).
+3. **Bot WhatsApp de ponta a ponta** com payload real e QR Code no painel.
+4. **SQLite local + asset protocol** no Tauri (robustez offline e mídia nas janelas de saída).
+5. **Bíblia completa** (importador + armazenamento) e **servidor local para OBS/tablet**.
+6. **Decisão sobre a nuvem de fotos** (TeraBox x alternativa com API oficial) e upload real.
+7. **CI de instaladores** (GitHub Actions) e testes E2E.
