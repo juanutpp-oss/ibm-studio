@@ -1,6 +1,6 @@
 export function uid(prefix = ''): string {
-  const c = (globalThis as { crypto?: Crypto }).crypto;
-  const id = c && 'randomUUID' in c ? c.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  const id = c?.randomUUID ? c.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36);
   return prefix ? `${prefix}_${id}` : id;
 }
 
