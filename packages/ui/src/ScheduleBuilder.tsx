@@ -52,9 +52,9 @@ export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: 
           {event.required_position_ids.map((pid) => {
             const assigned = schedules.filter((x) => x.position_id === pid);
             return (
-              <Card key={pid} className="flex items-center gap-3 p-2.5">
+              <Card key={pid} className={cn('flex items-center gap-3 p-2.5', compact && 'flex-wrap gap-2')}>
                 <div className="w-24 shrink-0 text-xs font-semibold text-muted">{pName(pid)}</div>
-                <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                <div className={cn('flex min-w-0 flex-1 flex-wrap gap-1.5', compact && 'order-last basis-full')}>
                   {assigned.length === 0 && <span className="text-xs text-muted/70 italic">Ninguém escalado</span>}
                   {assigned.map((a) => {
                     const user = s.users.find((u) => u.id === a.user_id);
@@ -72,7 +72,7 @@ export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: 
                     );
                   })}
                 </div>
-                {!readOnly && <Button size="sm" variant="outline" onClick={() => setPicking(pid)}><UserPlus size={14} /> Escalar</Button>}
+                {!readOnly && <Button size="sm" variant="outline" className={cn(compact && 'ml-auto')} onClick={() => setPicking(pid)}><UserPlus size={14} /> Escalar</Button>}
               </Card>
             );
           })}

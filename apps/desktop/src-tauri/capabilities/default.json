@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissões da janela principal e das saídas de projeção",
+  "windows": ["main", "output-*"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-available-monitors",
+    "core:window:allow-set-focus",
+    "core:window:allow-close",
+    "core:window:allow-set-fullscreen",
+    "core:webview:allow-create-webview-window"
+  ]
+}

@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import '@ibm/ui/theme.css';
+@source "../../../packages/ui/src";
+body { overscroll-behavior: none; }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }

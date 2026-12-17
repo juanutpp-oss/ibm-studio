@@ -1,0 +1,8 @@
+[package]
+name = "ibm-native"
+version = "0.1.0"
+edition = "2021"
+description = "Núcleo nativo do IBM Studio: Art-Net, sACN (pendente), ping TCP da mesa de som."
+license = "MIT"
+
+[dependencies]
