@@ -1,0 +1,16 @@
+{
+  "name": "ibm-studio",
+  "private": true,
+  "version": "0.1.0",
+  "description": "IBM Studio — Ministério de Mídia, Som e Louvor da Igreja Batista Memorial em Nova Friburgo",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev:desktop": "pnpm --filter @ibm/desktop dev",
+    "dev:mobile": "pnpm --filter @ibm/web-mobile dev",
+    "dev:bot": "pnpm --filter @ibm/whatsapp-bot dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "demo": "pnpm --filter @ibm/desktop build:demo && pnpm --filter @ibm/web-mobile build:demo"
+  }
+}

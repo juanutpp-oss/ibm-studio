@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-demo
+.turbo
+*.log
+.env
+.env.local
+apps/desktop/src-tauri/target
+apps/desktop/src-tauri/gen
