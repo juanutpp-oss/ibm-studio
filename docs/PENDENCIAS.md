@@ -141,4 +141,4 @@ Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardw
 4. **SQLite local + asset protocol** no Tauri (robustez offline e mídia nas janelas de saída).
 5. **Bíblia completa** (importador + armazenamento) e **servidor local para OBS/tablet**.
 6. **Decisão sobre a nuvem de fotos** (TeraBox x alternativa com API oficial) e upload real.
-7. **CI de instaladores** (GitHub Actions) e testes E2E.
+7. **CI**: instalador Windows e publicação do mobile já têm workflow (🟡 ainda não confirmados rodando no GitHub); falta CI de testes e assinatura digital do instalador.

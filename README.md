@@ -60,7 +60,9 @@ Gerar os HTML de demonstração: `pnpm demo` (gera `apps/*/dist-demo/index.html`
 ## Conectando à nuvem (Supabase) e login
 
 1. Crie um projeto no Supabase e rode, no SQL Editor (ou com a Supabase CLI), nesta ordem:
-   `supabase/migrations/0001_init.sql`, `supabase/migrations/0002_auth_profiles.sql` e, se quiser dados de exemplo, `supabase/seed.sql`.
+   os arquivos de `supabase/migrations/` (`…0001_init`, `…0002_auth_profiles`, `…0003_dados_basicos`).
+   **Com a integração Supabase ↔ GitHub ligada** (e "Deploy to production" ativo), isso acontece sozinho a cada push na `main`.
+   Não rode os arquivos à mão **e** pela integração: a integração registra o que já aplicou; o que foi aplicado à mão ela tenta aplicar de novo e falha.
 2. Cadastre o **primeiro Administrador** (rode uma vez, com os dados reais):
    ```sql
    insert into public.users (name, email, whatsapp_phone, role)
@@ -113,4 +115,16 @@ Ver `services/whatsapp-bot/.env.example`. Fluxo:
 ## Instaladores
 
 `cd apps/desktop && pnpm tauri build` gera o instalador **do sistema em que roda** (.msi/.exe no Windows, .dmg no macOS,
-.deb/.AppImage no Linux). Para gerar o .exe sem um PC Windows, use GitHub Actions (`tauri-apps/tauri-action`) — pendente.
+.deb/.AppImage no Linux).
+
+**Windows pelo GitHub Actions:** o workflow `.github/workflows/desktop-windows.yml` roda num Windows do GitHub ao criar uma tag
+`desktop-vX.Y.Z` (ou manualmente em Actions → "Desktop (instalador Windows)") e publica o `.exe`/`.msi` em **Releases**.
+O instalador não é assinado digitalmente: o Windows SmartScreen deve avisar "editor desconhecido" (clique em "Mais informações" → "Executar assim mesmo").
+
+## App mobile publicado (GitHub Pages)
+
+O workflow `.github/workflows/mobile-pages.yml` publica o PWA em `https://juanutpp-oss.github.io/ibm-studio/` a cada push na `main`.
+Pré-requisitos: **Settings → Pages → Source: GitHub Actions**. Em repositório **privado** o Pages exige plano pago (GitHub Pro);
+em repositório público é gratuito. A URL e a chave pública (anon) do Supabase vêm das *Variables* do repositório
+(`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) ou de `apps/web-mobile/.env.production`. Sem elas, o site abre em modo demonstração.
+Lembre de colocar a URL do site em Authentication → URL Configuration no Supabase.
