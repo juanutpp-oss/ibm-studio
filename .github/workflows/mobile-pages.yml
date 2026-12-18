@@ -6,7 +6,7 @@ name: Mobile (GitHub Pages)
 on:
   push:
     branches: [main]
-    paths: ['apps/web-mobile/**', 'packages/**', 'pnpm-lock.yaml', '.github/workflows/mobile-pages.yml']
+    paths: ['apps/web-mobile/**', 'apps/web-mobile/.env.production', 'packages/**', 'pnpm-lock.yaml', '.github/workflows/mobile-pages.yml']
   workflow_dispatch:
 
 permissions:

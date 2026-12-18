@@ -29,11 +29,18 @@ jobs:
           workspaces: apps/desktop/src-tauri
       - run: pnpm install --frozen-lockfile
       - name: Build Tauri
+        shell: bash
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-          VITE_BOT_URL: ${{ vars.VITE_BOT_URL }}
-        run: pnpm --filter @ibm/desktop tauri build
+          # Variáveis do repositório só valem se existirem; senão vale apps/desktop/.env.production.
+          # (Uma variável vazia anularia o arquivo .env.production.)
+          URL_VAR: ${{ vars.VITE_SUPABASE_URL }}
+          KEY_VAR: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          BOT_VAR: ${{ vars.VITE_BOT_URL }}
+        run: |
+          [ -n "$URL_VAR" ] && export VITE_SUPABASE_URL="$URL_VAR"
+          [ -n "$KEY_VAR" ] && export VITE_SUPABASE_ANON_KEY="$KEY_VAR"
+          [ -n "$BOT_VAR" ] && export VITE_BOT_URL="$BOT_VAR"
+          pnpm --filter @ibm/desktop tauri build
       - name: Listar instaladores
         id: files
         shell: bash
