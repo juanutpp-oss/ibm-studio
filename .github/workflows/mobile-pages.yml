@@ -6,7 +6,7 @@ name: Mobile (GitHub Pages)
 on:
   push:
     branches: [main]
-    paths: ['apps/web-mobile/**', 'apps/web-mobile/.env.production', 'packages/**', 'pnpm-lock.yaml', '.github/workflows/mobile-pages.yml']
+    paths: ['apps/web-mobile/**', 'assets/**', 'scripts/**', 'apps/web-mobile/.env.production', 'packages/**', 'pnpm-lock.yaml', '.github/workflows/mobile-pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -29,6 +29,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Referências cruzadas (OpenBible.info, CC BY)
+        run: node scripts/prepare-bible.mjs --xrefs
       - name: Build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/

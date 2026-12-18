@@ -76,6 +76,7 @@ export function formatBibleRef(r: BibleRef): string {
 export interface BibleTranslation {
   id: string; // "ARC", "NVI"...
   name: string;
+  license?: string; // "public-domain" | "copyright"
   books: { chapters: string[][] }[];
 }
 
@@ -97,4 +98,122 @@ export function lookupVerses(t: BibleTranslation, r: BibleRef): BibleVerse[] {
     if (text) out.push({ ref: `${r.book} ${r.chapter}:${v}`, verse: v, text });
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Arquivos de Bíblia e referências cruzadas
+// ---------------------------------------------------------------------------
+
+/** Códigos OSIS (usados pelo OpenBible.info), na ordem de BIBLE_BOOKS. */
+export const OSIS_BOOKS = (
+  'Gen Exod Lev Num Deut Josh Judg Ruth 1Sam 2Sam 1Kgs 2Kgs 1Chr 2Chr Ezra Neh Esth Job Ps Prov Eccl Song Isa Jer Lam Ezek Dan Hos Joel Amos Obad Jonah Mic Nah Hab Zeph Hag Zech Mal ' +
+  'Matt Mark Luke John Acts Rom 1Cor 2Cor Gal Eph Phil Col 1Thess 2Thess 1Tim 2Tim Titus Phlm Heb Jas 1Pet 2Pet 1John 2John 3John Jude Rev'
+).split(' ');
+
+/**
+ * Lê um arquivo de Bíblia em JSON. Aceita:
+ *  - o formato do IBM Studio: { id, name, books: [{ chapters: string[][] }] }
+ *  - o JSON das releases de github.com/damarals/biblias: [{ abbrev, name, chapters: string[][] }] (66 livros)
+ */
+export function bibleFromJson(data: unknown, fallbackId = 'BIBLIA', fallbackName = 'Bíblia importada'): BibleTranslation {
+  const obj = data as { id?: string; name?: string; license?: string; books?: unknown };
+  const books = Array.isArray(data) ? data : Array.isArray(obj?.books) ? obj.books : null;
+  if (!books || books.length !== 66) throw new Error('Arquivo de Bíblia inválido: esperava 66 livros.');
+  const out = books.map((b: { chapters?: unknown }, i: number) => {
+    if (!Array.isArray(b?.chapters) || !b.chapters.every((c: unknown) => Array.isArray(c))) throw new Error(`Livro ${i + 1} sem capítulos.`);
+    return { chapters: (b.chapters as unknown[][]).map((c) => c.map((v) => (typeof v === 'string' ? v : String(v ?? '')))) };
+  });
+  return {
+    id: (Array.isArray(data) ? fallbackId : obj.id || fallbackId).toUpperCase(),
+    name: Array.isArray(data) ? fallbackName : obj.name || fallbackName,
+    license: Array.isArray(data) ? undefined : obj.license,
+    books: out,
+  };
+}
+
+/** Referências cruzadas: "livro.capítulo.versículo" (livro 1–66) → alvos separados por ";" ("43.1.1", "1.1.1-2", "40.5.3-6.2"). */
+export interface XrefIndex {
+  source: string;
+  refs: Record<string, string>;
+}
+
+export const xrefKey = (bookIndex: number, chapter: number, verse: number) => `${bookIndex + 1}.${chapter}.${verse}`;
+
+/** Passagem relacionada já resolvida (pode atravessar capítulos). */
+export interface RelatedPassage {
+  bookIndex: number;
+  book: string;
+  chapter: number;
+  verseStart: number;
+  endChapter: number;
+  verseEnd: number;
+}
+
+function parseTarget(t: string): RelatedPassage | null {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-(?:(\d+)\.)?(\d+))?$/.exec(t);
+  if (!m) return null;
+  const b = +m[1] - 1;
+  if (!BIBLE_BOOKS[b]) return null;
+  const chapter = +m[2], verseStart = +m[3];
+  return { bookIndex: b, book: BIBLE_BOOKS[b].name, chapter, verseStart, endChapter: m[4] ? +m[4] : chapter, verseEnd: m[5] ? +m[5] : verseStart };
+}
+
+/** Passagens relacionadas a um versículo, na ordem de relevância do arquivo. */
+export function relatedPassages(index: XrefIndex | null | undefined, bookIndex: number, chapter: number, verse: number): RelatedPassage[] {
+  const raw = index?.refs[xrefKey(bookIndex, chapter, verse)];
+  if (!raw) return [];
+  return raw.split(';').map(parseTarget).filter((x): x is RelatedPassage => !!x);
+}
+
+export function formatPassage(p: RelatedPassage): string {
+  const head = `${p.book} ${p.chapter}:${p.verseStart}`;
+  if (p.endChapter !== p.chapter) return `${head}–${p.endChapter}:${p.verseEnd}`;
+  return p.verseEnd !== p.verseStart ? `${head}-${p.verseEnd}` : head;
+}
+
+/** Texto de uma passagem (atravessa capítulos quando preciso). */
+export function passageVerses(t: BibleTranslation, p: RelatedPassage): BibleVerse[] {
+  const out: BibleVerse[] = [];
+  for (let c = p.chapter; c <= p.endChapter; c++) {
+    const n = t.books[p.bookIndex]?.chapters[c - 1]?.length ?? 0;
+    const from = c === p.chapter ? p.verseStart : 1;
+    const to = c === p.endChapter ? p.verseEnd : n;
+    out.push(...lookupVerses(t, { bookIndex: p.bookIndex, book: p.book, chapter: c, verseStart: from, verseEnd: Math.max(from, to) }));
+  }
+  return out;
+}
+
+/**
+ * Converte o arquivo cross_references.txt do OpenBible.info (CC BY, openbible.info/labs/cross-references)
+ * no índice compacto. Linhas: "Gen.1.1<TAB>Heb.11.3<TAB>votos"; alvo pode ser intervalo "Prov.8.22-Prov.8.30".
+ * Mantém os `perVerse` alvos mais votados (votos > 0) de cada versículo.
+ * (Lógica espelhada em scripts/prepare-bible.mjs — mantenha as duas iguais.)
+ */
+export function parseOpenBibleXrefs(text: string, perVerse = 10): XrefIndex {
+  const osis = new Map(OSIS_BOOKS.map((c, i) => [c, i + 1]));
+  const one = (s: string) => {
+    const [b, c, v] = s.split('.');
+    const n = osis.get(b);
+    return n && +c > 0 && +v > 0 ? [n, +c, +v] : null;
+  };
+  const acc = new Map<string, { t: string; votes: number }[]>();
+  for (const line of text.split(/\r?\n/)) {
+    const [from, to, votesRaw] = line.split('\t');
+    if (!from || !to) continue;
+    const votes = parseInt(votesRaw, 10);
+    if (!(votes > 0)) continue;
+    const f = one(from.trim());
+    const [a, z] = to.trim().split('-');
+    const s = one(a), e = z ? one(z) : null;
+    if (!f || !s || (z && (!e || e[0] !== s[0]))) continue;
+    let t = `${s[0]}.${s[1]}.${s[2]}`;
+    if (e && (e[1] !== s[1] || e[2] !== s[2])) t += e[1] === s[1] ? `-${e[2]}` : `-${e[1]}.${e[2]}`;
+    const key = f.join('.');
+    const list = acc.get(key) ?? [];
+    list.push({ t, votes });
+    acc.set(key, list);
+  }
+  const refs: Record<string, string> = {};
+  for (const [k, list] of acc) refs[k] = list.sort((x, y) => y.votes - x.votes).slice(0, perVerse).map((x) => x.t).join(';');
+  return { source: 'OpenBible.info (CC BY)', refs };
 }

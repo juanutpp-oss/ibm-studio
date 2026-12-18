@@ -19,6 +19,8 @@ Em **Configurações → Restaurar** os dados de demonstração voltam ao iníci
 apps/desktop          Vite + React + Tailwind (frontend) e src-tauri/ (Tauri v2, Rust)
 apps/web-mobile       PWA (Vite + React + vite-plugin-pwa) — só a aba Escala
 packages/core         Tipos do schema + lógica pura (escala, conflitos, cifras, Bíblia, DMX/Art-Net, foto, WhatsApp)
+assets/bible          Bíblias de domínio público (TB, ALM1911, BLIVRE) — copiadas para public/bible no build
+scripts/prepare-bible.mjs  Copia as Bíblias e (no CI) baixa as referências cruzadas do OpenBible.info (CC BY)
 packages/data         Estado compartilhado (zustand) offline-first, fila de sincronização, adaptador Supabase
 packages/ui           Design System (tema dark-first/claro) e componentes compartilhados
 services/whatsapp-bot Microsserviço Node: enquetes via Evolution API + webhook de votos -> Supabase
@@ -131,3 +133,11 @@ Pré-requisitos: **Settings → Pages → Source: GitHub Actions**. Em repositó
 em repositório público é gratuito. A URL e a chave pública (anon) do Supabase vêm das *Variables* do repositório
 (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) ou de `apps/web-mobile/.env.production`. Sem elas, o site abre em modo demonstração.
 Lembre de colocar a URL do site em Authentication → URL Configuration no Supabase.
+
+## Bíblia
+
+- Já vêm no app (domínio público): **TB**, **ALM1911**, **BLIVRE** — extraídas de [damarals/biblias](https://github.com/damarals/biblias) (MIT).
+- As demais versões (ARA, NAA, NTLH, NVI, NVT, ACF, ARC…) pertencem às editoras: importe o `biblias-x.y.z.zip`
+  em **Projeção → Bíblia → botão de importar**. Elas ficam só no aparelho (IndexedDB), nunca no repositório.
+- **Passagens relacionadas**: referências cruzadas do [OpenBible.info](https://www.openbible.info/labs/cross-references/)
+  (licença CC BY), convertidas no build pelo `scripts/prepare-bible.mjs --xrefs`.

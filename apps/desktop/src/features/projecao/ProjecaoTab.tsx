@@ -3,7 +3,7 @@ import {
   AlertTriangle, BookOpen, Eraser, Film, Image as ImageIcon, Lightbulb, ListMusic, Monitor, MonitorOff, Music, Radio, Search,
   Timer, Tv, Upload, X,
 } from 'lucide-react';
-import { SAMPLE_BIBLE, formatBibleRef, lookupVerses, parseBibleRef, type BibleTranslation, type ServiceItem } from '@ibm/core';
+import { formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
 import { itemsOfEvent, useStudio } from '@ibm/data';
 import { Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON } from '@ibm/ui';
 import { Stage } from './Stage';
@@ -12,11 +12,16 @@ import { openOutputWindow } from '../../lib/platform';
 import { useHardware } from '../../lib/status';
 import { setStageDim, triggerScene } from '../iluminacao/runtime';
 import { useLiturgyLive } from '../../components/LiveClock';
+import { BibleBrowser, RelatedPanel, refToVerse, useBibleText, type VerseId } from './BibleSource';
 
-interface Slide { label: string; text: string; reference?: string; kind: TextLayer['kind'] }
-type Source = { type: 'item'; id: string } | { type: 'song'; id: string } | { type: 'bible'; query: string } | null;
+interface Slide { label: string; text: string; reference?: string; kind: TextLayer['kind']; verse?: VerseId }
+type Source = { type: 'item'; id: string } | { type: 'song'; id: string } | { type: 'bible'; query: string; passage?: RelatedPassage } | null;
 
-const bibles: BibleTranslation[] = [SAMPLE_BIBLE];
+const sourceTitle = (src: Extract<Source, { type: 'bible' }>) => {
+  if (src.passage) return formatPassage(src.passage);
+  const r = parseBibleRef(src.query);
+  return r ? formatBibleRef(r) : src.query;
+};
 
 export function ProjecaoTab() {
   const s = useStudio((x) => x);
@@ -27,7 +32,10 @@ export function ProjecaoTab() {
   const [liveKey, setLiveKey] = useState<string | null>(null);
   const [liveIdx, setLiveIdx] = useState<number>(-1);
   const [bibleQuery, setBibleQuery] = useState('jo 3 16');
-  const [bibleId, setBibleId] = useState(bibles[0].id);
+  const [bibleId, setBibleId] = useState(() => localStorage.getItem('ibm.bible') || 'TB');
+  const [liveVerse, setLiveVerse] = useState<VerseId | null>(null);
+  const [showRelated, setShowRelated] = useState(true);
+  const [history, setHistory] = useState<Extract<Source, { type: 'bible' }>[]>([]);
   const [songQuery, setSongQuery] = useState('');
   const [media, setMedia] = useState<MediaLayer[]>([]);
   const [alertText, setAlertText] = useState('');
@@ -46,11 +54,12 @@ export function ProjecaoTab() {
     if (live.live.eventId && live.item && live.live.eventId === eventId) setSource({ type: 'item', id: live.item.id });
   }, [live.live.eventId, live.live.itemIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const bible = bibles.find((b) => b.id === bibleId) ?? bibles[0];
+  const { bible } = useBibleText(bibleId);
+  useEffect(() => { localStorage.setItem('ibm.bible', bibleId); }, [bibleId]);
   const slidesFor = (src: Source): Slide[] => {
     if (!src) return [];
     if (src.type === 'song') return songSlides(src.id);
-    if (src.type === 'bible') return bibleSlides(src.query);
+    if (src.type === 'bible') return src.passage ? toSlides(passageVerses(bible, src.passage).map((v) => ({ ...v, bookIndex: src.passage!.bookIndex }))) : bibleSlides(src.query);
     const it = items.find((i) => i.id === src.id);
     if (!it) return [];
     if (it.type === 'song' && it.song_id) return songSlides(it.song_id);
@@ -64,9 +73,19 @@ export function ProjecaoTab() {
   function bibleSlides(q: string): Slide[] {
     const ref = parseBibleRef(q);
     if (!ref) return [];
-    return lookupVerses(bible, ref).map((v) => ({ label: `v. ${v.verse}`, text: v.text, reference: `${v.ref} (${bible.id})`, kind: 'bible' as const }));
+    return toSlides(lookupVerses(bible, ref).map((v) => ({ ...v, bookIndex: ref.bookIndex })));
   }
-  const slides = useMemo(() => slidesFor(source), [source, s.songs, items, bibleId]); // eslint-disable-line react-hooks/exhaustive-deps
+  function toSlides(verses: (BibleVerse & { bookIndex?: number })[]): Slide[] {
+    return verses.map((v) => {
+      const m = /^(.*) (\d+):(\d+)$/.exec(v.ref);
+      const bookIndex = v.bookIndex ?? parseBibleRef(v.ref)?.bookIndex ?? 0;
+      return {
+        label: `${m ? `${m[2]}:` : 'v. '}${v.verse}`, text: v.text, reference: `${v.ref} (${bible.id})`, kind: 'bible' as const,
+        verse: m ? { bookIndex, chapter: +m[2], verse: +m[3] } : undefined,
+      };
+    });
+  }
+  const slides = useMemo(() => slidesFor(source), [source, s.songs, items, bible]); // eslint-disable-line react-hooks/exhaustive-deps
   const sourceKey = source ? JSON.stringify(source) : '';
   const sourceItem = source?.type === 'item' ? items.find((i) => i.id === source.id) : undefined;
   const sourceSongId = source?.type === 'song' ? source.id : sourceItem?.song_id;
@@ -82,15 +101,41 @@ export function ProjecaoTab() {
   function goSlide(i: number) {
     if (i < 0 || i >= slides.length) return;
     const sl = slides[i];
-    setLiveKey(sourceKey);
+    putOnAir(sourceKey, slides, i);
+  }
+  function putOnAir(key: string, list: Slide[], i: number) {
+    const sl = list[i];
+    setLiveKey(key);
     setLiveIdx(i);
+    setLiveVerse(sl.verse ?? null);
     proj.update({
       text: { text: sl.text, label: sl.label, reference: sl.reference, kind: sl.kind },
-      nextText: slides[i + 1]?.text ?? null,
+      nextText: list[i + 1]?.text ?? null,
       blackout: false,
       stageTimer: live.isLive ? { label: live.item!.title, endsAt: (s.live.itemStartedAt ?? Date.now()) + live.item!.duration_sec * 1000 } : null,
     });
   }
+  // Bíblia: abrir referência / passagem relacionada (com histórico para "Voltar")
+  const openBible = (next: Extract<Source, { type: 'bible' }>, push = true) => {
+    if (push && source?.type === 'bible') setHistory((h) => [...h.slice(-9), source]);
+    setSource(next);
+    setShowRelated(true);
+  };
+  const openPassage = (p: RelatedPassage) => openBible({ type: 'bible', query: formatPassage(p), passage: p });
+  const projectPassage = (p: RelatedPassage) => {
+    const next = { type: 'bible' as const, query: formatPassage(p), passage: p };
+    const list = toSlides(passageVerses(bible, p).map((v) => ({ ...v, bookIndex: p.bookIndex })));
+    if (!list.length) return;
+    openBible(next);
+    putOnAir(JSON.stringify(next), list, 0);
+  };
+  const goBack = () => { const prev = history[history.length - 1]; if (prev) { setHistory((h) => h.slice(0, -1)); openBible(prev, false); } };
+  const textOnAir = !!proj.text && proj.text.kind === 'bible';
+  const relatedVerse: VerseId | null = (textOnAir ? liveVerse : null)
+    ?? (source?.type === 'bible' ? (source.passage ? { bookIndex: source.passage.bookIndex, chapter: source.passage.chapter, verse: source.passage.verseStart } : refToVerse(parseBibleRef(source.query))) : null)
+    ?? (sourceItem?.type === 'bible' && sourceItem.bible_ref ? refToVerse(parseBibleRef(sourceItem.bible_ref)) : null);
+  const isBibleContext = source?.type === 'bible' || sourceItem?.type === 'bible' || textOnAir;
+
   const showMedia = (m: MediaLayer) => {
     proj.update({ media: m });
     if (autoDim && m.kind === 'video') setStageDim(0.3, 1500);
@@ -171,19 +216,8 @@ export function ProjecaoTab() {
             </>
           )}
           {panel === 'biblia' && (
-            <div className="space-y-2">
-              <form onSubmit={(e) => { e.preventDefault(); setSource({ type: 'bible', query: bibleQuery }); }} className="flex gap-1.5">
-                <Input value={bibleQuery} onChange={(e) => setBibleQuery(e.target.value)} placeholder="ex: jo 3 16, sl 23, 1co 13 4-7" />
-                <Button type="submit" variant="primary" size="icon"><Search size={15} /></Button>
-              </form>
-              <div className="text-[11px] text-muted">{(() => { const r = parseBibleRef(bibleQuery); return r ? `→ ${formatBibleRef(r)}` : 'Referência não reconhecida'; })()}</div>
-              <select value={bibleId} onChange={(e) => setBibleId(e.target.value)} className="h-8 w-full rounded-lg border border-line bg-bg px-2 text-xs">
-                {bibles.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
-              <Card className="border-warn/30 bg-warn/5 p-2.5 text-[11px] text-muted">
-                A demonstração contém só alguns versículos (Gn 1:1, Sl 23:1-3, Jo 3:16, Jo 14:6, Fp 4:13). NVI, ARA e NTLH são protegidas por direitos autorais: importe arquivos das traduções que a igreja tem licença para usar.
-              </Card>
-            </div>
+            <BibleBrowser bibleId={bibleId} setBibleId={setBibleId} query={bibleQuery} setQuery={setBibleQuery} bible={bible}
+              onOpen={(q) => openBible({ type: 'bible', query: q })} />
           )}
           {panel === 'midias' && (
             <div className="space-y-3">
@@ -213,11 +247,12 @@ export function ProjecaoTab() {
       {/* Centro: slides */}
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
-          <span className="text-sm font-semibold">{source ? (sourceItem?.title ?? (source.type === 'song' ? s.songs.find((x) => x.id === source.id)?.title : source.type === 'bible' ? (parseBibleRef(source.query) ? formatBibleRef(parseBibleRef(source.query)!) : source.query) : '')) : 'Selecione um item'}</span>
+          <span className="text-sm font-semibold">{source ? (sourceItem?.title ?? (source.type === 'song' ? s.songs.find((x) => x.id === source.id)?.title : source.type === 'bible' ? `${sourceTitle(source)} · ${bible.id}` : '')) : 'Selecione um item'}</span>
           {sourceSongId && s.songs.find((x) => x.id === sourceSongId)?.default_light_scene_id && (
             <Badge tone="warn"><Lightbulb size={11} /> Cena: {s.scenes.find((sc) => sc.id === s.songs.find((x) => x.id === sourceSongId)?.default_light_scene_id)?.name}</Badge>
           )}
           {sourceItem?.notes_projection && <Badge tone="accent">Nota: {sourceItem.notes_projection}</Badge>}
+          {isBibleContext && !showRelated && <Button size="sm" variant="ghost" onClick={() => setShowRelated(true)}>Passagens relacionadas</Button>}
           <div className="ml-auto flex items-center gap-1 text-[11px] text-muted"><Kbd>←</Kbd><Kbd>→</Kbd> slides <Kbd>Esc</Kbd> limpar <Kbd>B</Kbd> preto <Kbd>L</Kbd> logo</div>
         </div>
         <div className="grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto p-4 2xl:grid-cols-3">
@@ -240,6 +275,11 @@ export function ProjecaoTab() {
           )}
         </div>
       </section>
+
+      {isBibleContext && showRelated && (
+        <RelatedPanel verse={relatedVerse} onAir={textOnAir && !!liveVerse} bible={bible} onOpen={openPassage} onProject={projectPassage}
+          back={history.length ? sourceTitle(history[history.length - 1]) : undefined} onBack={goBack} onClose={() => setShowRelated(false)} />
+      )}
 
       {/* Direita: saídas e controles */}
       <aside className="flex w-[420px] shrink-0 flex-col gap-3 overflow-y-auto border-l border-line p-3">

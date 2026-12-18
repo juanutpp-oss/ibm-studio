@@ -71,8 +71,15 @@ Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardw
 | Engine de 4 camadas independentes (Fundo, Mídia, Texto, Overlay/Alertas) | ✅ |
 | Saídas Telão / Retorno de Palco (relógio, cronômetro, próximo slide) / Lower Third | ✅ janelas nativas no Tauri; popups no navegador |
 | Playlist do culto puxada da aba Escala + acompanhamento do bloco ao vivo | ✅ |
-| Busca bíblica por sigla (`jo 3 16`, `1co 13 4-7`, `sl 23`) | ✅ parser / ❌ textos completos |
-| Importar Bíblia (JSON) e guardar offline (IndexedDB/SQLite) | ❌ |
+| Busca bíblica por sigla (`jo 3 16`, `1co 13 4-7`, `sl 23`) + seletor de livro/capítulo | ✅ |
+| Bíblias embutidas (domínio público): TB, ALM1911, BLIVRE (`assets/bible/`, extraídas de damarals/biblias) | ✅ |
+| Importar as outras 15 versões do `biblias-x.y.z.zip` (ou JSON de uma versão) → IndexedDB, só no aparelho | ✅ testado com o zip real (NTLH+ARA em ~3 s). **Não** vão para o repositório (são das editoras) |
+| "Explorar · Passagens relacionadas" do versículo **no ar** (ou selecionado), com **Abrir** / **Projetar** e "Voltar para…" | ✅ (desktop) |
+| Referências cruzadas: OpenBible.info (CC BY), baixadas e convertidas no GitHub Actions (`scripts/prepare-bible.mjs --xrefs`), top 10 por versículo | ✅ código / ⚠️ conferir se o download funcionou no build (se falhar, o app avisa e aceita importar o `cross_references.txt` manualmente) |
+| Títulos de seção ("O Princípio") como no bible.com | ❌ não há fonte aberta nos arquivos; as sugestões são agrupadas por versículo |
+| Bíblia e passagens relacionadas no **celular** (os arquivos já vão para o site) | ❌ |
+| Versículos com texto truncado na origem (ver `data/worklist/` do pacote) | ⚠️ herdado do pacote |
+| Versões importadas por aparelho: cada PC/navegador precisa importar o zip uma vez | ℹ️ |
 | Alertas rápidos, cronômetro regressivo, mensagem só para o palco | ✅ |
 | Limpar Texto / Limpar Fundo / Tela Preta / Logo + atalhos | ✅ |
 | Fundos prontos + importação de imagens/vídeos | ✅ (sessão atual apenas) |

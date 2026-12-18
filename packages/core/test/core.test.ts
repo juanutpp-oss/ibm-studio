@@ -153,6 +153,7 @@ describe('fotografia', () => {
 import { SEED_SONGS } from '../src/seed';
 import { isSameSong } from '../src/songs';
 import { baseTitle, parseImportLines, slugify, songVersions, suggestReferences, syncLegacyFields, newVersion, formatClock } from '../src/songs';
+import { bibleFromJson, formatPassage, parseOpenBibleXrefs, passageVerses, relatedPassages } from '../src/bible';
 
 describe('repertório: versões e referências', () => {
   it('slug no padrão Letras / Cifra Club', () => {
@@ -192,5 +193,41 @@ describe('importação: só aceita o resultado certo', () => {
     expect(isSameSong({ title: 'Bondade de Deus', artist: '' }, { title: 'Bondade de Deus (Ao Vivo)', artist: 'Isaías Saad' })).toBe(true);
     expect(isSameSong({ title: 'Música Que Não Existe XYZ', artist: 'Ninguém' }, { title: 'Yesterday', artist: 'The Beatles' })).toBe(false);
     expect(isSameSong({ title: 'Ao Único', artist: 'Aline Barros' }, { title: 'Ao Único', artist: 'Outro Cantor' })).toBe(false);
+  });
+});
+
+describe('Bíblia: arquivos e referências cruzadas', () => {
+  const sample = [
+    'From Verse\tTo Verse\tVotes\t#www.openbible.info CC-BY',
+    'John.1.1\tGen.1.1\t300',
+    'John.1.1\t1John.1.1-1John.1.2\t250',
+    'John.1.1\tRev.19.13\t120',
+    'John.1.1\tProv.8.22-Prov.9.1\t90',
+    'John.1.1\tPs.33.6\t-3',
+    'John.1.1\tXyz.1.1\t50',
+    'John.3.16\tRom.5.8\t400',
+  ].join('\n');
+
+  it('converte o arquivo do OpenBible.info mantendo os mais votados', () => {
+    const idx = parseOpenBibleXrefs(sample, 3);
+    expect(idx.refs['43.1.1']).toBe('1.1.1;62.1.1-2;66.19.13');
+    expect(idx.refs['43.3.16']).toBe('45.5.8');
+    const all = parseOpenBibleXrefs(sample);
+    expect(all.refs['43.1.1'].split(';')).toHaveLength(4); // voto negativo e livro desconhecido saem
+    const rel = relatedPassages(all, 42, 1, 1);
+    expect(rel.map(formatPassage)).toEqual(['Gênesis 1:1', '1 João 1:1-2', 'Apocalipse 19:13', 'Provérbios 8:22–9:1']);
+    expect(relatedPassages(all, 42, 1, 2)).toEqual([]);
+  });
+
+  it('lê o JSON das releases (66 livros) e o formato próprio', () => {
+    const legacy = Array.from({ length: 66 }, (_, i) => ({ abbrev: 'x', name: 'L' + i, chapters: i === 0 ? [['No princípio', 'E a terra']] : [['a']] }));
+    const t = bibleFromJson(legacy, 'tb', 'Tradução Brasileira');
+    expect(t.id).toBe('TB');
+    expect(lookupVerses(t, { bookIndex: 0, book: 'Gênesis', chapter: 1, verseStart: 2 })[0].text).toBe('E a terra');
+    const own = bibleFromJson({ id: 'X', name: 'Y', license: 'public-domain', books: legacy });
+    expect(own.license).toBe('public-domain');
+    expect(() => bibleFromJson([{ chapters: [] }])).toThrow();
+    const p = { bookIndex: 0, book: 'Gênesis', chapter: 1, verseStart: 1, endChapter: 1, verseEnd: 2 };
+    expect(passageVerses(t, p).map((v) => v.ref)).toEqual(['Gênesis 1:1', 'Gênesis 1:2']);
   });
 });

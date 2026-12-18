@@ -1,11 +1,11 @@
 {
   "name": "@ibm/desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -p tsconfig.json && vite build",
+    "dev": "node ../../scripts/prepare-bible.mjs --app . && vite",
+    "build": "node ../../scripts/prepare-bible.mjs --app . && tsc -p tsconfig.json && vite build",
     "build:demo": "vite build --mode demo",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
