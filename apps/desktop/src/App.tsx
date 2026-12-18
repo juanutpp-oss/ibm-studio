@@ -30,7 +30,7 @@ export function App() {
 
   if (authStatus !== 'demo' && authStatus !== 'signed_in') {
     // Google no app nativo exige abrir o navegador do sistema + deep link (pendente); na web funciona.
-    return <div className="h-full overflow-y-auto"><LoginScreen showGoogle={!isTauri()} /></div>;
+    return <div className="h-full overflow-y-auto"><LoginScreen showGoogle={!isTauri() && import.meta.env.VITE_AUTH_GOOGLE === '1'} /></div>;
   }
 
   const allowed = (t: TabKey) => canRead(user.role, t);

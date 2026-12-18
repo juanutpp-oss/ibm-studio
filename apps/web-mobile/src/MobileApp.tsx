@@ -27,7 +27,7 @@ export function MobileApp() {
   }, [theme]);
 
   const cloud = authStatus !== 'demo';
-  if (cloud && authStatus !== 'signed_in') return <div className="h-full overflow-y-auto"><LoginScreen subtitle={<>Escalas do Ministério de Louvor, Mídia e Som<br />Igreja Batista Memorial · Nova Friburgo</>} /></div>;
+  if (cloud && authStatus !== 'signed_in') return <div className="h-full overflow-y-auto"><LoginScreen showGoogle={import.meta.env.VITE_AUTH_GOOGLE === '1'} subtitle={<>Escalas do Ministério de Louvor, Mídia e Som<br />Igreja Batista Memorial · Nova Friburgo</>} /></div>;
   if (!cloud && !logged) return <Login onDone={() => { localStorage.setItem('ibm-mobile-logged', '1'); setLogged(true); }} />;
 
   const back = eventId || songId;
