@@ -5,7 +5,7 @@ import { studioStore } from '../src/react';
 type Rows = Record<string, Record<string, unknown>[]>;
 
 /** Cliente falso com a mesma forma usada pelo app (auth, rpc, from, channel). */
-function fakeClient(opts: { session?: { user: { email: string } } | null; profileId?: string | null; rows?: Rows; signInError?: string; fireSignedIn?: boolean }) {
+function fakeClient(opts: { session?: { user: { email: string } } | null; profileId?: string | null; rows?: Rows; signInError?: string; fireSignedIn?: boolean; fireRecovery?: boolean }) {
   const upserts: string[] = [];
   const calls = { claim: 0, channels: 0 };
   const c = {
@@ -14,6 +14,8 @@ function fakeClient(opts: { session?: { user: { email: string } } | null; profil
       onAuthStateChange: (cb: (e: string, s: unknown) => void) => {
         // Como o supabase-js ao recarregar: emite SIGNED_IN logo após registrar.
         if (opts.fireSignedIn && opts.session) queueMicrotask(() => cb('SIGNED_IN', opts.session));
+        // Link de "esqueci minha senha": o supabase-js abre a sessão e emite PASSWORD_RECOVERY.
+        if (opts.fireRecovery && opts.session) queueMicrotask(() => cb('PASSWORD_RECOVERY', opts.session));
         return { data: { subscription: { unsubscribe() {} } } };
       },
       signInWithPassword: async () => ({ error: opts.signInError ? { message: opts.signInError } : null }),
@@ -81,6 +83,20 @@ describe('autenticação Supabase', () => {
     expect(calls.claim).toBe(1);
     expect(calls.channels).toBe(1);
     await studioStore.getState().attachRemote(null);
+  });
+
+  it('link de nova senha mostra a tela de nova senha (não entra direto)', async () => {
+    const { client } = fakeClient({ session: { user: { email: 'pastor@igreja.org' } }, profileId: 'u_real', fireRecovery: true });
+    await initAuth(client, opts);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(useAuth.getState().status).toBe('password_recovery');
+    expect(useAuth.getState().email).toBe('pastor@igreja.org');
+  });
+
+  it('link de nova senha detectado pela URL, mesmo antes do evento', async () => {
+    const { client } = fakeClient({ session: { user: { email: 'pastor@igreja.org' } }, profileId: 'u_real' });
+    await initAuth(client, opts, { recovery: true });
+    expect(useAuth.getState().status).toBe('password_recovery');
   });
 
   it('traduz erro de senha incorreta', async () => {

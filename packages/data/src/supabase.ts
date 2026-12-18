@@ -10,6 +10,8 @@ export interface SupabaseRemoteOptions {
   url: string;
   anonKey: string;
   botUrl?: string; // URL do serviço services/whatsapp-bot
+  /** Endereço público do app (links de confirmação/nova senha). Necessário no app instalado, que não tem endereço web. */
+  siteUrl?: string;
 }
 
 export function createSupabaseClient(opts: SupabaseRemoteOptions): SupabaseClient {

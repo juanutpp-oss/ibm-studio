@@ -45,6 +45,24 @@ export async function resolveProfile(c: AuthClient): Promise<ID | null> {
 }
 
 let inFlight: Promise<void> | null = null;
+/** true enquanto a pessoa veio pelo link de "esqueci minha senha" e ainda não criou a nova senha. */
+let recovering = false;
+
+/** Detecta, pelo endereço, que a página foi aberta pelo link de nova senha (chame ANTES de criar o cliente). */
+export function isRecoveryUrl(loc: { hash: string; search: string } = location): boolean {
+  return /(^|[#&?])type=recovery(&|$)/.test(loc.hash) || /(^|[?&])type=recovery(&|$)/.test(loc.search);
+}
+
+/** Para onde os links do e-mail devem voltar. No app instalado (tauri://), usa o site publicado. */
+function redirectUrl(): string | undefined {
+  const here = typeof location !== 'undefined' && /^https?:$/.test(location.protocol) && !/tauri\.localhost$/.test(location.hostname)
+    ? location.origin + location.pathname : undefined;
+  return here ?? lastOpts.siteUrl;
+}
+
+function showRecovery(email: string | null) {
+  useAuth.setState({ status: 'password_recovery', email, error: null });
+}
 
 /** Ao recarregar, getSession e o evento SIGNED_IN chegam quase juntos: roda uma vez só. */
 function afterSignIn(c: AuthClient, email: string | null, remoteOpts: SupabaseRemoteOptions): Promise<void> {
@@ -53,6 +71,7 @@ function afterSignIn(c: AuthClient, email: string | null, remoteOpts: SupabaseRe
 }
 
 async function doAfterSignIn(c: AuthClient, email: string | null, remoteOpts: SupabaseRemoteOptions) {
+  if (recovering) { showRecovery(email); return; }
   useAuth.setState({ status: 'loading', email, error: null });
   try {
     const profileId = await resolveProfile(c);
@@ -64,6 +83,7 @@ async function doAfterSignIn(c: AuthClient, email: string | null, remoteOpts: Su
     store.enterCloudMode();
     await store.attachRemote(createSupabaseRemote(c as SupabaseClient, remoteOpts));
     studioStore.getState().setCurrentUser(profileId);
+    if (recovering) { showRecovery(email); return; } // o link de nova senha chegou durante o login
     useAuth.setState({ status: 'signed_in' });
   } catch (e) {
     useAuth.setState({ status: 'signed_out', error: translateAuthError((e as Error).message) });
@@ -71,21 +91,24 @@ async function doAfterSignIn(c: AuthClient, email: string | null, remoteOpts: Su
 }
 
 /** Liga a autenticação. Sem URL/chave, o app fica em modo demonstração. */
-export async function initAuth(c: AuthClient | null, remoteOpts: SupabaseRemoteOptions): Promise<void> {
+export async function initAuth(c: AuthClient | null, remoteOpts: SupabaseRemoteOptions, flags: { recovery?: boolean } = {}): Promise<void> {
   client = c;
   lastOpts = remoteOpts;
+  recovering = !!flags.recovery;
   if (!c) { useAuth.setState({ status: 'demo' }); return; }
   useAuth.setState({ status: 'loading' });
   c.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') recovering = true; // marca já, antes de qualquer login automático
     // Evita chamar o Supabase de dentro do callback (recomendação da biblioteca): agenda.
     setTimeout(() => {
-      if (event === 'PASSWORD_RECOVERY') { useAuth.setState({ status: 'password_recovery', email: session?.user.email ?? null }); return; }
+      if (event === 'PASSWORD_RECOVERY') { showRecovery(session?.user.email ?? null); return; }
       if (event === 'SIGNED_OUT') { void studioStore.getState().attachRemote(null); useAuth.setState({ status: 'signed_out', email: null }); return; }
       if (event === 'SIGNED_IN' && session && useAuth.getState().status !== 'signed_in') void afterSignIn(c, session.user.email ?? null, remoteOpts);
     }, 0);
   });
   const { data } = await c.auth.getSession();
-  if (data.session) await afterSignIn(c, data.session.user.email ?? null, remoteOpts);
+  if (recovering) showRecovery(data.session?.user.email ?? null);
+  else if (data.session) await afterSignIn(c, data.session.user.email ?? null, remoteOpts);
   else useAuth.setState({ status: 'signed_out' });
 }
 
@@ -110,23 +133,24 @@ async function run(fn: () => Promise<{ error: { message: string } | null }>, inf
 export const authActions = {
   signIn: (email: string, password: string) => run(() => need().auth.signInWithPassword({ email: email.trim(), password })),
   signUp: (email: string, password: string) =>
-    run(() => need().auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: location.origin + location.pathname } }),
+    run(() => need().auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: redirectUrl() } }),
       'Conta criada. Se a confirmação por e-mail estiver ativa, abra o link enviado e depois entre.'),
   signInWithGoogle: () =>
-    run(() => need().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } })),
+    run(() => need().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectUrl() } })),
   resetPassword: (email: string) =>
-    run(() => need().auth.resetPasswordForEmail(email.trim(), { redirectTo: location.origin + location.pathname }),
+    run(() => need().auth.resetPasswordForEmail(email.trim(), { redirectTo: redirectUrl() }),
       'Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha.'),
   updatePassword: async (password: string) => {
     const ok = await run(() => need().auth.updateUser({ password }), 'Senha alterada.');
     if (ok) {
+      recovering = false;
       const { data } = await need().auth.getSession();
       useAuth.setState({ status: 'loading' });
       if (data.session) await afterSignIn(need(), data.session.user.email ?? null, lastOpts);
     }
     return ok;
   },
-  signOut: async () => { await need().auth.signOut(); },
+  signOut: async () => { recovering = false; await need().auth.signOut(); },
   retryProfile: async () => {
     const { data } = await need().auth.getSession();
     if (data.session) await afterSignIn(need(), data.session.user.email ?? null, lastOpts);

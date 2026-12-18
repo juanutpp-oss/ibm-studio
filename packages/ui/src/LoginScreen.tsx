@@ -91,6 +91,9 @@ export function LoginScreen({ showGoogle = true, subtitle, footer }: { showGoogl
     <Card className="space-y-3 p-4">
       <form onSubmit={submit} className="space-y-3">
         <Field label="E-mail"><Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="seu@email.com" /></Field>
+        {mode === 'esqueci' && (
+          <p className="text-xs text-muted">O link chega no seu e-mail e abre no navegador. Crie a nova senha lá e depois entre com ela aqui (no app instalado também).</p>
+        )}
         {mode !== 'esqueci' && (
           <Field label="Senha" hint={mode === 'criar' ? 'Mínimo de 6 caracteres. Use o e-mail que o Administrador cadastrou.' : undefined}>
             <Input type="password" autoComplete={mode === 'criar' ? 'new-password' : 'current-password'} required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
