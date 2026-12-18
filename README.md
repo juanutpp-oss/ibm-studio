@@ -117,8 +117,8 @@ Ver `services/whatsapp-bot/.env.example`. Fluxo:
 `cd apps/desktop && pnpm tauri build` gera o instalador **do sistema em que roda** (.msi/.exe no Windows, .dmg no macOS,
 .deb/.AppImage no Linux).
 
-**Windows pelo GitHub Actions:** o workflow `.github/workflows/desktop-windows.yml` roda num Windows do GitHub ao criar uma tag
-`desktop-vX.Y.Z` (ou manualmente em Actions → "Desktop (instalador Windows)") e publica o `.exe`/`.msi` em **Releases**.
+**Windows pelo GitHub Actions:** o workflow `.github/workflows/desktop-windows.yml` roda num Windows do GitHub quando a versão em
+`apps/desktop/src-tauri/tauri.conf.json` muda na `main` (ou com uma tag `desktop-vX.Y.Z`, ou manualmente em Actions → "Desktop (instalador Windows)") e publica o `.exe`/`.msi` em **Releases**.
 O instalador não é assinado digitalmente: o Windows SmartScreen deve avisar "editor desconhecido" (clique em "Mais informações" → "Executar assim mesmo").
 
 ## App mobile publicado (GitHub Pages)

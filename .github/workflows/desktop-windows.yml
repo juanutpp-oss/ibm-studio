@@ -1,9 +1,12 @@
 # Gera o instalador do IBM Studio para Windows (.exe NSIS e .msi) e publica em Releases.
-# Dispara ao criar uma tag "desktop-v*" (ex.: desktop-v0.2.0) ou manualmente em Actions.
+# Dispara quando a versão em tauri.conf.json muda na main, ao criar uma tag "desktop-v*",
+# ou manualmente em Actions. A release recebe a tag desktop-v<versão>.
 name: Desktop (instalador Windows)
 
 on:
   push:
+    branches: [main]
+    paths: ['apps/desktop/src-tauri/tauri.conf.json', '.github/workflows/desktop-windows.yml']
     tags: ['desktop-v*']
   workflow_dispatch:
 
