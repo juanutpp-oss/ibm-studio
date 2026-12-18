@@ -20,6 +20,11 @@ export const useAuth = create<AuthState>(() => ({ status: 'demo', email: null, e
 export type AuthClient = Pick<SupabaseClient, 'auth' | 'rpc'>;
 
 let client: AuthClient | null = null;
+
+/** Cliente Supabase quando o app está na nuvem e logado; null no modo demonstração. */
+export function cloudClient(): AuthClient | null {
+  return client && useAuth.getState().status === 'signed_in' ? client : null;
+}
 let lastOpts: SupabaseRemoteOptions = { url: '', anonKey: '' };
 
 /** Traduz as mensagens de erro mais comuns do Supabase Auth. */

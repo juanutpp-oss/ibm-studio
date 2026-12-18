@@ -5,6 +5,10 @@ import './index.css';
 import { App } from './App';
 import { OutputWindow } from './features/projecao/OutputWindow';
 import { setupCloud } from './lib/cloud';
+import { openExternal } from './lib/platform';
+import { setExternalOpener } from '@ibm/ui';
+
+setExternalOpener(openExternal);
 
 const outputMatch = /^#\/output\/(main|stage|lower)/.exec(location.hash);
 

@@ -1,0 +1,111 @@
+import type { Song, SongVersion } from './types';
+import { uid } from './util';
+
+export const SONG_TAGS = [
+  'Louvor', 'Adoração', 'Alegria', 'Celebração', 'Contemplação', 'Consagração', 'Gratidão',
+  'Ceia', 'Batismo', 'Ofertório', 'Apelo', 'Natal', 'Páscoa', 'Infantil', 'Especiais',
+];
+
+export const NOTES_MAX = 150;
+export const VERSION_NAME_MAX = 20;
+
+/** "Isaías Saad" -> "isaias-saad" (padrão de endereço do Letras e do Cifra Club). */
+export function slugify(text: string): string {
+  return text
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/&/g, ' e ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** Tira "(Ao Vivo)", "(Live)", "- Acústico" etc. do título para montar endereços. */
+export function baseTitle(title: string): string {
+  return title.replace(/\s*[([].*?[)\]]\s*/g, ' ').replace(/\s+-\s+.*$/, '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Autopreenchimento das referências. Letras e Cifra Club seguem o padrão /artista/musica/;
+ * pode não existir para toda música (confira o link). Vídeo e áudio sem link direto viram buscas.
+ */
+export function suggestReferences(title: string, artist: string, deezerLink?: string): SongVersion['refs'] {
+  const a = slugify(artist);
+  const t = slugify(baseTitle(title));
+  const q = encodeURIComponent(`${baseTitle(title)} ${artist}`.trim());
+  return {
+    lyrics: a && t ? `https://www.letras.mus.br/${a}/${t}/` : undefined,
+    chords: a && t ? `https://www.cifraclub.com.br/${a}/${t}/` : undefined,
+    audio: deezerLink || (q ? `https://open.spotify.com/search/${q}` : undefined),
+    video: q ? `https://www.youtube.com/results?search_query=${q}` : undefined,
+  };
+}
+
+export function newVersion(p: Partial<SongVersion> = {}): SongVersion {
+  return {
+    id: uid('ver'), name: 'Original', tags: [], notes: '', key: 'C', bpm: 0, duration_sec: 0,
+    refs: {}, extra_refs: [], attachments: [], ...p,
+  };
+}
+
+/** Versões da música; músicas antigas (sem versões) ganham uma "Original" a partir dos campos legados. */
+export function songVersions(song: Song): SongVersion[] {
+  if (song.versions && song.versions.length) return song.versions;
+  return [newVersion({
+    id: `${song.id}-original`, key: song.ibm_key || song.original_key || 'C', bpm: song.bpm || 0,
+    time_signature: song.time_signature, chords_text: song.chords_text,
+    refs: { video: song.youtube_url || undefined, audio: song.spotify_url || undefined },
+  })];
+}
+
+/** Mantém os campos legados (usados por escala, projeção e luz) em dia com a 1ª versão. */
+export function syncLegacyFields(song: Song): Song {
+  const v = song.versions?.[0];
+  if (!v) return song;
+  return {
+    ...song,
+    original_key: v.key || song.original_key,
+    ibm_key: v.key || song.ibm_key,
+    bpm: v.bpm || song.bpm,
+    time_signature: v.time_signature || song.time_signature,
+    chords_text: v.chords_text ?? song.chords_text,
+    youtube_url: v.refs.video && !v.refs.video.includes('/results?') ? v.refs.video : song.youtube_url,
+    spotify_url: v.refs.audio && v.refs.audio.includes('spotify.com/track') ? v.refs.audio : song.spotify_url,
+  };
+}
+
+/** Quais referências a música tem (para os ícones da lista). */
+export function referenceFlags(song: Song): { lyrics: boolean; chords: boolean; audio: boolean; video: boolean } {
+  const vs = songVersions(song);
+  return {
+    lyrics: vs.some((v) => !!v.refs.lyrics) || song.lyrics_slides.length > 0,
+    chords: vs.some((v) => !!v.refs.chords || !!v.chords_text?.trim()),
+    audio: vs.some((v) => !!v.refs.audio),
+    video: vs.some((v) => !!v.refs.video),
+  };
+}
+
+export function formatClock(totalSec: number): string {
+  const s = Math.max(0, Math.round(totalSec));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+}
+
+/** Importação em lote: uma música por linha, "Título - Artista" (ou só o título). */
+export function parseImportLines(text: string): { title: string; artist: string }[] {
+  return text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const m = /^(.*?)\s+[-–—|;]\s+(.*)$/.exec(l) ?? /^(.*?)[;\t](.*)$/.exec(l);
+    return m ? { title: m[1].trim(), artist: m[2].trim() } : { title: l, artist: '' };
+  });
+}
+
+const simple = (t: string) => slugify(baseTitle(t)).replace(/-/g, ' ');
+
+/** O resultado da busca é mesmo a música pedida? (evita capa/duração erradas na importação) */
+export function isSameSong(want: { title: string; artist: string }, got: { title: string; artist: string }): boolean {
+  const wt = simple(want.title), gt = simple(got.title);
+  if (!wt || !gt) return false;
+  const titleOk = wt === gt || gt.startsWith(wt) || wt.startsWith(gt);
+  if (!titleOk) return false;
+  const wa = simple(want.artist), ga = simple(got.artist);
+  return !wa || !ga || ga.includes(wa) || wa.includes(ga);
+}

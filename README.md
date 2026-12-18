@@ -75,6 +75,9 @@ Gerar os HTML de demonstração: `pnpm demo` (gera `apps/*/dist-demo/index.html`
    - **URL Configuration**: coloque o endereço publicado do PWA (e `http://localhost:5173`/`1420` em desenvolvimento) em Site URL / Redirect URLs. Os links de confirmação, de nova senha e o retorno do Google usam esse endereço.
    - **Google** (opcional): ative o provedor com Client ID/Secret criados no Google Cloud.
 
+> **Atualizações do banco:** a integração GitHub ↔ Supabase deste projeto não aplica as migrations sozinha.
+> A cada migration nova em `supabase/migrations/`, rode o arquivo no SQL Editor (ex.: `20261218000004_repertorio_versoes.sql`, do repertório com versões e arquivos).
+
 ### Como funciona o acesso
 
 - O Administrador cadastra a pessoa no app (**Configurações → Usuários**) com nome, **e-mail**, WhatsApp e perfil.

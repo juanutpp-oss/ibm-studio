@@ -46,6 +46,10 @@ Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardw
 | Detector de conflitos (2 funções no mesmo culto / eventos sobrepostos) | ✅ |
 | Ordem de culto drag-and-drop, horários calculados, notas por Mídia/Luz/Som/Banda | ✅ |
 | Repertório: tom original/IBM, BPM, compasso, letra em slides, cifra com **transpositor**, metrônomo, campo harmônico, links | ✅ |
+| Repertório estilo "app de louvor": busca no Deezer (capa, duração, BPM quando existe), versões (classificações, obs., tom, BPM, duração), referências com autopreenchimento (Letras, Cifra Club, Deezer/Spotify, YouTube), cifra própria, arquivos anexos, pastas, artistas, importação em lote | ✅ testado com a API real do Deezer · 🟡 envio de arquivos testado só no modo demonstração (precisa da migration 0004 no Supabase) |
+| Tom automático | ❌ o Deezer não informa tom; fica manual (há botão "Ver no Cifra Club"). BPM só vem para parte das músicas (em teste: 1 de 6) |
+| Links do Letras/Cifra Club | 🟡 montados pelo padrão /artista/musica/: podem não existir para toda música (o app pede para conferir) |
+| Arquivos enviados e depois cancelados no formulário | 🟡 ficam no armazenamento sem uso (limpeza pendente) |
 | Matriz mensal (pessoas × cultos) | ✅ |
 | Confirmação/recusa de escala com motivo (PWA) | ✅ |
 | Aniversariantes do mês | ✅ |

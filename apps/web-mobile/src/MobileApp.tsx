@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Bell, CalendarCheck, CalendarDays, Cake, Check, ChevronLeft, Moon, Music, Plus, Sun, X } from 'lucide-react';
+import { Bell, CalendarCheck, CalendarDays, Cake, Check, ChevronLeft, Moon, Music, Pencil, Plus, Sun, X } from 'lucide-react';
 import { ROLE_LABELS, canWrite, formatDateBR, formatDateLong, parseLocal, pollTitle, type ChurchEvent, type ID } from '@ibm/core';
 import { authActions, currentUser, positionName, upcomingEvents, useAuth, useStudio } from '@ibm/data';
 import {
   AccountDialog, AvailabilityBadge, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
-  ServiceOrder, SongStudy, cn,
+  RepertoireList, ServiceOrder, SongForm, SongStudy, cn,
 } from '@ibm/ui';
 
 type Tab = 'minhas' | 'eventos' | 'repertorio' | 'notificacoes';
@@ -242,23 +242,22 @@ function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID) => void }) {
 }
 
 function SongsList({ onOpen }: { onOpen: (id: ID) => void }) {
-  const songs = useStudio((s) => s.songs);
-  const [q, setQ] = useState('');
-  return (
-    <div className="space-y-2">
-      <Input placeholder="Buscar música ou artista..." value={q} onChange={(e) => setQ(e.target.value)} />
-      {songs.filter((s) => (s.title + s.artist).toLowerCase().includes(q.toLowerCase())).map((s) => (
-        <button key={s.id} onClick={() => onOpen(s.id)} className="w-full text-left">
-          <Card className="flex items-center gap-3 p-3"><Music size={18} className="text-muted" /><div className="flex-1"><div className="text-sm font-semibold">{s.title}</div><div className="text-xs text-muted">{s.artist}</div></div><Badge tone="accent">{s.ibm_key}</Badge></Card>
-        </button>
-      ))}
-    </div>
-  );
+  const user = useStudio(currentUser);
+  return <RepertoireList writable={canWrite(user.role, 'escala')} onOpen={onOpen} />;
 }
 
 function SongView({ id }: { id: ID }) {
   const song = useStudio((s) => s.songs.find((x) => x.id === id));
-  return song ? <SongStudy song={song} /> : null;
+  const user = useStudio(currentUser);
+  const [editing, setEditing] = useState(false);
+  if (!song) return <p className="text-sm text-muted">Música não encontrada.</p>;
+  return (
+    <div className="space-y-3">
+      {canWrite(user.role, 'escala') && <div className="flex justify-end"><Button size="sm" onClick={() => setEditing(true)}><Pencil size={13} /> Editar</Button></div>}
+      <SongStudy key={song.id + (song.versions?.length ?? 0)} song={song} />
+      {editing && <SongForm song={song} onClose={() => setEditing(false)} />}
+    </div>
+  );
 }
 
 function Notifications() {

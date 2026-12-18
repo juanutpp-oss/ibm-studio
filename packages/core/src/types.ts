@@ -117,6 +117,41 @@ export interface Song {
   youtube_url?: string;
   spotify_url?: string;
   default_light_scene_id?: ID;
+  /** Capa (URL do Deezer, arquivo enviado ou data URL no modo demonstração). */
+  cover_url?: string;
+  /** Observações gerais (até 150 caracteres). */
+  notes?: string;
+  /** Pasta do repertório (ex.: "Natal", "Ceia"). */
+  folder?: string;
+  deezer_id?: string;
+  /** Versões (Original, Acústico, Tom da Ana...). Vazio = uma "Original" derivada dos campos acima. */
+  versions?: SongVersion[];
+}
+
+export interface SongReference { label: string; url: string }
+
+export interface SongAttachment {
+  name: string;
+  /** Caminho no Storage do Supabase (bucket song-files) ou data URL no modo demonstração. */
+  path: string;
+  size?: number;
+  mime?: string;
+}
+
+export interface SongVersion {
+  id: ID;
+  name: string; // até 20 caracteres
+  tags: string[]; // classificações: Louvor, Adoração...
+  notes: string; // até 150 caracteres
+  key: string;
+  bpm: number;
+  time_signature?: string;
+  duration_sec: number;
+  refs: { lyrics?: string; chords?: string; audio?: string; video?: string };
+  extra_refs: SongReference[];
+  /** Cifra própria (acordes acima da letra ou [C] inline). */
+  chords_text?: string;
+  attachments: SongAttachment[];
 }
 
 export interface ProjectionTheme {

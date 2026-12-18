@@ -91,3 +91,10 @@ export async function saveBlob(blob: Blob, filename: string): Promise<void> {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+
+/** Abre um link no navegador do computador (no app instalado) ou numa nova aba (no navegador). */
+export async function openExternal(url: string): Promise<void> {
+  if (!isTauri()) { window.open(url, '_blank', 'noopener'); return; }
+  const { openUrl } = await import('@tauri-apps/plugin-opener');
+  await openUrl(url);
+}

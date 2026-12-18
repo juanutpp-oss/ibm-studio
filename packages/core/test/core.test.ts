@@ -149,3 +149,48 @@ describe('fotografia', () => {
     expect(formatDuration(-65)).toBe('-01:05');
   });
 });
+
+import { SEED_SONGS } from '../src/seed';
+import { isSameSong } from '../src/songs';
+import { baseTitle, parseImportLines, slugify, songVersions, suggestReferences, syncLegacyFields, newVersion, formatClock } from '../src/songs';
+
+describe('repertório: versões e referências', () => {
+  it('slug no padrão Letras / Cifra Club', () => {
+    expect(slugify('Isaías Saad')).toBe('isaias-saad');
+    expect(slugify('Bondade de Deus')).toBe('bondade-de-deus');
+    expect(slugify('Alfa e Ômega')).toBe('alfa-e-omega');
+    expect(baseTitle('A Alegria do Senhor (Ao Vivo)')).toBe('A Alegria do Senhor');
+  });
+  it('autopreenchimento monta os links', () => {
+    const r = suggestReferences('Bondade de Deus (Ao Vivo)', 'Isaías Saad', 'https://www.deezer.com/track/1');
+    expect(r.lyrics).toBe('https://www.letras.mus.br/isaias-saad/bondade-de-deus/');
+    expect(r.chords).toBe('https://www.cifraclub.com.br/isaias-saad/bondade-de-deus/');
+    expect(r.audio).toBe('https://www.deezer.com/track/1');
+    expect(r.video).toContain('youtube.com/results?search_query=Bondade%20de%20Deus%20Isa');
+  });
+  it('música antiga ganha versão Original; 1ª versão atualiza campos legados', () => {
+    const song = SEED_SONGS[0];
+    const vs = songVersions(song);
+    expect(vs).toHaveLength(1);
+    expect(vs[0].key).toBe(song.ibm_key);
+    const synced = syncLegacyFields({ ...song, versions: [newVersion({ key: 'D', bpm: 136 })] });
+    expect(synced.ibm_key).toBe('D');
+    expect(synced.bpm).toBe(136);
+  });
+  it('importação por linhas e relógio', () => {
+    expect(parseImportLines('Bondade de Deus - Isaías Saad\nAo Único\n\nAmor do Pai; Aline Barros')).toEqual([
+      { title: 'Bondade de Deus', artist: 'Isaías Saad' }, { title: 'Ao Único', artist: '' }, { title: 'Amor do Pai', artist: 'Aline Barros' },
+    ]);
+    expect(formatClock(375)).toBe('6:15');
+    expect(formatClock(3725)).toBe('1:02:05');
+  });
+});
+
+describe('importação: só aceita o resultado certo', () => {
+  it('compara título e artista', () => {
+    expect(isSameSong({ title: 'Amor do Pai', artist: 'Aline Barros' }, { title: 'Amor do Pai', artist: 'Aline Barros' })).toBe(true);
+    expect(isSameSong({ title: 'Bondade de Deus', artist: '' }, { title: 'Bondade de Deus (Ao Vivo)', artist: 'Isaías Saad' })).toBe(true);
+    expect(isSameSong({ title: 'Música Que Não Existe XYZ', artist: 'Ninguém' }, { title: 'Yesterday', artist: 'The Beatles' })).toBe(false);
+    expect(isSameSong({ title: 'Ao Único', artist: 'Aline Barros' }, { title: 'Ao Único', artist: 'Outro Cantor' })).toBe(false);
+  });
+});

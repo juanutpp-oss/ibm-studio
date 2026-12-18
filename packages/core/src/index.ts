@@ -11,3 +11,4 @@ export * from './liturgy';
 export * from './recurrence';
 export * from './rbac';
 export * from './seed';
+export * from './songs';

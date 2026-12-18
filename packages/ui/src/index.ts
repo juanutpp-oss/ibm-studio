@@ -9,3 +9,6 @@ export * from './NewEventDialog';
 export * from './SongEditor';
 export * from './LoginScreen';
 export * from './AccountDialog';
+export * from './external';
+export * from './songBits';
+export * from './Repertoire';

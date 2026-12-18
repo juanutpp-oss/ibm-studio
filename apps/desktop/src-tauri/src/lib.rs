@@ -37,6 +37,7 @@ async fn tcp_ping(host: String, port: u16, timeout_ms: u64) -> Result<u64, Strin
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(AppState { artnet: Mutex::new(None) })
         .invoke_handler(tauri::generate_handler![artnet_send, tcp_ping])
         .run(tauri::generate_context!())

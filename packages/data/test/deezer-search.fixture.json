@@ -1,0 +1,34 @@
+{
+ "data": [
+  {
+   "id": 4304017522,
+   "title": "Bondade de Deus (En Vivo)",
+   "title_short": "Bondade de Deus",
+   "duration": 375,
+   "link": "https://www.deezer.com/track/4304017522",
+   "artist": {
+    "name": "Isaías Saad"
+   },
+   "album": {
+    "title": "Bondade de Deus (En Vivo)",
+    "cover_medium": "https://cdn-images.dzcdn.net/images/cover/1a37652c029eb0514d748790c01a474a/250x250-000000-80-0-0.jpg",
+    "cover_big": "https://cdn-images.dzcdn.net/images/cover/1a37652c029eb0514d748790c01a474a/500x500-000000-80-0-0.jpg"
+   }
+  },
+  {
+   "id": 4417271021,
+   "title": "Bondade de Deus (Acústico)",
+   "title_short": "Bondade de Deus",
+   "duration": 323,
+   "link": "https://www.deezer.com/track/4417271021",
+   "artist": {
+    "name": "Isaías Saad"
+   },
+   "album": {
+    "title": "Bondade de Deus (Acústico)",
+    "cover_medium": "https://cdn-images.dzcdn.net/images/cover/7c9d0286bc0bc61154908fafadbe3fd2/250x250-000000-80-0-0.jpg",
+    "cover_big": "https://cdn-images.dzcdn.net/images/cover/7c9d0286bc0bc61154908fafadbe3fd2/500x500-000000-80-0-0.jpg"
+   }
+  }
+ ]
+}
