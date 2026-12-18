@@ -12,8 +12,11 @@ export interface VerseId { bookIndex: number; chapter: number; verse: number }
 export function useBibleText(id: string): { bible: BibleTranslation; loading: boolean } {
   const loaded = useBibles((s) => s.loaded[id]);
   const sample = useBibles((s) => s.loaded.AMOSTRA);
+  const last = useRef<BibleTranslation | null>(null);
+  if (loaded) last.current = loaded;
   useEffect(() => { void initBibles(); if (!loaded) loadBible(id).catch(() => undefined); }, [id, loaded]);
-  return { bible: loaded ?? sample, loading: !loaded };
+  // enquanto baixa a nova versão, continua mostrando a anterior
+  return { bible: loaded ?? last.current ?? sample, loading: !loaded };
 }
 
 /** Painel esquerdo "Bíblia": versão, referência, livro/capítulo e importação. */
@@ -23,6 +26,7 @@ export function BibleBrowser({ bibleId, setBibleId, query, setQuery, onOpen, bib
 }) {
   const versions = useBibles((s) => s.versions);
   const error = useBibles((s) => s.error);
+  const downloading = useBibles((s) => s.downloading[bibleId]);
   const xrefsStatus = useBibles((s) => s.xrefsStatus);
   const [book, setBook] = useState(42);
   const [importing, setImporting] = useState(false);
@@ -40,12 +44,25 @@ export function BibleBrowser({ bibleId, setBibleId, query, setQuery, onOpen, bib
       <div className="text-[11px] text-muted">{ref ? `→ ${ref.book} ${ref.chapter}${ref.verseStart ? `:${ref.verseStart}${ref.verseEnd ? `-${ref.verseEnd}` : ''}` : ''}` : 'Referência não reconhecida'}</div>
       <div className="flex gap-1.5">
         <select value={bibleId} onChange={(e) => setBibleId(e.target.value)} aria-label="Versão" className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-bg px-2 text-xs">
-          {versions.map((v) => <option key={v.id} value={v.id}>{v.id} · {v.name}{v.source === 'imported' ? ' (importada)' : ''}</option>)}
+          <optgroup label="Prontas neste aparelho">
+            {versions.filter((v) => v.source !== 'online').map((v) => <option key={v.id} value={v.id}>{v.id} · {v.name}</option>)}
+          </optgroup>
+          {versions.some((v) => v.source === 'online') && (
+            <optgroup label="Baixam na 1ª vez (precisa de internet)">
+              {versions.filter((v) => v.source === 'online').map((v) => <option key={v.id} value={v.id}>{v.id} · {v.name}</option>)}
+            </optgroup>
+          )}
         </select>
         <Button size="sm" onClick={() => setImporting(true)} title="Importar versões / referências"><FileUp size={13} /></Button>
       </div>
+      {downloading !== undefined && (
+        <div className="space-y-1">
+          <p className="text-[11px] text-accent">Baixando {bibleId}… {downloading}/66 livros (só na primeira vez)</p>
+          <div className="h-1 overflow-hidden rounded bg-surface-3"><div className="h-full bg-accent transition-all" style={{ width: `${(downloading / 66) * 100}%` }} /></div>
+        </div>
+      )}
       {info?.license === 'copyright' && <p className="text-[10px] text-muted">Versão com direitos da editora: use conforme a licença da igreja.</p>}
-      {error && bible.id === 'AMOSTRA' && <Card className="border-warn/30 bg-warn/5 p-2 text-[11px] text-muted">{error} Mostrando a amostra.</Card>}
+      {error && bible.id === 'AMOSTRA' && downloading === undefined && <Card className="border-warn/30 bg-warn/5 p-2 text-[11px] text-muted">{error} Mostrando a amostra.</Card>}
 
       <SectionTitle className="pt-1">Livro</SectionTitle>
       <select value={book} onChange={(e) => setBook(+e.target.value)} aria-label="Livro" className="h-8 w-full rounded-lg border border-line bg-bg px-2 text-xs">

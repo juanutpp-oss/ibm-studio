@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarPlus, CalendarRange, ListOrdered, MapPin, MessageCircle, Music, Play, Repeat, Square, Trash2, Users } from 'lucide-react';
+import { CalendarPlus, CalendarRange, FileUp, ListOrdered, MapPin, MessageCircle, Music, Play, Repeat, Square, Trash2, Users } from 'lucide-react';
 import { availabilitySummary, canWrite, classifyVolunteers, formatDateBR, formatDateLong, pollTitle } from '@ibm/core';
 import { currentUser, upcomingEvents, useStudio } from '@ibm/data';
 import { Badge, Button, Card, EmptyState, NewEventDialog, ScheduleBuilder, Segmented, ServiceOrder, cn } from '@ibm/ui';
@@ -7,6 +7,7 @@ import { WhatsAppSimulator } from './WhatsAppSimulator';
 import { SongLibrary } from './SongLibrary';
 import { ScheduleMatrix } from './ScheduleMatrix';
 import { useLiturgyLive } from '../../components/LiveClock';
+import { openSongImport } from '../../components/SongImport';
 
 type View = 'escala' | 'ordem' | 'repertorio' | 'matriz';
 
@@ -29,6 +30,9 @@ export function EscalaTab() {
           <span className="text-sm font-semibold">Cultos e Eventos</span>
           {writable && <Button size="sm" variant="primary" onClick={() => setCreating(true)}><CalendarPlus size={14} /> Novo</Button>}
         </div>
+        <button onClick={openSongImport} className="mx-2 mb-2 flex items-center gap-2 rounded-xl border border-dashed border-line px-3 py-2 text-left text-xs text-muted hover:border-accent hover:text-fg">
+          <FileUp size={14} className="shrink-0" /><span><b className="text-fg">Importar músicas</b><br />Arraste aqui os arquivos do Holyrics (.txt / .zip)</span>
+        </button>
         <div className="flex-1 space-y-1.5 overflow-y-auto px-2 pb-3">
           {events.map((e) => {
             const sum = availabilitySummary(classifyVolunteers(s.users, s.availabilities, e.id));

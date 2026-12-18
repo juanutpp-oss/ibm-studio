@@ -1,6 +1,6 @@
 {
   "name": "@ibm/desktop",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,11 +13,16 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.0",
+    "@fontsource-variable/montserrat": "^5.3.1",
+    "@fontsource-variable/oswald": "^5.3.1",
+    "@fontsource-variable/playfair-display": "^5.3.1",
+    "@fontsource/bebas-neue": "^5.3.1",
     "@ibm/core": "workspace:*",
     "@ibm/data": "workspace:*",
     "@ibm/ui": "workspace:*",
     "@tauri-apps/api": "^2.7.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "fflate": "^0.8.4",
     "lucide-react": "^0.540.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

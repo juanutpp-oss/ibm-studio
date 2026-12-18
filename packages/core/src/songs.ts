@@ -1,4 +1,5 @@
-import type { Song, SongVersion } from './types';
+import type { LyricSlide, Song, SongVersion } from './types';
+import { isChordLine } from './music';
 import { uid } from './util';
 
 export const SONG_TAGS = [
@@ -108,4 +109,77 @@ export function isSameSong(want: { title: string; artist: string }, got: { title
   if (!titleOk) return false;
   const wa = simple(want.artist), ga = simple(got.artist);
   return !wa || !ga || ga.includes(wa) || wa.includes(ga);
+}
+
+// ---------------------------------------------------------------------------
+// Letra → slides de projeção
+// ---------------------------------------------------------------------------
+
+/**
+ * Divide uma letra em slides. Usa as estrofes (linha em branco) quando existem; estrofes longas
+ * e letras sem linha em branco (ex.: LRCLIB) são quebradas a cada `linesPerSlide` linhas.
+ * Uma linha "[Refrão]" no início do bloco vira o rótulo do slide.
+ */
+export function lyricsTextToSlides(text: string, linesPerSlide = 4): LyricSlide[] {
+  const blocks = text.replace(/\r/g, '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  const out: LyricSlide[] = [];
+  let n = 0;
+  for (const b of blocks) {
+    let lines = b.split('\n').map((l) => l.trim()).filter(Boolean);
+    let label: string | undefined;
+    const m = /^\[(.+)\]$/.exec(lines[0] ?? '');
+    if (m) { label = m[1]; lines = lines.slice(1); }
+    if (!lines.length) continue;
+    const size = lines.length <= linesPerSlide + 2 ? lines.length : linesPerSlide;
+    for (let i = 0; i < lines.length; i += size) {
+      n++;
+      out.push({ label: label ? (i ? `${label} (cont.)` : label) : `Parte ${n}`, text: lines.slice(i, i + size).join('\n') });
+    }
+  }
+  return out;
+}
+
+/** Tira os acordes de uma cifra ("acordes acima da letra" ou inline [C]) e deixa só a letra. */
+export function lyricsFromChords(chords: string): string {
+  return chords
+    .replace(/\r/g, '')
+    .split('\n')
+    .filter((l) => !isChordLine(l) && !/^\s*(tom|capo|intro|solo|riff)\b.*:/i.test(l))
+    .map((l) => l.replace(/\[([A-G][#b]?[^\]\s]*)\]/g, '').replace(/\s{2,}/g, ' ').trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** Slides para projetar: a letra cadastrada; se não houver, a letra tirada da cifra própria. */
+export function projectionSlides(song: Song): LyricSlide[] {
+  if (song.lyrics_slides.length) return song.lyrics_slides;
+  const chords = songVersions(song).map((v) => v.chords_text ?? '').find((c) => c.trim()) || song.chords_text;
+  return chords?.trim() ? lyricsTextToSlides(lyricsFromChords(chords)) : [];
+}
+
+/**
+ * Lê uma música em texto simples (um arquivo por música), formato comum de exportação de
+ * programas de projeção: título no nome do arquivo (ou 1ª linha), "Artista:"/"Autor:" opcional,
+ * estrofes separadas por linha em branco.
+ */
+export function parseSongTxt(fileName: string, text: string): { title: string; artist: string; slides: LyricSlide[] } {
+  const fromName = fileName.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+  let lines = text.replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n');
+  let artist = '';
+  let title = fromName;
+  lines = lines.filter((l) => {
+    const m = /^\s*(artista|autor|author|artist|cantor)\s*:\s*(.+)$/i.exec(l);
+    if (m) { artist = m[2].trim(); return false; }
+    const t = /^\s*(t[ií]tulo|title)\s*:\s*(.+)$/i.exec(l);
+    if (t) { title = t[2].trim(); return false; }
+    return true;
+  });
+  while (lines.length && !lines[0].trim()) lines.shift();
+  const simple = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const m = / - (.+)$/.exec(title);
+  if (!artist && m) { artist = m[1].trim(); title = title.slice(0, m.index).trim(); }
+  // 1ª linha igual ao título (seguida de linha em branco) é cabeçalho, não letra
+  if (lines.length > 1 && simple(lines[0]) && [simple(title), simple(fromName)].includes(simple(lines[0])) && !lines[1].trim()) lines = lines.slice(1);
+  return { title, artist, slides: lyricsTextToSlides(lines.join('\n')) };
 }

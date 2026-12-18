@@ -5,6 +5,7 @@ import { SAMPLE_BIBLE, bibleFromJson, parseOpenBibleXrefs, type BibleTranslation
 /**
  * Bíblias do app.
  *  - Embutidas (domínio público): TB, BLIVRE, ALM1911 — servidas em <app>/bible/<ID>.json.
+ *  - Online: as outras 15 do mesmo pacote, baixadas da fonte original na 1ª vez e guardadas no aparelho.
  *  - Importadas: lidas do zip "biblias-x.y.z.zip" (github.com/damarals/biblias) ou de um JSON,
  *    guardadas só NESTE aparelho (IndexedDB). Não vão para a nuvem nem para o repositório.
  *  - Referências cruzadas: <app>/bible/xrefs.json (OpenBible.info, CC BY), gerado no build,
@@ -14,8 +15,9 @@ import { SAMPLE_BIBLE, bibleFromJson, parseOpenBibleXrefs, type BibleTranslation
 export interface BibleVersionInfo {
   id: string;
   name: string;
-  source: 'builtin' | 'imported' | 'sample';
+  source: 'builtin' | 'online' | 'imported' | 'sample';
   license?: string;
+  publisher?: string;
 }
 
 export const BUILTIN_BIBLES: BibleVersionInfo[] = [
@@ -23,6 +25,30 @@ export const BUILTIN_BIBLES: BibleVersionInfo[] = [
   { id: 'ALM1911', name: 'Almeida 1911', source: 'builtin', license: 'public-domain' },
   { id: 'BLIVRE', name: 'Bíblia Livre', source: 'builtin', license: 'public-domain' },
 ];
+/**
+ * Demais versões do pacote damarals/biblias (v1.0.0). Não ficam no repositório (são das editoras):
+ * cada aparelho baixa o texto direto da fonte original na 1ª vez que a versão é aberta e guarda no IndexedDB.
+ */
+const ONLINE: [string, string, string][] = [
+  ['ARA', 'Almeida Revista e Atualizada', 'SBB'], ['NAA', 'Nova Almeida Atualizada', 'SBB'], ['ARC', 'Almeida Revista e Corrigida', 'SBB'],
+  ['ACF', 'Almeida Corrigida e Fiel', 'SBTB'], ['NVI', 'Nova Versão Internacional', 'Biblica'], ['NTLH', 'Nova Tradução na Linguagem de Hoje', 'SBB'],
+  ['NVT', 'Nova Versão Transformadora', 'Mundo Cristão'], ['NBV', 'Nova Bíblia Viva', 'Mundo Cristão'], ['AS21', 'Almeida Século 21', 'Vida Nova'],
+  ['JFAA', 'Almeida Atualizada', ''], ['KJA', 'King James Atualizada', 'Abba Press'], ['KJF', 'King James Fiel', 'BVBooks'],
+  ['OL', 'O Livro', 'Biblica'], ['MENS', 'A Mensagem', 'Editora Vida'], ['VFL', 'Versão Fácil de Ler', 'Bible League International'],
+];
+export const ONLINE_BIBLES: BibleVersionInfo[] = ONLINE.map(([id, name, publisher]) => ({ id, name, publisher, source: 'online', license: 'copyright' }));
+const ALL_BIBLES = [...BUILTIN_BIBLES, ...ONLINE_BIBLES];
+/** Fonte fixada na tag v1.0.0 (o mesmo conteúdo do biblias-1.0.0.zip). raw.githubusercontent.com responde com CORS liberado. */
+export const BIBLE_SOURCE_URL = 'https://raw.githubusercontent.com/damarals/biblias/154a2fdbab737b15db568ced7442b8814c0ff3cd/data/canonical/';
+const USFM = ('GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL ' +
+  'MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV').split(' ');
+
+/** Lista final: todas as versões conhecidas (importadas substituem a origem) + importadas extras. */
+function mergeVersions(imported: BibleVersionInfo[]): BibleVersionInfo[] {
+  const byId = new Map(imported.map((v) => [v.id, v]));
+  return [...ALL_BIBLES.map((v) => (byId.has(v.id) ? { ...v, source: 'imported' as const } : v)), ...imported.filter((v) => !ALL_BIBLES.some((a) => a.id === v.id))];
+}
+
 const SAMPLE_INFO: BibleVersionInfo = { id: SAMPLE_BIBLE.id, name: SAMPLE_BIBLE.name, source: 'sample' };
 
 let baseUrl = '';
@@ -57,6 +83,8 @@ const kvDel = (k: string) => kv<void>('readwrite', (s) => s.delete(k));
 // ---------------------------------------------------------------- store
 interface BibleState {
   versions: BibleVersionInfo[];
+  /** Download em andamento: id → livros baixados (0–66). */
+  downloading: Record<string, number>;
   loaded: Record<string, BibleTranslation>;
   xrefs: XrefIndex | null;
   xrefsStatus: 'idle' | 'loading' | 'ready' | 'missing';
@@ -64,7 +92,8 @@ interface BibleState {
 }
 
 export const useBibles = create<BibleState>(() => ({
-  versions: [...BUILTIN_BIBLES],
+  versions: mergeVersions([]),
+  downloading: {},
   loaded: { [SAMPLE_BIBLE.id]: SAMPLE_BIBLE },
   xrefs: null,
   xrefsStatus: 'idle',
@@ -77,7 +106,7 @@ export function initBibles(): Promise<void> {
   initDone ??= (async () => {
     try {
       const imported = (await kvGet<BibleVersionInfo[]>('versions')) ?? [];
-      useBibles.setState({ versions: [...BUILTIN_BIBLES, ...imported] });
+      useBibles.setState({ versions: mergeVersions(imported) });
     } catch { /* sem IndexedDB: só as embutidas */ }
     void loadXrefs();
   })();
@@ -97,6 +126,9 @@ export function loadBible(id: string): Promise<BibleTranslation> {
       const raw = await kvGet<BibleTranslation>('bible:' + id);
       if (!raw) throw new Error(`A versão ${id} não está mais neste aparelho. Importe de novo.`);
       t = raw;
+    } else if (info?.source === 'online') {
+      t = await downloadBible(info);
+      await saveImported(t);
     } else {
       const res = await fetch(assetUrl(`${id}.json`));
       if (!res.ok) throw new Error(`Arquivo da versão ${id} não encontrado (${res.status}).`);
@@ -115,6 +147,38 @@ export function loadBible(id: string): Promise<BibleTranslation> {
     throw e;
   });
   return pending[id];
+}
+
+async function downloadBible(info: BibleVersionInfo): Promise<BibleTranslation> {
+  let done = 0;
+  const tick = () => useBibles.setState((s) => ({ downloading: { ...s.downloading, [info.id]: done } }));
+  tick();
+  try {
+    const books: CanonicalBook[] = new Array(66);
+    let next = 0;
+    const worker = async () => {
+      while (next < 66) {
+        const i = next++;
+        let last: unknown;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const res = await fetch(`${BIBLE_SOURCE_URL}${info.id}/${USFM[i]}.json`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            books[i] = (await res.json()) as CanonicalBook;
+            last = null;
+            break;
+          } catch (e) { last = e; }
+        }
+        if (last) throw new Error(`Não foi possível baixar ${info.id} (${USFM[i]}). Verifique a internet e tente de novo.`);
+        done++;
+        tick();
+      }
+    };
+    await Promise.all(Array.from({ length: 8 }, worker));
+    return bibleFromCanonical(books, { id: info.id, name: info.name, license: info.license });
+  } finally {
+    useBibles.setState((s) => { const d = { ...s.downloading }; delete d[info.id]; return { downloading: d }; });
+  }
 }
 
 async function loadXrefs() {
@@ -197,7 +261,7 @@ async function saveImported(t: BibleTranslation) {
   imported.push({ id: t.id, name: t.name, source: 'imported', license: t.license });
   await kvSet('versions', imported);
   useBibles.setState((s) => ({
-    versions: [...BUILTIN_BIBLES.filter((b) => !imported.some((v) => v.id === b.id)), ...imported],
+    versions: mergeVersions(imported),
     loaded: { ...s.loaded, [t.id]: t },
   }));
 }
@@ -239,6 +303,6 @@ export async function removeImportedBible(id: string) {
   useBibles.setState((s) => {
     const loaded = { ...s.loaded };
     delete loaded[id];
-    return { versions: [...BUILTIN_BIBLES, ...imported], loaded };
+    return { versions: mergeVersions(imported), loaded };
   });
 }

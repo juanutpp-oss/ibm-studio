@@ -151,7 +151,7 @@ describe('fotografia', () => {
 });
 
 import { SEED_SONGS } from '../src/seed';
-import { isSameSong } from '../src/songs';
+import { isSameSong, parseSongTxt } from '../src/songs';
 import { baseTitle, parseImportLines, slugify, songVersions, suggestReferences, syncLegacyFields, newVersion, formatClock } from '../src/songs';
 import { bibleFromJson, formatPassage, parseOpenBibleXrefs, passageVerses, relatedPassages } from '../src/bible';
 
@@ -229,5 +229,16 @@ describe('Bíblia: arquivos e referências cruzadas', () => {
     expect(() => bibleFromJson([{ chapters: [] }])).toThrow();
     const p = { bookIndex: 0, book: 'Gênesis', chapter: 1, verseStart: 1, endChapter: 1, verseEnd: 2 };
     expect(passageVerses(t, p).map((v) => v.ref)).toEqual(['Gênesis 1:1', 'Gênesis 1:2']);
+  });
+});
+
+describe('importar música em texto', () => {
+  it('lê título, artista e estrofes', () => {
+    const r = parseSongTxt('Bondade de Deus - Isaias Saad.txt', 'Bondade de Deus\n\nTe amo, Deus\nTua graça nunca falha\n\nEu cantarei da bondade de Deus');
+    expect(r.title).toBe('Bondade de Deus');
+    expect(r.artist).toBe('Isaias Saad');
+    expect(r.slides.map((s) => s.text)).toEqual(['Te amo, Deus\nTua graça nunca falha', 'Eu cantarei da bondade de Deus']);
+    const r2 = parseSongTxt('x.txt', '\uFEFFTítulo: Ao Único\nArtista: Aline Barros\n\n[Refrão]\nAo único');
+    expect([r2.title, r2.artist, r2.slides[0].label]).toEqual(['Ao Único', 'Aline Barros', 'Refrão']);
   });
 });

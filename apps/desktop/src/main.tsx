@@ -1,6 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
+import '@fontsource-variable/montserrat';
+import '@fontsource-variable/oswald';
+import '@fontsource-variable/playfair-display';
+import '@fontsource/bebas-neue';
 import './index.css';
 import { App } from './App';
 import { OutputWindow } from './features/projecao/OutputWindow';

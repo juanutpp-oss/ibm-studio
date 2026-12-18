@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, BookOpen, Eraser, Film, Image as ImageIcon, Lightbulb, ListMusic, Monitor, MonitorOff, Music, Radio, Search,
+  AlertTriangle, BookOpen, Palette, Eraser, Film, Image as ImageIcon, Lightbulb, ListMusic, Monitor, MonitorOff, Music, Radio, Search,
   Timer, Tv, Upload, X,
 } from 'lucide-react';
-import { formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
+import { projectionSlides, formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
 import { itemsOfEvent, useStudio } from '@ibm/data';
 import { Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON } from '@ibm/ui';
 import { Stage } from './Stage';
@@ -12,6 +12,8 @@ import { openOutputWindow } from '../../lib/platform';
 import { useHardware } from '../../lib/status';
 import { setStageDim, triggerScene } from '../iluminacao/runtime';
 import { useLiturgyLive } from '../../components/LiveClock';
+import { LyricsFixer, SongSearchPanel } from './SongTools';
+import { ThemesPanel, useActiveTheme } from './Themes';
 import { BibleBrowser, RelatedPanel, refToVerse, useBibleText, type VerseId } from './BibleSource';
 
 interface Slide { label: string; text: string; reference?: string; kind: TextLayer['kind']; verse?: VerseId }
@@ -27,7 +29,7 @@ export function ProjecaoTab() {
   const s = useStudio((x) => x);
   const proj = useProjection();
   const live = useLiturgyLive();
-  const [panel, setPanel] = useState<'culto' | 'musicas' | 'biblia' | 'midias'>('culto');
+  const [panel, setPanel] = useState<'culto' | 'musicas' | 'biblia' | 'midias' | 'temas'>('culto');
   const [source, setSource] = useState<Source>(null);
   const [liveKey, setLiveKey] = useState<string | null>(null);
   const [liveIdx, setLiveIdx] = useState<number>(-1);
@@ -44,7 +46,12 @@ export function ProjecaoTab() {
   const fileRef = useRef<HTMLInputElement>(null);
   const eventId = s.activeEventId;
   const items = itemsOfEvent(s, eventId);
-  const theme = s.themes.find((t) => t.layout_type === 'main');
+  const [lyricTheme, setLyricTheme] = useActiveTheme('lyric');
+  const [bibleTheme, setBibleTheme] = useActiveTheme('bible');
+  const themeFor = (kind?: TextLayer['kind']) => (kind === 'bible' ? bibleTheme : lyricTheme) ?? null;
+  const theme = themeFor(proj.text?.kind);
+  // trocar/editar o tema em uso atualiza o telão na hora
+  useEffect(() => { if (proj.text) proj.update({ theme: themeFor(proj.text.kind) }); }, [lyricTheme, bibleTheme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Responde às janelas de saída recém-abertas com o estado atual.
   useEffect(() => helloBus.subscribe(() => useProjection.getState().update({})), []);
@@ -68,7 +75,7 @@ export function ProjecaoTab() {
   };
   function songSlides(id: string): Slide[] {
     const song = s.songs.find((x) => x.id === id);
-    return song ? song.lyrics_slides.map((sl) => ({ label: sl.label, text: sl.text, kind: 'lyric' as const })) : [];
+    return song ? projectionSlides(song).map((sl) => ({ label: sl.label, text: sl.text, kind: 'lyric' as const })) : [];
   }
   function bibleSlides(q: string): Slide[] {
     const ref = parseBibleRef(q);
@@ -110,6 +117,7 @@ export function ProjecaoTab() {
     setLiveVerse(sl.verse ?? null);
     proj.update({
       text: { text: sl.text, label: sl.label, reference: sl.reference, kind: sl.kind },
+      theme: themeFor(sl.kind),
       nextText: list[i + 1]?.text ?? null,
       blackout: false,
       stageTimer: live.isLive ? { label: live.item!.title, endsAt: (s.live.itemStartedAt ?? Date.now()) + live.item!.duration_sec * 1000 } : null,
@@ -183,6 +191,7 @@ export function ProjecaoTab() {
             { value: 'musicas', label: <span className="flex items-center gap-1"><Music size={13} />Músicas</span> },
             { value: 'biblia', label: <span className="flex items-center gap-1"><BookOpen size={13} />Bíblia</span> },
             { value: 'midias', label: <span className="flex items-center gap-1"><Film size={13} />Mídias</span> },
+            { value: 'temas', label: <span className="flex items-center gap-1" title="Temas"><Palette size={13} /></span> },
           ]} />
         </div>
         <div className="flex-1 overflow-y-auto px-2 pb-3">
@@ -206,19 +215,13 @@ export function ProjecaoTab() {
             </>
           )}
           {panel === 'musicas' && (
-            <>
-              <div className="relative mb-2"><Search size={14} className="absolute top-2.5 left-2.5 text-muted" /><Input className="pl-8" placeholder="Buscar música..." value={songQuery} onChange={(e) => setSongQuery(e.target.value)} /></div>
-              {s.songs.filter((x) => x.title.toLowerCase().includes(songQuery.toLowerCase())).map((x) => (
-                <button key={x.id} onClick={() => setSource({ type: 'song', id: x.id })} className={cn('mb-1 w-full rounded-lg border px-2.5 py-2 text-left text-sm', source?.type === 'song' && source.id === x.id ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-surface-2')}>
-                  {x.title}<div className="text-[11px] text-muted">{x.lyrics_slides.length} slides · {x.artist}</div>
-                </button>
-              ))}
-            </>
+            <SongSearchPanel selectedId={source?.type === 'song' ? source.id : undefined} onPick={(id) => setSource({ type: 'song', id })} />
           )}
           {panel === 'biblia' && (
             <BibleBrowser bibleId={bibleId} setBibleId={setBibleId} query={bibleQuery} setQuery={setBibleQuery} bible={bible}
               onOpen={(q) => openBible({ type: 'bible', query: q })} />
           )}
+          {panel === 'temas' && <ThemesPanel lyricTheme={lyricTheme} bibleTheme={bibleTheme} setLyric={setLyricTheme} setBible={setBibleTheme} />}
           {panel === 'midias' && (
             <div className="space-y-3">
               <input ref={fileRef} type="file" multiple accept="image/*,video/*" className="hidden" onChange={(e) => onFiles(e.target.files)} />
@@ -267,7 +270,8 @@ export function ProjecaoTab() {
               </button>
             );
           })}
-          {source && slides.length === 0 && <p className="col-span-full p-6 text-center text-sm text-muted">Nada para projetar neste item (verifique a referência ou a letra cadastrada).</p>}
+          {source && slides.length === 0 && sourceSongId && s.songs.find((x) => x.id === sourceSongId) && <LyricsFixer song={s.songs.find((x) => x.id === sourceSongId)!} />}
+          {source && slides.length === 0 && !sourceSongId && <p className="col-span-full p-6 text-center text-sm text-muted">Nada para projetar neste item (verifique a referência ou a letra cadastrada).</p>}
           {sourceItem?.type === 'media' && (
             <Card className="col-span-full flex items-center gap-3 p-3 text-sm">
               <Film size={18} className="text-muted" /> Item de mídia: importe o vídeo em <b>Mídias</b> e clique em “Mostrar”. {autoDim && <Badge tone="warn">A luz do palco reduz 70% ao exibir vídeo</Badge>}
@@ -283,7 +287,7 @@ export function ProjecaoTab() {
 
       {/* Direita: saídas e controles */}
       <aside className="flex w-[420px] shrink-0 flex-col gap-3 overflow-y-auto border-l border-line p-3">
-        <OutputPreview label="Telão principal" kind="main" onOpen={() => open('main')} opened={!!outputs.main}><Stage kind="main" state={proj} theme={theme} className="aspect-video w-full rounded-lg" /></OutputPreview>
+        <OutputPreview label="Telão principal" kind="main" onOpen={() => open('main')} opened={!!outputs.main}><Stage kind="main" state={proj} theme={theme ?? undefined} className="aspect-video w-full rounded-lg" /></OutputPreview>
         <div className="grid grid-cols-2 gap-3">
           <OutputPreview label="Retorno de palco" kind="stage" onOpen={() => open('stage')} opened={!!outputs.stage}><Stage kind="stage" state={proj} className="aspect-video w-full rounded-lg" /></OutputPreview>
           <OutputPreview label="Transmissão (OBS)" kind="lower" onOpen={() => open('lower')} opened={!!outputs.lower}>

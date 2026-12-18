@@ -164,6 +164,21 @@ export interface ProjectionTheme {
   bg_color: string;
   alignment: 'center' | 'bottom' | 'top';
   layout_type: 'main' | 'stage' | 'lower_third';
+  /** Ajustes extras do editor de temas (coluna jsonb "style", migração 0005). */
+  style?: ThemeStyle;
+}
+
+export interface ThemeStyle {
+  uppercase?: boolean;
+  weight?: number; // 400–900
+  shadow?: boolean;
+  text_align?: 'left' | 'center' | 'right';
+  line_height?: number; // 1.0–1.8
+  ref_scale?: number; // tamanho da referência bíblica (0.3–1)
+  /** Escurece a imagem de fundo (0–0.8) para dar leitura. */
+  bg_dim?: number;
+  /** Caixa atrás do texto (cor com transparência), ex.: "rgba(0,0,0,.45)". */
+  box?: string;
 }
 
 export interface PhotoAdjustments {

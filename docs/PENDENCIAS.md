@@ -73,7 +73,8 @@ Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardw
 | Playlist do culto puxada da aba Escala + acompanhamento do bloco ao vivo | ✅ |
 | Busca bíblica por sigla (`jo 3 16`, `1co 13 4-7`, `sl 23`) + seletor de livro/capítulo | ✅ |
 | Bíblias embutidas (domínio público): TB, ALM1911, BLIVRE (`assets/bible/`, extraídas de damarals/biblias) | ✅ |
-| Importar as outras 15 versões do `biblias-x.y.z.zip` (ou JSON de uma versão) → IndexedDB, só no aparelho | ✅ testado com o zip real (NTLH+ARA em ~3 s). **Não** vão para o repositório (são das editoras) |
+| As 18 versões do pacote aparecem na lista; as 15 das editoras são **baixadas da fonte original** (raw.githubusercontent.com/damarals/biblias, fixado na tag v1.0.0) na 1ª vez e guardadas no aparelho | ✅ (NVI em ~2,5 s no teste). **Não** vão para o repositório. Precisa de internet só na 1ª vez de cada versão |
+| Importar o `biblias-x.y.z.zip` (ou JSON) sem internet | ✅ (botão ao lado da versão) |
 | "Explorar · Passagens relacionadas" do versículo **no ar** (ou selecionado), com **Abrir** / **Projetar** e "Voltar para…" | ✅ (desktop) |
 | Referências cruzadas: OpenBible.info (CC BY), baixadas e convertidas no GitHub Actions (`scripts/prepare-bible.mjs --xrefs`), top 10 por versículo | ✅ código / ⚠️ conferir se o download funcionou no build (se falhar, o app avisa e aceita importar o `cross_references.txt` manualmente) |
 | Títulos de seção ("O Princípio") como no bible.com | ❌ não há fonte aberta nos arquivos; as sugestões são agrupadas por versículo |
@@ -87,7 +88,20 @@ Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardw
 | Servidor local HTTP/WebSocket para Browser Source do OBS e retorno no tablet | ❌ (hoje: captura da janela Lower Third no OBS) |
 | NDI | ❌ |
 | PDF da pregação, câmera ao vivo | ❌ |
-| Editor visual de temas, transição "Slide", automação por slide | ❌ (fade pronto; automação por música pronta) |
+| Editor de temas (fonte, tamanho, peso, cores, imagem de fundo + escurecer, posição, alinhamento, maiúsculas, sombra, caixa) com prévia; tema separado para Músicas e Bíblia | ✅ desktop · **precisa da migração 0005** para salvar na nuvem |
+| Temas do Retorno de palco / Lower third, transição "Slide", automação por slide | ❌ |
+| Projeção › Músicas: pesquisa no repertório + Deezer (Enter), adiciona já com letra (LRCLIB) | ✅ |
+| Música sem letra (ex.: vinda do Deezer) na escala: aviso com **Buscar letra** (LRCLIB), **Abrir no Letras** ou colar | ✅ — antes aparecia "Nada para projetar" |
+| Letra tirada da **cifra própria** quando a música não tem letra cadastrada | ✅ |
+| Cobertura do LRCLIB para louvor brasileiro | ⚠️ boa nos testes (Isaías Saad, Aline Barros, Gabriela Rocha), mas não é completa; a letra pode vir com marcações como "(2x)" |
+
+## Importar de outros programas
+
+| Item | Status |
+| --- | --- |
+| Arrastar arquivos para a janela / botão "Importar músicas" na Escala | ✅ |
+| Músicas em `.txt` (soltas ou num `.zip`): título, "Artista:", estrofes | ✅ |
+| **Backup do Holyrics** no formato próprio dele | ❌ falta um arquivo de exemplo para implementar sem chutar o formato |
 
 ## Fase 4 — Aba Mídia › Fotografia
 

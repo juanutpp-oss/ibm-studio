@@ -15,6 +15,7 @@ import { FotografiaTab } from './features/fotografia/FotografiaTab';
 import { IluminacaoTab } from './features/iluminacao/IluminacaoTab';
 import { SomTab } from './features/som/SomTab';
 import { ConfigTab } from './features/config/ConfigTab';
+import { SongImportDropZone } from './components/SongImport';
 import { startDmxRuntime } from './features/iluminacao/runtime';
 
 type MainTab = 'escala' | 'midia' | 'iluminacao' | 'som' | 'admin';
@@ -98,6 +99,7 @@ export function App() {
         {tab === 'som' && (allowed('som') ? <SomTab /> : denied)}
         {tab === 'admin' && (allowed('admin') ? <ConfigTab /> : denied)}
       </main>
+      <SongImportDropZone />
       <Toasts />
     </div>
   );

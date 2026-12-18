@@ -140,3 +140,45 @@ export async function coverFromFile(file: File): Promise<string> {
   canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/jpeg', 0.82);
 }
+
+// ---------------------------------------------------------------------------
+// Letras: LRCLIB (lrclib.net) — base aberta e gratuita, com CORS liberado.
+// O Deezer não fornece letras.
+// ---------------------------------------------------------------------------
+
+export interface LyricsHit {
+  id: number;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  lyrics: string;
+}
+
+interface LrclibRow { id: number; trackName: string; artistName: string; albumName: string; duration: number; instrumental: boolean; plainLyrics: string | null }
+
+export function lyricsHitsFromLrclib(rows: LrclibRow[]): LyricsHit[] {
+  const seen = new Set<string>();
+  const out: LyricsHit[] = [];
+  for (const r of rows) {
+    if (r.instrumental || !r.plainLyrics?.trim()) continue;
+    const key = `${r.trackName}|${r.artistName}|${r.plainLyrics.slice(0, 60)}`.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ id: r.id, title: r.trackName, artist: r.artistName, album: r.albumName, duration: r.duration, lyrics: r.plainLyrics.trim() });
+  }
+  return out;
+}
+
+/** Busca a letra por título + artista (e, se nada vier, pelo texto livre). */
+export async function searchLyrics(title: string, artist = '', fetcher: typeof fetch = fetch): Promise<LyricsHit[]> {
+  const base = 'https://lrclib.net/api/search?';
+  const get = async (qs: URLSearchParams) => {
+    const res = await fetcher(base + qs.toString());
+    if (!res.ok) throw new Error(`Busca de letras indisponível (${res.status}).`);
+    return lyricsHitsFromLrclib((await res.json()) as LrclibRow[]);
+  };
+  let hits = title && artist ? await get(new URLSearchParams({ track_name: title, artist_name: artist })) : [];
+  if (!hits.length) hits = await get(new URLSearchParams({ q: `${title} ${artist}`.trim() }));
+  return hits.slice(0, 8);
+}

@@ -5,9 +5,10 @@ import {
 import {
   ALL_KEYS, NOTES_MAX, SONG_TAGS, isSameSong, VERSION_NAME_MAX, formatClock, newVersion, parseImportLines, songVersions, suggestReferences,
   syncLegacyFields, tapTempo, uid, type Song, type SongAttachment, type SongVersion,
+  lyricsTextToSlides,
 } from '@ibm/core';
 import {
-  coverFromFile, emptySong, removeSongFile, searchTracks, songFromHit, trackBpm, uploadSongFile, useStudio, type TrackHit,
+  coverFromFile, emptySong, removeSongFile, searchLyrics, searchTracks, songFromHit, trackBpm, uploadSongFile, useStudio, type TrackHit,
 } from '@ibm/data';
 import { Badge, Button, Dialog, Field, Input, Segmented, Select, Textarea } from './primitives';
 import { cn } from './cn';
@@ -29,6 +30,11 @@ function Counter({ value, max }: { value: string; max: number }) {
 // =====================================================================================
 
 type Tab = 'musicas' | 'pastas' | 'artistas';
+
+/** Letra automática (LRCLIB). Em caso de erro ou sem correspondência, devolve null. */
+async function findLyrics(title: string, artist: string): Promise<string | null> {
+  try { return (await searchLyrics(title, artist)).find((x) => isSameSong({ title, artist }, x))?.lyrics ?? null; } catch { return null; }
+}
 
 export function RepertoireList({ writable, selectedId, onOpen, className }: {
   writable: boolean; selectedId?: string | null; onOpen: (id: string) => void; className?: string;
@@ -153,9 +159,10 @@ export function AddSongDialog({ open, onClose, onPick }: { open: boolean; onClos
   const exists = (h: TrackHit) => songs.some((s) => s.deezer_id === h.id || (norm(s.title) === norm(h.titleShort) && norm(s.artist) === norm(h.artist)));
   const pick = async (h: TrackHit) => {
     setPicking(h.id);
-    const bpm = await trackBpm(h.id);
+    const [bpm, lyr] = await Promise.all([trackBpm(h.id), findLyrics(h.titleShort || h.title, h.artist)]);
     setPicking(null);
-    onPick(songFromHit(h, bpm));
+    const song = songFromHit(h, bpm);
+    onPick(lyr ? { ...song, lyrics_slides: lyricsTextToSlides(lyr) } : song);
   };
   const runImport = async () => {
     const lines = parseImportLines(importText);
@@ -171,6 +178,10 @@ export function AddSongDialog({ open, onClose, onPick }: { open: boolean; onClos
           const h = hits.find((x) => isSameSong(l, { title: x.titleShort, artist: x.artist }));
           if (h) { song = { ...songFromHit(h, null), title: l.title || h.titleShort, artist: l.artist || h.artist }; found++; }
         } catch { /* sem internet ou sem resultado: cadastra só com o que veio na linha */ }
+      }
+      if (song && !song.lyrics_slides.length) {
+        const lyr = await findLyrics(song.title, song.artist);
+        if (lyr) song = { ...song, lyrics_slides: lyricsTextToSlides(lyr) };
       }
       if (!song) {
         song = emptySong(l.title, l.artist);

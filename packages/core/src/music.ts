@@ -56,7 +56,7 @@ export function transposeChord(chord: string, semitones: number, preferFlats = f
   return out;
 }
 
-function isChordLine(line: string): boolean {
+export function isChordLine(line: string): boolean {
   const tokens = line.trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return false;
   const chords = tokens.filter((t) => isChord(t.replace(/[|]/g, '')) || /^[|:x0-9-]+$/.test(t));

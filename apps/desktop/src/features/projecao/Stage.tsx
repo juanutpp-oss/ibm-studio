@@ -40,29 +40,41 @@ function FadeText({ children, k, style }: { children: React.ReactNode; k: string
   return <div style={{ ...style, transition: 'opacity 350ms ease, transform 350ms ease', opacity: visible ? 1 : 0, transform: visible ? 'none' : 'translateY(12px)' }}>{children}</div>;
 }
 
-function MainOutput({ state, theme }: { state: ProjectionState; theme?: ProjectionTheme }) {
+function MainOutput({ state, theme: themeProp }: { state: ProjectionState; theme?: ProjectionTheme }) {
   useTick(500);
+  const theme = state.theme ?? themeProp;
+  const st = theme?.style ?? {};
   const bg = state.background;
   const font = theme?.font_family ?? 'Inter Variable, Inter, sans-serif';
   const size = theme?.font_size ?? 64;
+  const align = st.text_align ?? 'center';
+  const vertical = theme?.alignment === 'top' ? 'flex-start' : theme?.alignment === 'bottom' ? 'flex-end' : 'center';
+  const themeBg = !bg && theme && (theme.bg_media_url || (theme.bg_color && theme.bg_color !== 'transparent'));
   return (
     <div style={{ ...fill, fontFamily: font, color: theme?.text_color ?? '#fff' }}>
-      {/* Camada 1 — Fundo */}
+      {/* Camada 1 — Fundo (manual; senão, o do tema) */}
       {bg && (bg.kind === 'video'
         ? <video src={bg.value} autoPlay loop muted playsInline style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} />
         : bg.kind === 'image'
           ? <img src={bg.value} style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} />
           : <div style={{ ...fill, background: bg.value }} />)}
+      {themeBg && (theme!.bg_media_url
+        ? <img src={theme!.bg_media_url} style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} />
+        : <div style={{ ...fill, background: theme!.bg_color }} />)}
+      {(bg?.kind === 'image' || bg?.kind === 'video' || theme?.bg_media_url) && !!st.bg_dim && <div style={{ ...fill, background: `rgba(0,0,0,${st.bg_dim})` }} />}
       {/* Camada 2 — Mídia */}
       {state.media && (state.media.kind === 'video'
         ? <video key={state.media.url} src={state.media.url} autoPlay playsInline muted={!state.media.withAudio} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />
         : <img src={state.media.url} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />)}
       {/* Camada 3 — Texto */}
       {state.text && (
-        <div style={{ ...fill, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '80px 140px' }}>
-          <FadeText k={state.text.text} style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: state.text.kind === 'bible' ? size * 0.85 : size, fontWeight: 700, lineHeight: 1.25, whiteSpace: 'pre-line', textShadow: '0 4px 24px rgba(0,0,0,.65)' }}>{state.text.text}</div>
-            {state.text.reference && <div style={{ marginTop: 36, fontSize: size * 0.55, fontWeight: 500, opacity: 0.85 }}>{state.text.reference}</div>}
+        <div style={{ ...fill, display: 'flex', alignItems: vertical, justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center', padding: '80px 140px' }}>
+          <FadeText k={state.text.text} style={{ textAlign: align, background: st.box, padding: st.box ? '28px 44px' : 0, borderRadius: 18 }}>
+            <div style={{
+              fontSize: state.text.kind === 'bible' ? size * 0.85 : size, fontWeight: st.weight ?? 700, lineHeight: st.line_height ?? 1.25, whiteSpace: 'pre-line',
+              textTransform: st.uppercase ? 'uppercase' : 'none', textShadow: st.shadow === false ? 'none' : '0 4px 24px rgba(0,0,0,.65)',
+            }}>{state.text.text}</div>
+            {state.text.reference && <div style={{ marginTop: 36, fontSize: size * (st.ref_scale ?? 0.55), fontWeight: 500, opacity: 0.85 }}>{state.text.reference}</div>}
           </FadeText>
         </div>
       )}

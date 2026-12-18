@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ProjectionTheme } from '@ibm/core';
 import { createBus } from '../../lib/bus';
 
 export type BgKind = 'color' | 'gradient' | 'image' | 'video';
@@ -17,6 +18,8 @@ export interface ProjectionState {
   blackout: boolean;
   stageTimer: { label: string; endsAt: number | null } | null;
   stageMessage: string | null;
+  /** Tema aplicado ao texto no telão (vai junto para as janelas de saída). */
+  theme: ProjectionTheme | null;
   rev: number;
 }
 
@@ -31,7 +34,7 @@ export const BUILTIN_BACKGROUNDS: BackgroundLayer[] = [
 
 const initial: ProjectionState = {
   background: BUILTIN_BACKGROUNDS[0], media: null, text: null, nextText: null, logo: false, alert: null,
-  countdownTo: null, blackout: false, stageTimer: null, stageMessage: null, rev: 0,
+  countdownTo: null, blackout: false, stageTimer: null, stageMessage: null, theme: null, rev: 0,
 };
 
 export const projectionBus = createBus<ProjectionState>('ibm-projection');
