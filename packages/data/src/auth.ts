@@ -29,6 +29,9 @@ export function translateAuthError(message: string): string {
   if (m.includes('email not confirmed')) return 'Confirme seu e-mail pelo link que enviamos antes de entrar.';
   if (m.includes('user already registered')) return 'Este e-mail já tem conta. Use "Entrar" ou "Esqueci minha senha".';
   if (m.includes('password should be at least')) return 'A senha precisa ter pelo menos 6 caracteres.';
+  if (m.includes('otp_expired') || m.includes('invalid or has expired')) return 'O link do e-mail expirou ou já foi usado. Peça um novo link e abra só o mais recente.';
+  if (m.includes('same_password') || m.includes('should be different from the old')) return 'A nova senha precisa ser diferente da anterior.';
+  if (m.includes('weak_password') || m.includes('password is known to be weak')) return 'Senha fraca demais para o Supabase. Escolha outra, mais longa.';
   if (m.includes('rate limit')) return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
   if (m.includes('failed to fetch') || m.includes('network')) return 'Sem conexão com a nuvem. Verifique a internet.';
   return message;
@@ -51,6 +54,16 @@ let recovering = false;
 /** Detecta, pelo endereço, que a página foi aberta pelo link de nova senha (chame ANTES de criar o cliente). */
 export function isRecoveryUrl(loc: { hash: string; search: string } = location): boolean {
   return /(^|[#&?])type=recovery(&|$)/.test(loc.hash) || /(^|[?&])type=recovery(&|$)/.test(loc.search);
+}
+
+/** Erro devolvido pelo Supabase no endereço (ex.: link expirado). Chame ANTES de criar o cliente. */
+export function authErrorFromUrl(loc: { hash: string; search: string } = location): string | null {
+  for (const part of [loc.hash.replace(/^#/, ''), loc.search.replace(/^\?/, '')]) {
+    const q = new URLSearchParams(part);
+    const err = q.get('error_code') || q.get('error');
+    if (err) return `${err}: ${q.get('error_description') ?? ''}`;
+  }
+  return null;
 }
 
 /** Para onde os links do e-mail devem voltar. No app instalado (tauri://), usa o site publicado. */
@@ -91,7 +104,7 @@ async function doAfterSignIn(c: AuthClient, email: string | null, remoteOpts: Su
 }
 
 /** Liga a autenticação. Sem URL/chave, o app fica em modo demonstração. */
-export async function initAuth(c: AuthClient | null, remoteOpts: SupabaseRemoteOptions, flags: { recovery?: boolean } = {}): Promise<void> {
+export async function initAuth(c: AuthClient | null, remoteOpts: SupabaseRemoteOptions, flags: { recovery?: boolean; urlError?: string | null } = {}): Promise<void> {
   client = c;
   lastOpts = remoteOpts;
   recovering = !!flags.recovery;
@@ -110,6 +123,7 @@ export async function initAuth(c: AuthClient | null, remoteOpts: SupabaseRemoteO
   if (recovering) showRecovery(data.session?.user.email ?? null);
   else if (data.session) await afterSignIn(c, data.session.user.email ?? null, remoteOpts);
   else useAuth.setState({ status: 'signed_out' });
+  if (flags.urlError && useAuth.getState().status === 'signed_out') useAuth.setState({ error: translateAuthError(flags.urlError) });
 }
 
 function need(): AuthClient {

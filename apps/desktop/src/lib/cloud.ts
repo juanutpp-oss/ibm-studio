@@ -1,4 +1,4 @@
-import { createSupabaseClient, initAuth, isRecoveryUrl, studioStore, type SupabaseRemoteOptions } from '@ibm/data';
+import { createSupabaseClient, initAuth, isRecoveryUrl, authErrorFromUrl, studioStore, type SupabaseRemoteOptions } from '@ibm/data';
 
 /** Configuração da nuvem: painel de Configurações (este computador) ou variáveis VITE_* do build. */
 export function cloudOptions(): SupabaseRemoteOptions | null {
@@ -13,7 +13,8 @@ export function cloudOptions(): SupabaseRemoteOptions | null {
 export async function setupCloud(): Promise<boolean> {
   const opts = cloudOptions();
   const recovery = isRecoveryUrl();
-  await initAuth(opts ? createSupabaseClient(opts) : null, opts ?? { url: '', anonKey: '' }, { recovery });
+  const urlError = authErrorFromUrl();
+  await initAuth(opts ? createSupabaseClient(opts) : null, opts ?? { url: '', anonKey: '' }, { recovery, urlError });
   if (opts) window.addEventListener('online', () => void studioStore.getState().flushOutbox());
   return !!opts;
 }

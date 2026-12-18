@@ -99,6 +99,14 @@ describe('autenticação Supabase', () => {
     expect(useAuth.getState().status).toBe('password_recovery');
   });
 
+  it('link expirado aparece como mensagem na tela de login', async () => {
+    const { authErrorFromUrl } = await import('../src/auth');
+    const urlError = authErrorFromUrl({ hash: '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired', search: '' });
+    await initAuth(fakeClient({ session: null }).client, opts, { urlError });
+    expect(useAuth.getState().status).toBe('signed_out');
+    expect(useAuth.getState().error).toMatch(/expirou ou já foi usado/);
+  });
+
   it('traduz erro de senha incorreta', async () => {
     await initAuth(fakeClient({ session: null, signInError: 'Invalid login credentials' }).client, opts);
     expect(await authActions.signIn('a@b.com', 'errada')).toBe(false);
