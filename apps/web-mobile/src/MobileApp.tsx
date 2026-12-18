@@ -3,7 +3,7 @@ import { Bell, CalendarCheck, CalendarDays, Cake, Check, ChevronLeft, Moon, Musi
 import { ROLE_LABELS, canWrite, formatDateBR, formatDateLong, parseLocal, pollTitle, type ChurchEvent, type ID } from '@ibm/core';
 import { authActions, currentUser, positionName, upcomingEvents, useAuth, useStudio } from '@ibm/data';
 import {
-  AvailabilityBadge, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
+  AccountDialog, AvailabilityBadge, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
   ServiceOrder, SongStudy, cn,
 } from '@ibm/ui';
 
@@ -26,6 +26,7 @@ export function MobileApp() {
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? '#0b0e14' : '#f5f6fa');
   }, [theme]);
 
+  const [accountOpen, setAccountOpen] = useState(false);
   const cloud = authStatus !== 'demo';
   if (cloud && authStatus !== 'signed_in') return <div className="h-full overflow-y-auto"><LoginScreen showGoogle={import.meta.env.VITE_AUTH_GOOGLE === '1'} subtitle={<>Escalas do Ministério de Louvor, Mídia e Som<br />Igreja Batista Memorial · Nova Friburgo</>} /></div>;
   if (!cloud && !logged) return <Login onDone={() => { localStorage.setItem('ibm-mobile-logged', '1'); setLogged(true); }} />;
@@ -39,8 +40,9 @@ export function MobileApp() {
         {back ? <button className="p-1" onClick={() => (songId ? setSongId(null) : setEventId(null))}><ChevronLeft size={22} /></button> : <LogoMark size={26} />}
         <h1 className="flex-1 text-base font-bold">{title}</h1>
         <button className="rounded-lg p-2 text-muted" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Tema">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
-        <button className="rounded-full" onClick={() => { if (!confirm('Sair?')) return; if (cloud) void authActions.signOut(); else { localStorage.removeItem('ibm-mobile-logged'); setLogged(false); } }} aria-label="Sair"><Avatar name={user.name} /></button>
+        <button className="rounded-full" onClick={() => { if (cloud) { setAccountOpen(true); return; } if (!confirm('Sair?')) return; localStorage.removeItem('ibm-mobile-logged'); setLogged(false); }} aria-label="Minha conta"><Avatar name={user.name} /></button>
       </header>
+      <AccountDialog open={accountOpen} onClose={() => setAccountOpen(false)} name={user.name} />
       <main className="flex-1 overflow-y-auto p-3">
         {songId ? <SongView id={songId} /> : eventId ? <EventDetail id={eventId} onSong={setSongId} /> : (
           <>

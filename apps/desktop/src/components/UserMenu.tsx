@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ROLE_LABELS } from '@ibm/core';
-import { LogOut } from 'lucide-react';
+import { KeyRound, LogOut } from 'lucide-react';
 import { authActions, currentUser, useAuth, useStudio } from '@ibm/data';
-import { Avatar, Badge } from '@ibm/ui';
+import { AccountDialog, Avatar, Badge } from '@ibm/ui';
 
 /** Troca de perfil (simula login com diferentes papéis para testar o RBAC no modo demonstração). */
 export function UserMenu() {
@@ -10,6 +10,7 @@ export function UserMenu() {
   const users = useStudio((s) => s.users);
   const setCurrentUser = useStudio((s) => s.setCurrentUser);
   const [open, setOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const auth = useAuth();
   const staff = users.filter((u) => u.role !== 'volunteer');
   return (
@@ -28,6 +29,9 @@ export function UserMenu() {
             {auth.status === 'signed_in' ? (
               <>
                 <div className="px-2 py-1.5 text-[11px] text-muted">Conectado como {auth.email}</div>
+                <button onClick={() => { setOpen(false); setAccountOpen(true); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-surface-2">
+                  <KeyRound size={15} /> Trocar senha
+                </button>
                 <button onClick={() => { setOpen(false); void authActions.signOut(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-surface-2">
                   <LogOut size={15} /> Sair
                 </button>
@@ -43,6 +47,7 @@ export function UserMenu() {
           </div>
         </>
       )}
+      <AccountDialog open={accountOpen} onClose={() => setAccountOpen(false)} name={user.name} />
     </div>
   );
 }

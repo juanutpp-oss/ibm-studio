@@ -32,6 +32,7 @@ export function translateAuthError(message: string): string {
   if (m.includes('otp_expired') || m.includes('invalid or has expired')) return 'O link do e-mail expirou ou já foi usado. Peça um novo link e abra só o mais recente.';
   if (m.includes('same_password') || m.includes('should be different from the old')) return 'A nova senha precisa ser diferente da anterior.';
   if (m.includes('weak_password') || m.includes('password is known to be weak')) return 'Senha fraca demais para o Supabase. Escolha outra, mais longa.';
+  if (m.includes('reauthentication')) return 'Por segurança, o Supabase pediu confirmação extra para trocar a senha. Use "Esqueci minha senha" e abra o link mais recente.';
   if (m.includes('rate limit')) return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
   if (m.includes('failed to fetch') || m.includes('network')) return 'Sem conexão com a nuvem. Verifique a internet.';
   return message;
@@ -163,6 +164,15 @@ export const authActions = {
       if (data.session) await afterSignIn(need(), data.session.user.email ?? null, lastOpts);
     }
     return ok;
+  },
+  /** Troca a senha de quem já está logado. Devolve a mensagem de erro (PT-BR) ou null. */
+  changePassword: async (password: string): Promise<string | null> => {
+    try {
+      const { error } = await need().auth.updateUser({ password });
+      return error ? translateAuthError(error.message) : null;
+    } catch (e) {
+      return translateAuthError((e as Error).message);
+    }
   },
   signOut: async () => { recovering = false; await need().auth.signOut(); },
   retryProfile: async () => {
