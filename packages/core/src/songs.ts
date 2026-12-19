@@ -153,7 +153,10 @@ export function lyricsFromChords(chords: string): string {
 
 /** Slides para projetar: a letra cadastrada; se não houver, a letra tirada da cifra própria. */
 export function projectionSlides(song: Song): LyricSlide[] {
-  if (song.lyrics_slides.length) return song.lyrics_slides;
+  if (song.lyrics_slides.length) {
+    const order = (song.arrangement ?? []).filter((i) => Number.isInteger(i) && i >= 0 && i < song.lyrics_slides.length);
+    return order.length ? order.map((i) => song.lyrics_slides[i]) : song.lyrics_slides;
+  }
   const chords = songVersions(song).map((v) => v.chords_text ?? '').find((c) => c.trim()) || song.chords_text;
   return chords?.trim() ? lyricsTextToSlides(lyricsFromChords(chords)) : [];
 }

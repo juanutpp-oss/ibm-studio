@@ -114,6 +114,8 @@ export interface Song {
   time_signature: string; // "4/4"
   lyrics_slides: LyricSlide[];
   chords_text: string;
+  /** Ordem de apresentação: índices de lyrics_slides (pode repetir o refrão). Vazio = ordem normal. */
+  arrangement?: number[] | null;
   youtube_url?: string;
   spotify_url?: string;
   default_light_scene_id?: ID;
@@ -179,6 +181,8 @@ export interface ThemeStyle {
   bg_dim?: number;
   /** Caixa atrás do texto (cor com transparência), ex.: "rgba(0,0,0,.45)". */
   box?: string;
+  /** Rodapé com "Título — Artista" nas letras. */
+  footer?: boolean;
 }
 
 export interface PhotoAdjustments {

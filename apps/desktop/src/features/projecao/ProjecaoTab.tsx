@@ -14,9 +14,10 @@ import { setStageDim, triggerScene } from '../iluminacao/runtime';
 import { useLiturgyLive } from '../../components/LiveClock';
 import { LyricsFixer, SongSearchPanel } from './SongTools';
 import { ThemesPanel, useActiveTheme } from './Themes';
+import { ArrangeButton, ArrangementDialog, AutoAdvance, HistoryList, useAutoAdvance, usePresenterPrefs, type HistoryEntry } from './Presenter';
 import { BibleBrowser, RelatedPanel, refToVerse, useBibleText, type VerseId } from './BibleSource';
 
-interface Slide { label: string; text: string; reference?: string; kind: TextLayer['kind']; verse?: VerseId }
+interface Slide { label: string; text: string; reference?: string; footer?: string; kind: TextLayer['kind']; verse?: VerseId }
 type Source = { type: 'item'; id: string } | { type: 'song'; id: string } | { type: 'bible'; query: string; passage?: RelatedPassage } | null;
 
 const sourceTitle = (src: Extract<Source, { type: 'bible' }>) => {
@@ -38,6 +39,10 @@ export function ProjecaoTab() {
   const [liveVerse, setLiveVerse] = useState<VerseId | null>(null);
   const [showRelated, setShowRelated] = useState(true);
   const [history, setHistory] = useState<Extract<Source, { type: 'bible' }>[]>([]);
+  const [prefs, setPrefs] = usePresenterPrefs();
+  const [autoRun, setAutoRun] = useState(false);
+  const [arranging, setArranging] = useState(false);
+  const [played, setPlayed] = useState<HistoryEntry[]>([]);
   const [songQuery, setSongQuery] = useState('');
   const [media, setMedia] = useState<MediaLayer[]>([]);
   const [alertText, setAlertText] = useState('');
@@ -75,7 +80,10 @@ export function ProjecaoTab() {
   };
   function songSlides(id: string): Slide[] {
     const song = s.songs.find((x) => x.id === id);
-    return song ? projectionSlides(song).map((sl) => ({ label: sl.label, text: sl.text, kind: 'lyric' as const })) : [];
+    if (!song) return [];
+    const footer = [song.title, song.artist].filter(Boolean).join(' — ');
+    const body = projectionSlides(song).map((sl) => ({ label: sl.label, text: sl.text, footer, kind: 'lyric' as const }));
+    return body.length && prefs.titleSlide ? [{ label: 'Título', text: [song.title, song.artist].filter(Boolean).join('\n'), kind: 'lyric' as const }, ...body] : body;
   }
   function bibleSlides(q: string): Slide[] {
     const ref = parseBibleRef(q);
@@ -92,7 +100,7 @@ export function ProjecaoTab() {
       };
     });
   }
-  const slides = useMemo(() => slidesFor(source), [source, s.songs, items, bible]); // eslint-disable-line react-hooks/exhaustive-deps
+  const slides = useMemo(() => slidesFor(source), [source, s.songs, items, bible, prefs.titleSlide]); // eslint-disable-line react-hooks/exhaustive-deps
   const sourceKey = source ? JSON.stringify(source) : '';
   const sourceItem = source?.type === 'item' ? items.find((i) => i.id === source.id) : undefined;
   const sourceSongId = source?.type === 'song' ? source.id : sourceItem?.song_id;
@@ -115,14 +123,32 @@ export function ProjecaoTab() {
     setLiveKey(key);
     setLiveIdx(i);
     setLiveVerse(sl.verse ?? null);
+    if (played[played.length - 1]?.key !== key) setPlayed((h) => [...h.slice(-49), { key, title: titleOf(JSON.parse(key) as Source) || sl.label, at: Date.now() }]);
     proj.update({
-      text: { text: sl.text, label: sl.label, reference: sl.reference, kind: sl.kind },
+      text: { text: sl.text, label: sl.label, reference: sl.reference, footer: sl.footer, kind: sl.kind },
       theme: themeFor(sl.kind),
       nextText: list[i + 1]?.text ?? null,
       blackout: false,
       stageTimer: live.isLive ? { label: live.item!.title, endsAt: (s.live.itemStartedAt ?? Date.now()) + live.item!.duration_sec * 1000 } : null,
     });
   }
+  function titleOf(src: Source): string {
+    if (!src) return '';
+    if (src.type === 'song') return s.songs.find((x) => x.id === src.id)?.title ?? '';
+    if (src.type === 'bible') return sourceTitle(src);
+    return items.find((i) => i.id === src.id)?.title ?? '';
+  }
+  // Apresentação automática
+  useAutoAdvance(autoRun, prefs.autoSec, () => {
+    const onThis = liveKey === sourceKey;
+    const nextIdx = onThis ? liveIdx + 1 : 0;
+    if (nextIdx < slides.length) goSlide(nextIdx);
+    else if (prefs.autoRepeat && slides.length) goSlide(0);
+    else setAutoRun(false);
+  }, `${sourceKey}|${liveIdx}|${liveKey}`);
+  useEffect(() => { setAutoRun(false); }, [sourceKey]);
+  const arrangeSong = sourceSongId ? s.songs.find((x) => x.id === sourceSongId && x.lyrics_slides.length > 1) : undefined;
+
   // Bíblia: abrir referência / passagem relacionada (com histórico para "Voltar")
   const openBible = (next: Extract<Source, { type: 'bible' }>, push = true) => {
     if (push && source?.type === 'bible') setHistory((h) => [...h.slice(-9), source]);
@@ -212,6 +238,7 @@ export function ProjecaoTab() {
                 );
               })}
               {items.length === 0 && <p className="p-3 text-xs text-muted">A ordem de culto do evento ativo está vazia. Monte-a na aba Escala.</p>}
+              <HistoryList entries={played} onOpen={(k) => setSource(JSON.parse(k) as Source)} />
             </>
           )}
           {panel === 'musicas' && (
@@ -249,12 +276,15 @@ export function ProjecaoTab() {
 
       {/* Centro: slides */}
       <section className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-4 py-2.5">
           <span className="text-sm font-semibold">{source ? (sourceItem?.title ?? (source.type === 'song' ? s.songs.find((x) => x.id === source.id)?.title : source.type === 'bible' ? `${sourceTitle(source)} · ${bible.id}` : '')) : 'Selecione um item'}</span>
           {sourceSongId && s.songs.find((x) => x.id === sourceSongId)?.default_light_scene_id && (
             <Badge tone="warn"><Lightbulb size={11} /> Cena: {s.scenes.find((sc) => sc.id === s.songs.find((x) => x.id === sourceSongId)?.default_light_scene_id)?.name}</Badge>
           )}
           {sourceItem?.notes_projection && <Badge tone="accent">Nota: {sourceItem.notes_projection}</Badge>}
+          {slides.length > 1 && <AutoAdvance running={autoRun} setRunning={setAutoRun} prefs={prefs} setPrefs={setPrefs} />}
+          {arrangeSong && <ArrangeButton onClick={() => setArranging(true)} />}
+          {sourceSongId && <label className="flex items-center gap-1 text-[11px] whitespace-nowrap text-muted"><input type="checkbox" checked={prefs.titleSlide} onChange={(e) => setPrefs({ titleSlide: e.target.checked })} /> slide de título</label>}
           {isBibleContext && !showRelated && <Button size="sm" variant="ghost" onClick={() => setShowRelated(true)}>Passagens relacionadas</Button>}
           <div className="ml-auto flex items-center gap-1 text-[11px] text-muted"><Kbd>←</Kbd><Kbd>→</Kbd> slides <Kbd>Esc</Kbd> limpar <Kbd>B</Kbd> preto <Kbd>L</Kbd> logo</div>
         </div>
@@ -284,6 +314,8 @@ export function ProjecaoTab() {
         <RelatedPanel verse={relatedVerse} onAir={textOnAir && !!liveVerse} bible={bible} onOpen={openPassage} onProject={projectPassage}
           back={history.length ? sourceTitle(history[history.length - 1]) : undefined} onBack={goBack} onClose={() => setShowRelated(false)} />
       )}
+
+      {arranging && arrangeSong && <ArrangementDialog song={arrangeSong} onClose={() => setArranging(false)} />}
 
       {/* Direita: saídas e controles */}
       <aside className="flex w-[420px] shrink-0 flex-col gap-3 overflow-y-auto border-l border-line p-3">

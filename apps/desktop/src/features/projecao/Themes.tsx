@@ -84,7 +84,7 @@ export function ThemesPanel({ lyricTheme, bibleTheme, setLyric, setBible }: {
 }
 
 const SAMPLE: ProjectionState = {
-  background: null, media: null, text: { text: 'Tu és fiel, Senhor\nTua graça nunca falha', label: 'Refrão', kind: 'lyric' }, nextText: null,
+  background: null, media: null, text: { text: 'Tu és fiel, Senhor\nTua graça nunca falha', label: 'Refrão', kind: 'lyric', footer: 'Tu És Fiel — Exemplo' }, nextText: null,
   logo: false, alert: null, countdownTo: null, blackout: false, stageTimer: null, stageMessage: null, theme: null, rev: 0,
 };
 
@@ -163,6 +163,7 @@ function ThemeEditor({ theme, onClose }: { theme: ProjectionTheme; onClose: () =
           <Slider label="Tamanho da referência (Bíblia)" value={Math.round((st.ref_scale ?? 0.55) * 100)} min={30} max={100} onChange={(v) => setS({ ref_scale: v / 100 })} format={(v) => `${v}%`} />
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!st.uppercase} onChange={(e) => setS({ uppercase: e.target.checked })} /> TUDO EM MAIÚSCULAS</label>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={st.shadow !== false} onChange={(e) => setS({ shadow: e.target.checked })} /> Sombra no texto</label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!st.footer} onChange={(e) => setS({ footer: e.target.checked })} /> Rodapé com título e artista (músicas)</label>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!st.box} onChange={(e) => setS({ box: e.target.checked ? 'rgba(0,0,0,.45)' : undefined })} /> Caixa escura atrás do texto</label>
         </div>
       </div>

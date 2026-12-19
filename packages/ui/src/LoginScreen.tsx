@@ -1,10 +1,50 @@
-import { useState, type ReactNode } from 'react';
-import { KeyRound, Loader2, LogOut, Mail, RefreshCw, ShieldAlert } from 'lucide-react';
-import { authActions, useAuth } from '@ibm/data';
+import { useEffect, useState, type ReactNode } from 'react';
+import { KeyRound, Loader2, LogOut, Mail, RefreshCw, ShieldAlert, Ticket } from 'lucide-react';
+import { authActions, checkInviteCode, fetchPublicPositions, useAuth, type JoinData, type PublicPosition } from '@ibm/data';
+import { cn } from './cn';
 import { Button, Card, Field, Input } from './primitives';
 import { LogoMark } from './Logo';
 
 type Mode = 'entrar' | 'criar' | 'esqueci';
+
+const EMPTY_JOIN: JoinData = { name: '', phone: '', code: '', positionIds: [] };
+const joinReady = (j: JoinData) => j.name.trim().length >= 2 && j.phone.replace(/\D/g, '').length >= 10 && j.code.trim().length === 6;
+
+/** Nome, WhatsApp, código de convite e funções (Louvor primeiro). */
+function JoinFields({ value, onChange }: { value: JoinData; onChange: (v: JoinData) => void }) {
+  const [positions, setPositions] = useState<PublicPosition[]>([]);
+  const [err, setErr] = useState('');
+  useEffect(() => { fetchPublicPositions().then(setPositions).catch((e) => setErr((e as Error).message)); }, []);
+  const set = (p: Partial<JoinData>) => onChange({ ...value, ...p });
+  const groups = [...new Set(positions.map((p) => p.ministry_name))].sort((a, b) => (a === 'Louvor' ? -1 : b === 'Louvor' ? 1 : a.localeCompare(b)));
+  const toggle = (id: string) => set({ positionIds: value.positionIds.includes(id) ? value.positionIds.filter((x) => x !== id) : [...value.positionIds, id] });
+  return (
+    <>
+      <Field label="Seu nome"><Input required autoComplete="name" value={value.name} onChange={(e) => set({ name: e.target.value })} placeholder="Nome e sobrenome" /></Field>
+      <Field label="WhatsApp (com DDD)"><Input required type="tel" autoComplete="tel" value={value.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="22 99999-0000" /></Field>
+      <Field label="Código de convite" hint="Peça ao Pastor ou ao Líder: o código muda todo dia.">
+        <div className="relative"><Ticket size={14} className="absolute top-2.5 left-2.5 text-muted" />
+          <Input required className="pl-8 font-mono tracking-[0.3em] uppercase" maxLength={6} value={value.code} onChange={(e) => set({ code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="ABC234" aria-label="Código de convite" />
+        </div>
+      </Field>
+      <div>
+        <div className="mb-1 text-xs font-medium text-muted">O que você faz no ministério? <span className="font-normal">(escolha uma ou mais)</span></div>
+        {err && <p className="text-[11px] text-danger">{err}</p>}
+        {groups.map((g) => (
+          <div key={g} className="mb-1.5">
+            <div className="mb-1 text-[10px] font-semibold tracking-wide text-muted uppercase">{g}</div>
+            <div className="flex flex-wrap gap-1">
+              {positions.filter((p) => p.ministry_name === g).map((p) => (
+                <button type="button" key={p.id} onClick={() => toggle(p.id)} aria-pressed={value.positionIds.includes(p.id)}
+                  className={cn('rounded-full border px-2.5 py-1 text-xs', value.positionIds.includes(p.id) ? 'border-accent bg-accent/15 text-fg' : 'border-line text-muted hover:text-fg')}>{p.name}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
 
 function GoogleIcon() {
   return (
@@ -25,6 +65,8 @@ export function LoginScreen({ showGoogle = true, subtitle, footer }: { showGoogl
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [busy, setBusy] = useState(false);
+  const [join, setJoin] = useState<JoinData>(EMPTY_JOIN);
+  const [joinErr, setJoinErr] = useState('');
 
   const act = async (fn: () => Promise<unknown>) => { setBusy(true); try { await fn(); } finally { setBusy(false); } };
   const shell = (children: ReactNode) => (
@@ -54,12 +96,15 @@ export function LoginScreen({ showGoogle = true, subtitle, footer }: { showGoogl
   if (status === 'no_profile') {
     return shell(
       <Card className="space-y-3 p-4 text-sm">
-        <div className="flex items-center gap-2 font-semibold text-warn"><ShieldAlert size={18} /> Acesso ainda não liberado</div>
-        <p>A conta <b>{sessionEmail}</b> entrou, mas esse e-mail não está no cadastro da igreja (ou ainda não foi confirmado).</p>
-        <p className="text-muted">Peça a um Administrador (Pastor ou Líder de Mídia) para cadastrar você com <b>exatamente este e-mail</b> e o seu WhatsApp. Depois toque em “Verificar de novo”.</p>
+        <div className="flex items-center gap-2 font-semibold text-warn"><ShieldAlert size={18} /> Falta só o código de convite</div>
+        <p className="text-xs">A conta <b>{sessionEmail}</b> entrou, mas ainda não faz parte da equipe. Preencha com o <b>código de hoje</b> (peça ao Pastor ou ao Líder) para entrar.</p>
+        <JoinFields value={join} onChange={setJoin} />
+        {joinErr && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{joinErr}</p>}
+        <Button variant="primary" className="w-full justify-center" disabled={busy || !joinReady(join)}
+          onClick={() => act(async () => setJoinErr((await authActions.joinWithCode(join)) ?? ''))}><Ticket size={14} /> Entrar na equipe</Button>
         <div className="flex gap-2">
-          <Button variant="primary" disabled={busy} onClick={() => act(authActions.retryProfile)}><RefreshCw size={14} /> Verificar de novo</Button>
-          <Button onClick={() => act(authActions.signOut)}><LogOut size={14} /> Sair</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(authActions.retryProfile)}><RefreshCw size={13} /> Verificar de novo</Button>
+          <Button size="sm" variant="ghost" onClick={() => act(authActions.signOut)}><LogOut size={13} /> Sair</Button>
         </div>
         {messages}
       </Card>,
@@ -83,7 +128,13 @@ export function LoginScreen({ showGoogle = true, subtitle, footer }: { showGoogl
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (mode === 'entrar') void act(() => authActions.signIn(email, password));
-    else if (mode === 'criar') void act(() => authActions.signUp(email, password));
+    else if (mode === 'criar') void act(async () => {
+      setJoinErr('');
+      if (!joinReady(join)) return setJoinErr('Preencha nome, WhatsApp e o código de 6 caracteres.');
+      if (!join.positionIds.length) return setJoinErr('Escolha pelo menos uma função.');
+      if (!(await checkInviteCode(join.code))) return setJoinErr('Código de convite inválido ou vencido. Peça o código de hoje ao Pastor ou ao Líder.');
+      await authActions.signUp(email, password, join);
+    });
     else void act(() => authActions.resetPassword(email));
   };
 
@@ -95,10 +146,12 @@ export function LoginScreen({ showGoogle = true, subtitle, footer }: { showGoogl
           <p className="text-xs text-muted">O link chega no seu e-mail e abre no navegador. Crie a nova senha lá e depois entre com ela aqui (no app instalado também).</p>
         )}
         {mode !== 'esqueci' && (
-          <Field label="Senha" hint={mode === 'criar' ? 'Mínimo de 6 caracteres. Use o e-mail que o Administrador cadastrou.' : undefined}>
+          <Field label="Senha" hint={mode === 'criar' ? 'Mínimo de 6 caracteres.' : undefined}>
             <Input type="password" autoComplete={mode === 'criar' ? 'new-password' : 'current-password'} required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
         )}
+        {mode === 'criar' && <JoinFields value={join} onChange={setJoin} />}
+        {mode === 'criar' && joinErr && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{joinErr}</p>}
         <Button type="submit" variant="primary" className="w-full justify-center" disabled={busy}>
           {busy ? <Loader2 size={15} className="animate-spin" /> : <Mail size={15} />}
           {mode === 'entrar' ? 'Entrar' : mode === 'criar' ? 'Criar conta' : 'Enviar link de nova senha'}

@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useStudio } from '@ibm/data';
-import { Button, Card, RepertoireList, SongForm, SongStudy } from '@ibm/ui';
+import { Button, Card, DriveCifras, RepertoireList, Segmented, SongForm, SongStudy } from '@ibm/ui';
 
 export function SongLibrary({ writable }: { writable: boolean }) {
   const songs = useStudio((s) => s.songs);
   const [selected, setSelected] = useState<string | null>(songs[0]?.id ?? null);
   const [editing, setEditing] = useState(false);
   const song = songs.find((s) => s.id === selected);
+  const [view, setView] = useState<'rep' | 'drive'>('rep');
+  const toggle = <Segmented size="sm" value={view} onChange={setView} options={[{ value: 'rep', label: `Repertório (${songs.length})` }, { value: 'drive', label: 'Drive de Cifras' }]} />;
+  if (view === 'drive') return <div className="flex h-[calc(100vh-190px)] min-h-[480px] flex-col gap-3">{toggle}<DriveCifras className="flex-1" /></div>;
   return (
-    <div className="flex h-[calc(100vh-190px)] min-h-[480px] gap-4">
+    <div className="flex h-[calc(100vh-190px)] min-h-[480px] flex-col gap-3">{toggle}
+    <div className="flex min-h-0 flex-1 gap-4">
       <RepertoireList writable={writable} selectedId={selected} onOpen={setSelected} className="w-96 shrink-0" />
       <Card className="min-w-0 flex-1 overflow-y-auto p-5">
         {song ? (
@@ -20,6 +24,7 @@ export function SongLibrary({ writable }: { writable: boolean }) {
         ) : <p className="text-sm text-muted">Selecione uma música.</p>}
       </Card>
       {editing && song && <SongForm song={song} onClose={() => setEditing(false)} />}
+    </div>
     </div>
   );
 }

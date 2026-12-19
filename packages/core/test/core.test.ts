@@ -151,7 +151,7 @@ describe('fotografia', () => {
 });
 
 import { SEED_SONGS } from '../src/seed';
-import { isSameSong, parseSongTxt } from '../src/songs';
+import { isSameSong, parseSongTxt, projectionSlides } from '../src/songs';
 import { baseTitle, parseImportLines, slugify, songVersions, suggestReferences, syncLegacyFields, newVersion, formatClock } from '../src/songs';
 import { bibleFromJson, formatPassage, parseOpenBibleXrefs, passageVerses, relatedPassages } from '../src/bible';
 
@@ -240,5 +240,12 @@ describe('importar música em texto', () => {
     expect(r.slides.map((s) => s.text)).toEqual(['Te amo, Deus\nTua graça nunca falha', 'Eu cantarei da bondade de Deus']);
     const r2 = parseSongTxt('x.txt', '\uFEFFTítulo: Ao Único\nArtista: Aline Barros\n\n[Refrão]\nAo único');
     expect([r2.title, r2.artist, r2.slides[0].label]).toEqual(['Ao Único', 'Aline Barros', 'Refrão']);
+  });
+});
+
+describe('ordem dos slides (arranjo)', () => {
+  it('repete o refrão conforme o arranjo e ignora índices inválidos', () => {
+    const song = { lyrics_slides: [{ label: 'V1', text: 'a' }, { label: 'Refrão', text: 'r' }], chords_text: '', arrangement: [0, 1, 1, 9] } as never;
+    expect(projectionSlides(song).map((s: { label: string }) => s.label)).toEqual(['V1', 'Refrão', 'Refrão']);
   });
 });

@@ -150,11 +150,51 @@ async function run(fn: () => Promise<{ error: { message: string } | null }>, inf
   }
 }
 
+export interface JoinData { name: string; phone: string; code: string; positionIds: string[] }
+export interface PublicPosition { id: string; name: string; ministry_id: string; ministry_name: string }
+
+/** Funções que a pessoa pode escolher na inscrição (lidas do banco; sem nuvem, as de exemplo). */
+export async function fetchPublicPositions(): Promise<PublicPosition[]> {
+  const c = client; // funciona antes do login (tela de inscrição)
+  if (!c) return [];
+  const { data, error } = await c.rpc('public_positions');
+  if (error) throw new Error(/public_positions|function/i.test(error.message) ? 'Lista de funções indisponível: falta rodar o SQL 0006 no Supabase.' : error.message);
+  return (data ?? []) as PublicPosition[];
+}
+
+/** Confere o código antes de criar a conta. */
+export async function checkInviteCode(code: string): Promise<boolean> {
+  const c = client;
+  if (!c) return false;
+  const { data, error } = await c.rpc('invite_code_valid', { p_code: code.trim().toUpperCase() });
+  if (error) throw new Error(error.message);
+  return data === true;
+}
+
+/** Código de convite de hoje (só Admin e Líder). */
+export async function fetchInviteCode(): Promise<{ code: string; date: string }> {
+  const c = cloudClient();
+  if (!c) throw new Error('Disponível só com a nuvem conectada.');
+  const { data, error } = await c.rpc('invite_code');
+  if (error) throw new Error(error.message);
+  return data as { code: string; date: string };
+}
+
 export const authActions = {
   signIn: (email: string, password: string) => run(() => need().auth.signInWithPassword({ email: email.trim(), password })),
-  signUp: (email: string, password: string) =>
-    run(() => need().auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: redirectUrl() } }),
-      'Conta criada. Se a confirmação por e-mail estiver ativa, abra o link enviado e depois entre.'),
+  /** Cria a conta. Com `join`, guarda nome/WhatsApp/código/funções para o cadastro ser criado sozinho no 1º login. */
+  signUp: (email: string, password: string, join?: JoinData) =>
+    run(() => need().auth.signUp({
+      email: email.trim(), password,
+      options: { emailRedirectTo: redirectUrl(), data: join ? { name: join.name.trim(), phone: join.phone, invite_code: join.code.trim().toUpperCase(), position_ids: join.positionIds } : undefined },
+    }), 'Conta criada! Abra o link de confirmação que enviamos para o seu e-mail e depois entre aqui.'),
+  /** Quem já entrou mas ainda não tem cadastro: entra na igreja com o código de convite. */
+  joinWithCode: async (join: JoinData): Promise<string | null> => {
+    const { error } = await need().rpc('join_with_code', { p_code: join.code.trim().toUpperCase(), p_name: join.name.trim(), p_phone: join.phone, p_position_ids: join.positionIds });
+    if (error) return error.message;
+    await authActions.retryProfile();
+    return null;
+  },
   signInWithGoogle: () =>
     run(() => need().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectUrl() } })),
   resetPassword: (email: string) =>

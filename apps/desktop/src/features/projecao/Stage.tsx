@@ -78,6 +78,9 @@ function MainOutput({ state, theme: themeProp }: { state: ProjectionState; theme
           </FadeText>
         </div>
       )}
+      {state.text?.footer && st.footer && state.text.kind === 'lyric' && (
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 34, textAlign: 'center', fontSize: Math.round(size * 0.38), opacity: 0.75, fontWeight: 500 }}>{state.text.footer}</div>
+      )}
       {/* Camada 4 — Overlay / Alertas */}
       {state.logo && (
         <div style={{ ...fill, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 30, background: state.text || state.media ? 'transparent' : 'rgba(0,0,0,.25)' }}>

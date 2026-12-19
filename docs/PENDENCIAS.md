@@ -35,6 +35,16 @@ Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardw
 | Gerenciamento de usuários no painel Admin | ✅ local / 🟡 com nuvem (e-mail obrigatório; convite automático por e-mail ❌: exigiria a service role num servidor, ex. no bot) |
 | Trocar o e-mail de uma pessoa já vinculada | ❌ hoje o Admin precisa limpar `auth_user_id` no banco |
 
+## Entrada na equipe (código de convite)
+
+| Item | Status |
+| --- | --- |
+| Código de convite diário (6 caracteres, muda à meia-noite de Brasília, vale 3 dias) visto por Admin/Líder em **Minha conta**, com "Copiar" e "WhatsApp" | ✅ **precisa do SQL 0006** |
+| Criar conta com nome, WhatsApp, código e funções (Louvor + Mídia/Som/Luz); cadastro criado sozinho como Voluntário(a) após confirmar o e-mail | ✅ testado no Postgres local e com servidor simulado |
+| Quem já entrou sem código: tela "Falta só o código de convite" | ✅ |
+| 14 funções novas no Louvor (backing vocal, piano, synth, percussão, cajón, cordas, sopros, VS…) | ✅ |
+| Admin promover Voluntário a Líder etc. | já existia em Configurações |
+
 ## Fase 2 — Aba Escala + ChatBot WhatsApp
 
 | Item | Status |
@@ -90,6 +100,8 @@ Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardw
 | PDF da pregação, câmera ao vivo | ❌ |
 | Editor de temas (fonte, tamanho, peso, cores, imagem de fundo + escurecer, posição, alinhamento, maiúsculas, sombra, caixa) com prévia; tema separado para Músicas e Bíblia | ✅ desktop · **precisa da migração 0005** para salvar na nuvem |
 | Temas do Retorno de palco / Lower third, transição "Slide", automação por slide | ❌ |
+| Recursos inspirados no Holyrics: slide de título, **ordem dos slides** (repetir refrão, salva na música — SQL 0006), **apresentação automática** (N s, repetir), rodapé título/artista no tema, histórico do dia | ✅ |
+| Do Holyrics ainda não feito: avisos automáticos em loop com agenda, controle remoto pelo celular, relatório de músicas tocadas, transmissão/stream, NDI | ❌ |
 | Projeção › Músicas: pesquisa no repertório + Deezer (Enter), adiciona já com letra (LRCLIB) | ✅ |
 | Música sem letra (ex.: vinda do Deezer) na escala: aviso com **Buscar letra** (LRCLIB), **Abrir no Letras** ou colar | ✅ — antes aparecia "Nada para projetar" |
 | Letra tirada da **cifra própria** quando a música não tem letra cadastrada | ✅ |
@@ -101,7 +113,14 @@ Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardw
 | --- | --- |
 | Arrastar arquivos para a janela / botão "Importar músicas" na Escala | ✅ |
 | Músicas em `.txt` (soltas ou num `.zip`): título, "Artista:", estrofes | ✅ |
-| **Backup do Holyrics** no formato próprio dele | ❌ falta um arquivo de exemplo para implementar sem chutar o formato |
+| **Backup do Holyrics** no formato próprio dele | ❌ o `Holyrics.zip` recebido é a pasta do programa: os dados dele são **criptografados** e o banco tinha só 1 música. Não vamos quebrar a criptografia; o caminho é exportar as músicas em texto pelo próprio Holyrics e arrastar para o app |
+| Drive de Cifras (pasta do Google Drive embutida) no Repertório — desktop e celular | ✅ link salvo por aparelho · ⚠️ a visualização embutida do Google não pôde ser testada daqui (drive.google.com bloqueado no ambiente de teste); há o botão "Abrir no Google Drive" |
+
+## Nuvem de fotos (TeraBox)
+
+| Item | Status |
+| --- | --- |
+| Conexão com o TeraBox | ❌ **nunca foi implementada** — a tela só guarda o link e o e-mail, por isso aparece "Não autenticado". O TeraBox não tem uma API pública que eu consiga confirmar e testar daqui (o site é bloqueado neste ambiente); links compartilhados são só leitura. Alternativas: Supabase Storage (já usado nos anexos) ou Google Drive. Decisão do usuário pendente |
 
 ## Fase 4 — Aba Mídia › Fotografia
 

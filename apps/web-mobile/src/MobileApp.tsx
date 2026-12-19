@@ -3,7 +3,7 @@ import { Bell, CalendarCheck, CalendarDays, Cake, Check, ChevronLeft, Moon, Musi
 import { ROLE_LABELS, canWrite, formatDateBR, formatDateLong, parseLocal, pollTitle, type ChurchEvent, type ID } from '@ibm/core';
 import { authActions, currentUser, positionName, upcomingEvents, useAuth, useStudio } from '@ibm/data';
 import {
-  AccountDialog, AvailabilityBadge, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
+  AccountDialog, AvailabilityBadge, DriveCifras, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
   RepertoireList, ServiceOrder, SongForm, SongStudy, cn,
 } from '@ibm/ui';
 
@@ -243,7 +243,13 @@ function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID) => void }) {
 
 function SongsList({ onOpen }: { onOpen: (id: ID) => void }) {
   const user = useStudio(currentUser);
-  return <RepertoireList writable={canWrite(user.role, 'escala')} onOpen={onOpen} />;
+  const [view, setView] = useState<'rep' | 'drive'>('rep');
+  return (
+    <div className="space-y-3">
+      <Segmented size="sm" className="w-full" value={view} onChange={setView} options={[{ value: 'rep', label: 'Repertório' }, { value: 'drive', label: 'Drive de Cifras' }]} />
+      {view === 'rep' ? <RepertoireList writable={canWrite(user.role, 'escala')} onOpen={onOpen} /> : <DriveCifras className="h-[70vh]" />}
+    </div>
+  );
 }
 
 function SongView({ id }: { id: ID }) {
