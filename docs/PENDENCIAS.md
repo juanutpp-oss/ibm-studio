@@ -186,3 +186,20 @@ Legenda: ✅ feito e testado · 🟡 feito, mas precisa de validação com hardw
 5. **Bíblia completa** (importador + armazenamento) e **servidor local para OBS/tablet**.
 6. **Decisão sobre a nuvem de fotos** (TeraBox x alternativa com API oficial) e upload real.
 7. **CI**: instalador Windows e publicação do mobile já têm workflow (🟡 ainda não confirmados rodando no GitHub); falta CI de testes e assinatura digital do instalador.
+
+## v0.7 — Visual do site mobile (19/12/2026)
+Feito:
+- Cada aba tem sua cor (Início azul, Eventos violeta, Repertório âmbar, Avisos rosa). O cabeçalho e o indicador da barra inferior acompanham a cor.
+- Arrastar o dedo para o lado troca de aba.
+- Início: cartão "Sua próxima escala" (Hoje/Amanhã/em N dias); respostas rápidas de disponibilidade; aniversariantes em carrossel com destaque no dia; escalas anteriores recolhidas.
+- Eventos: agrupados por mês em linha do tempo, com filtro "Falta responder" e botão "Novo evento" com texto.
+- Evento: cabeçalho com data; botões grandes Vou estar / Não posso; sub-abas com ícones.
+- Avisos: divididos em Novos e Anteriores, com ícone por tipo e hora relativa; tocar abre o evento.
+- Avisos rápidos (toast) e vibração curta ao confirmar ou recusar.
+- Animações de entrada e de toque. Respeita "reduzir movimento".
+- Controle segmentado com indicador deslizante (vale também no desktop).
+- Corrigido: a data "hoje" era fixa em 01/12/2026; agora usa a data real do aparelho.
+
+Ainda não:
+- O desktop ainda usa o visual anterior (só ganhou botões com toque animado e o segmentado deslizante).
+- A cor do botão "+ Música" no Repertório continua a cor de destaque global.

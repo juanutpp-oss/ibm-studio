@@ -1,24 +1,88 @@
-import { useEffect, useState } from 'react';
-import { Bell, CalendarCheck, CalendarDays, Cake, Check, ChevronLeft, Moon, Music, Pencil, Plus, Sun, X } from 'lucide-react';
-import { ROLE_LABELS, canWrite, formatDateBR, formatDateLong, parseLocal, pollTitle, type ChurchEvent, type ID } from '@ibm/core';
-import { authActions, currentUser, positionName, upcomingEvents, useAuth, useStudio } from '@ibm/data';
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  Bell, CalendarCheck, CalendarDays, Cake, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, FolderOpen, Inbox, ListOrdered, MapPin, Moon, Music, Pencil, Plus, Sun, Users, X, XCircle,
+} from 'lucide-react';
+import { ROLE_LABELS, canWrite, formatDateBR, formatDateLong, parseLocal, pollTitle, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
+import { currentUser, positionName, upcomingEvents, useAuth, useStudio } from '@ibm/data';
 import {
   AccountDialog, AvailabilityBadge, DriveCifras, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
   RepertoireList, ServiceOrder, SongForm, SongStudy, cn,
 } from '@ibm/ui';
 
 type Tab = 'minhas' | 'eventos' | 'repertorio' | 'notificacoes';
-const TODAY = '2026-12-01';
 
+/** Cada aba tem sua cor: o cabeçalho, o indicador da barra inferior e os destaques mudam junto. */
+const TABS: { key: Tab; label: string; title: string; Icon: typeof Bell; color: string }[] = [
+  { key: 'minhas', label: 'Início', title: 'Minhas Escalas', Icon: CalendarCheck, color: '#4f8cff' },
+  { key: 'eventos', label: 'Eventos', title: 'Eventos', Icon: CalendarDays, color: '#8b5cf6' },
+  { key: 'repertorio', label: 'Repertório', title: 'Repertório', Icon: Music, color: '#f59e0b' },
+  { key: 'notificacoes', label: 'Avisos', title: 'Notificações', Icon: Bell, color: '#f43f5e' },
+];
+const MONTHS_FULL = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+function todayISO() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+function daysUntil(iso: string) {
+  return Math.round((parseLocal(iso.slice(0, 10)).getTime() - parseLocal(todayISO()).getTime()) / 864e5);
+}
+function relDay(iso: string) {
+  const n = daysUntil(iso);
+  return n === 0 ? 'Hoje' : n === 1 ? 'Amanhã' : n > 1 ? `em ${n} dias` : n === -1 ? 'Ontem' : `há ${-n} dias`;
+}
+function relTime(iso: string) {
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return 'agora';
+  if (min < 60) return `há ${min} min`;
+  if (min < 1440) return `há ${Math.round(min / 60)} h`;
+  return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+}
+const haptic = () => navigator.vibrate?.(8);
+const tint = (pct: number, base = 'var(--surface)') => `color-mix(in oklab, var(--tab) ${pct}%, ${base})`;
+
+/* ---------- Aviso rápido (toast) ---------- */
+type Toast = { id: number; text: string; tone: 'ok' | 'danger' | 'neutral' };
+const ToastCtx = createContext<(text: string, tone?: Toast['tone']) => void>(() => {});
+const useToast = () => useContext(ToastCtx);
+
+function ToastHost({ children }: { children: ReactNode }) {
+  const [toast, setToast] = useState<Toast | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const show = (text: string, tone: Toast['tone'] = 'ok') => {
+    clearTimeout(timer.current);
+    setToast({ id: Date.now(), text, tone });
+    haptic();
+    timer.current = setTimeout(() => setToast(null), 2600);
+  };
+  const Icon = toast?.tone === 'danger' ? XCircle : CheckCircle2;
+  return (
+    <ToastCtx.Provider value={show}>
+      {children}
+      {toast && (
+        <div key={toast.id} role="status" className="fixed bottom-24 left-1/2 z-50 flex items-center whitespace-nowrap gap-2 rounded-full border border-line bg-surface px-4 py-2.5 text-sm font-medium shadow-[0_8px_30px_rgba(0,0,0,.35)]" style={{ animation: 'ibm-toast .3s cubic-bezier(.16,1,.3,1) both' }}>
+          <Icon size={17} className={toast.tone === 'danger' ? 'text-danger' : toast.tone === 'ok' ? 'text-ok' : 'text-muted'} />{toast.text}
+        </div>
+      )}
+    </ToastCtx.Provider>
+  );
+}
+
+/* ---------- Casca do app ---------- */
 export function MobileApp() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('ibm-theme') as 'dark' | 'light') ?? 'dark');
   const [logged, setLogged] = useState(() => localStorage.getItem('ibm-mobile-logged') === '1');
   const [tab, setTab] = useState<Tab>('minhas');
+  const [dir, setDir] = useState(0);
   const [eventId, setEventId] = useState<ID | null>(null);
   const [songId, setSongId] = useState<ID | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
   const user = useStudio(currentUser);
   const unread = useStudio((s) => s.notifications.filter((n) => !n.read).length);
   const authStatus = useAuth((a) => a.status);
+  const touch = useRef<{ x: number; y: number; ok: boolean } | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -26,42 +90,83 @@ export function MobileApp() {
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? '#0b0e14' : '#f5f6fa');
   }, [theme]);
 
-  const [accountOpen, setAccountOpen] = useState(false);
   const cloud = authStatus !== 'demo';
   if (cloud && authStatus !== 'signed_in') return <div className="h-full overflow-y-auto"><LoginScreen showGoogle={import.meta.env.VITE_AUTH_GOOGLE === '1'} subtitle={<>Escalas do Ministério de Louvor, Mídia e Som<br />Igreja Batista Memorial · Nova Friburgo</>} /></div>;
   if (!cloud && !logged) return <Login onDone={() => { localStorage.setItem('ibm-mobile-logged', '1'); setLogged(true); }} />;
 
   const back = eventId || songId;
-  const title = songId ? 'Música' : eventId ? 'Evento' : { minhas: 'Minhas Escalas', eventos: 'Eventos', repertorio: 'Repertório', notificacoes: 'Notificações' }[tab];
+  const current = TABS.find((t) => t.key === tab)!;
+  const color = songId ? TABS[2].color : eventId ? TABS[1].color : current.color;
+  const title = songId ? 'Música' : eventId ? 'Evento' : current.title;
+
+  const go = (k: Tab) => {
+    const from = TABS.findIndex((t) => t.key === tab), to = TABS.findIndex((t) => t.key === k);
+    if (k === tab && !back) { mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    setDir(Math.sign(to - from));
+    setTab(k); setEventId(null); setSongId(null); haptic();
+    mainRef.current?.scrollTo({ top: 0 });
+  };
+  // Deslizar o dedo para o lado troca de aba (fora das telas de detalhe e de áreas com rolagem lateral).
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    touch.current = { x: t.clientX, y: t.clientY, ok: !back && !(e.target as HTMLElement).closest('[data-noswipe], input, textarea, iframe, [role=dialog]') };
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const s = touch.current; touch.current = null;
+    if (!s?.ok) return;
+    const t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;
+    const i = TABS.findIndex((x) => x.key === tab) + (dx < 0 ? 1 : -1);
+    if (i >= 0 && i < TABS.length) go(TABS[i].key);
+  };
 
   return (
-    <div className="mx-auto flex h-full max-w-xl flex-col">
-      <header className="flex items-center gap-2 border-b border-line bg-surface px-3 py-2.5">
-        {back ? <button className="p-1" onClick={() => (songId ? setSongId(null) : setEventId(null))}><ChevronLeft size={22} /></button> : <LogoMark size={26} />}
-        <h1 className="flex-1 text-base font-bold">{title}</h1>
-        <button className="rounded-lg p-2 text-muted" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Tema">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
-        <button className="rounded-full" onClick={() => { if (cloud) { setAccountOpen(true); return; } if (!confirm('Sair?')) return; localStorage.removeItem('ibm-mobile-logged'); setLogged(false); }} aria-label="Minha conta"><Avatar name={user.name} /></button>
-      </header>
-      <AccountDialog open={accountOpen} onClose={() => setAccountOpen(false)} name={user.name} />
-      <main className="flex-1 overflow-y-auto p-3">
-        {songId ? <SongView id={songId} /> : eventId ? <EventDetail id={eventId} onSong={setSongId} /> : (
-          <>
-            {tab === 'minhas' && <MySchedules onOpen={setEventId} />}
-            {tab === 'eventos' && <EventsList onOpen={setEventId} />}
-            {tab === 'repertorio' && <SongsList onOpen={setSongId} />}
-            {tab === 'notificacoes' && <Notifications />}
-          </>
-        )}
-      </main>
-      <nav className="safe-bottom grid grid-cols-4 border-t border-line bg-surface">
-        {([['minhas', 'Minhas Escalas', CalendarCheck], ['eventos', 'Eventos', CalendarDays], ['repertorio', 'Repertório', Music], ['notificacoes', 'Notificações', Bell]] as const).map(([k, label, Icon]) => (
-          <button key={k} onClick={() => { setTab(k); setEventId(null); setSongId(null); }} className={cn('relative flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium', tab === k && !back ? 'text-accent' : 'text-muted')}>
-            <Icon size={20} />{label}
-            {k === 'notificacoes' && unread > 0 && <span className="absolute top-1 right-[30%] min-w-4 rounded-full bg-danger px-1 text-[9px] text-white">{unread}</span>}
+    <ToastHost>
+      <div className="mx-auto flex h-full max-w-xl flex-col" style={{ '--tab': color } as CSSProperties}>
+        <header className="z-10 flex items-center gap-2 border-b px-3 py-2.5 transition-colors duration-300" style={{ background: tint(14), borderColor: tint(28, 'var(--line)') }}>
+          {back
+            ? <button className="pressable -ml-1 rounded-full p-1.5 hover:bg-surface-2" onClick={() => (songId ? setSongId(null) : setEventId(null))} aria-label="Voltar"><ChevronLeft size={22} /></button>
+            : <LogoMark size={28} />}
+          <div className="min-w-0 flex-1">
+            <h1 key={title} className="anim-enter truncate text-[17px] leading-tight font-bold">{title}</h1>
+            {!back && <div className="truncate text-[11px] text-muted">Igreja Batista Memorial · Nova Friburgo</div>}
+          </div>
+          <button className="pressable rounded-full p-2 text-muted hover:bg-surface-2 hover:text-fg" onClick={() => { setTheme(theme === 'dark' ? 'light' : 'dark'); haptic(); }} aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}>
+            <span key={theme} className="anim-pop block">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</span>
           </button>
-        ))}
-      </nav>
-    </div>
+          <button className="pressable rounded-full ring-2 ring-transparent hover:ring-[var(--tab)]" onClick={() => { if (cloud) { setAccountOpen(true); return; } if (!confirm('Sair?')) return; localStorage.removeItem('ibm-mobile-logged'); setLogged(false); }} aria-label="Minha conta"><Avatar name={user.name} /></button>
+        </header>
+        <AccountDialog open={accountOpen} onClose={() => setAccountOpen(false)} name={user.name} />
+
+        <main ref={mainRef} className="flex-1 overflow-x-hidden overflow-y-auto p-3 pb-24" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+          <div key={songId ?? eventId ?? tab} className={back ? 'anim-enter-x' : dir ? 'anim-enter-x' : 'anim-enter'} style={{ '--from-x': back ? '24px' : `${dir * 20}px` } as CSSProperties}>
+            {songId ? <SongView id={songId} /> : eventId ? <EventDetail id={eventId} onSong={setSongId} /> : (
+              <>
+                {tab === 'minhas' && <MySchedules onOpen={setEventId} />}
+                {tab === 'eventos' && <EventsList onOpen={setEventId} />}
+                {tab === 'repertorio' && <SongsList onOpen={setSongId} />}
+                {tab === 'notificacoes' && <Notifications onOpen={setEventId} />}
+              </>
+            )}
+          </div>
+        </main>
+
+        <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-xl grid-cols-4 border-t border-line bg-surface/95 backdrop-blur" aria-label="Abas">
+          {TABS.map(({ key, label, Icon, color: c }) => {
+            const active = tab === key && !back;
+            return (
+              <button key={key} onClick={() => go(key)} aria-current={active ? 'page' : undefined} className="pressable relative flex flex-col items-center gap-1 pt-2 pb-1.5 text-[11px] font-semibold" style={{ color: active ? c : 'var(--muted)' }}>
+                <span className="relative flex h-8 w-14 items-center justify-center rounded-full transition-[background-color,transform] duration-300" style={{ background: active ? `color-mix(in oklab, ${c} 20%, transparent)` : 'transparent', transform: active ? 'scale(1)' : 'scale(.92)' }}>
+                  <Icon size={20} strokeWidth={active ? 2.4 : 2} />
+                  {key === 'notificacoes' && unread > 0 && <span key={unread} className="anim-pop absolute -top-0.5 right-2 min-w-[18px] rounded-full border-2 border-surface bg-danger px-1 text-center text-[10px] leading-[14px] text-white">{unread}</span>}
+                </span>
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+    </ToastHost>
   );
 }
 
@@ -70,8 +175,8 @@ function Login({ onDone }: { onDone: () => void }) {
   const setCurrentUser = useStudio((s) => s.setCurrentUser);
   return (
     <div className="mx-auto flex h-full max-w-sm flex-col justify-center gap-5 p-6">
-      <div className="flex flex-col items-center gap-2 text-center">
-        <LogoMark size={56} />
+      <div className="anim-enter flex flex-col items-center gap-2 text-center">
+        <LogoMark size={60} />
         <h1 className="text-2xl font-bold">IBM Studio</h1>
         <p className="text-sm text-muted">Escalas do Ministério de Louvor, Mídia e Som<br />Igreja Batista Memorial · Nova Friburgo</p>
       </div>
@@ -80,9 +185,9 @@ function Login({ onDone }: { onDone: () => void }) {
       </Card>
       <div>
         <SectionTitle>Demonstração · entrar como</SectionTitle>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="stagger grid grid-cols-2 gap-2">
           {users.filter((u) => ['usr_ana', 'usr_juliana', 'usr_pedro', 'usr_marcos'].includes(u.id)).map((u) => (
-            <button key={u.id} onClick={() => { setCurrentUser(u.id); onDone(); }} className="flex items-center gap-2 rounded-xl border border-line p-2 text-left">
+            <button key={u.id} onClick={() => { setCurrentUser(u.id); onDone(); }} className="pressable flex items-center gap-2 rounded-xl border border-line bg-surface p-2.5 text-left hover:border-accent/50">
               <Avatar name={u.name} /><div className="min-w-0"><div className="truncate text-xs font-semibold">{u.name}</div><div className="truncate text-[10px] text-muted">{ROLE_LABELS[u.role]}</div></div>
             </button>
           ))}
@@ -92,104 +197,247 @@ function Login({ onDone }: { onDone: () => void }) {
   );
 }
 
+/* ---------- Peças visuais compartilhadas ---------- */
+function DateTile({ iso, big, accent }: { iso: string; big?: boolean; accent?: boolean }) {
+  const d = parseLocal(iso);
+  return (
+    <div className={cn('flex shrink-0 flex-col items-center justify-center rounded-xl tabular', big ? 'h-16 w-16' : 'h-12 w-12')}
+      style={{ background: accent ? 'var(--tab)' : tint(16, 'var(--surface-2)'), color: accent ? '#fff' : undefined }}>
+      <span className={cn('leading-none font-bold', big ? 'text-2xl' : 'text-lg')}>{String(d.getDate()).padStart(2, '0')}</span>
+      <span className={cn('mt-0.5 text-[10px] font-semibold uppercase', accent ? 'text-white/85' : 'text-muted')}>{MONTHS_SHORT[d.getMonth()]}</span>
+    </div>
+  );
+}
+
+function StatusChip({ status }: { status: 'pending' | 'confirmed' | 'declined' }) {
+  if (status === 'confirmed') return <Badge tone="ok"><CheckCircle2 size={11} /> Confirmado</Badge>;
+  if (status === 'declined') return <Badge tone="danger"><XCircle size={11} /> Recusado</Badge>;
+  return <Badge tone="warn"><Clock size={11} /> Aguardando</Badge>;
+}
+
+function Section({ title, count, children, right }: { title: string; count?: number; children: ReactNode; right?: ReactNode }) {
+  return (
+    <section>
+      <div className="flex items-center gap-2 px-1 pt-1 pb-2">
+        <h2 className="text-sm font-bold">{title}</h2>
+        {count !== undefined && <span className="rounded-full px-1.5 text-[11px] font-semibold tabular" style={{ background: tint(18, 'var(--surface-2)'), color: 'var(--tab)' }}>{count}</span>}
+        <div className="ml-auto">{right}</div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Empty({ icon, text }: { icon: ReactNode; text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
+      <span className="rounded-full p-3" style={{ background: tint(14, 'var(--surface-2)'), color: 'var(--tab)' }}>{icon}</span>{text}
+    </div>
+  );
+}
+
+/* ---------- Início ---------- */
 function MySchedules({ onOpen }: { onOpen: (id: ID) => void }) {
   const s = useStudio((x) => x);
   const user = currentUser(s);
+  const toast = useToast();
   const [declining, setDeclining] = useState<ID | null>(null);
   const [reason, setReason] = useState('');
+  const [showPast, setShowPast] = useState(false);
+  const today = todayISO();
   const mine = s.schedules.filter((x) => x.user_id === user.id).map((x) => ({ sch: x, ev: s.events.find((e) => e.id === x.event_id)! })).filter((x) => x.ev).sort((a, b) => a.ev.date_time.localeCompare(b.ev.date_time));
-  const pendingPolls = upcomingEvents(s, TODAY).filter((e) => e.status === 'published' && !s.availabilities.some((a) => a.event_id === e.id && a.user_id === user.id));
-  const month = parseLocal('2026-12-17T00:00').getMonth();
-  const birthdays = s.users.filter((u) => u.birthday && parseInt(u.birthday.slice(5, 7), 10) - 1 === month);
+  const upcoming = mine.filter((x) => x.ev.date_time.slice(0, 10) >= today);
+  const past = mine.filter((x) => x.ev.date_time.slice(0, 10) < today).reverse();
+  const next = upcoming.find((x) => x.sch.status !== 'declined');
+  const rest = upcoming.filter((x) => x !== next);
+  const pendingPolls = upcomingEvents(s, today).filter((e) => e.status === 'published' && !s.availabilities.some((a) => a.event_id === e.id && a.user_id === user.id));
+  const month = new Date().getMonth();
+  const birthdays = s.users.filter((u) => u.birthday && parseInt(u.birthday.slice(5, 7), 10) - 1 === month).sort((a, b) => a.birthday!.slice(8).localeCompare(b.birthday!.slice(8)));
+  const h = new Date().getHours();
+  const greet = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+
+  const confirm = (id: ID) => { s.respondSchedule(id, 'confirmed'); toast('Presença confirmada'); };
+  const answer = (e: ChurchEvent, st: AvailabilityStatus) => { s.setAvailability(e.id, user.id, st); toast(st === 'available' ? 'Disponibilidade enviada' : 'Resposta enviada', st === 'available' ? 'ok' : 'neutral'); };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3"><Avatar name={user.name} className="h-11 w-11" /><div><div className="font-semibold">Olá, {user.name.split(' ')[0]}!</div><div className="text-xs text-muted">{ROLE_LABELS[user.role]}</div></div></div>
+    <div className="stagger space-y-5">
+      <div className="flex items-center gap-3 px-1">
+        <Avatar name={user.name} className="h-12 w-12 text-sm" />
+        <div className="min-w-0">
+          <div className="text-lg leading-tight font-bold">{greet}, {user.name.split(' ')[0]}!</div>
+          <div className="text-xs text-muted">{ROLE_LABELS[user.role]}{upcoming.length ? ` · ${upcoming.length} escala${upcoming.length > 1 ? 's' : ''} pela frente` : ''}</div>
+        </div>
+      </div>
+
+      {next ? (
+        <div className="overflow-hidden rounded-2xl border shadow-[0_6px_24px_-12px_var(--tab)]" style={{ background: `linear-gradient(135deg, ${tint(26)}, ${tint(8)})`, borderColor: tint(40, 'var(--line)') }}>
+          <button onClick={() => onOpen(next.ev.id)} className="pressable block w-full text-left">
+          <div className="flex items-center justify-between px-4 pt-3 text-[11px] font-semibold" style={{ color: 'var(--tab)' }}>
+            <span>Sua próxima escala</span><span className="rounded-full px-2 py-0.5" style={{ background: tint(22, 'transparent') }}>{relDay(next.ev.date_time)}</span>
+          </div>
+          <div className="flex items-center gap-3 px-4 pt-2 pb-3">
+            <DateTile iso={next.ev.date_time} big accent />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-base font-bold">{next.ev.title}</div>
+              <div className="mt-0.5 flex items-center gap-1 text-xs text-muted"><Clock size={12} />{formatDateBR(next.ev.date_time, { weekday: true, time: true })}</div>
+              {next.ev.location && <div className="flex items-center gap-1 truncate text-xs text-muted"><MapPin size={12} />{next.ev.location}</div>}
+            </div>
+            <ChevronRight size={18} className="text-muted" />
+          </div>
+          <div className="flex items-center gap-2 border-t px-4 py-2.5" style={{ borderColor: tint(30, 'var(--line)') }}>
+            <span className="text-xs text-muted">Você serve como</span><b className="text-sm">{positionName(s, next.sch.position_id)}</b>
+            <span className="ml-auto"><StatusChip status={next.sch.status} /></span>
+          </div>
+          </button>
+          {next.sch.status === 'pending' && (
+            <div className="grid grid-cols-2 gap-2 px-4 pb-3">
+              <Button variant="success" className="justify-center" onClick={() => confirm(next.sch.id)}><Check size={15} /> Confirmar</Button>
+              <Button className="justify-center" onClick={() => setDeclining(next.sch.id)}><X size={15} /> Não posso</Button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <Empty icon={<CalendarCheck size={22} />} text="Você não tem escalas marcadas. Quando o líder te escalar, ela aparece aqui." />
+      )}
 
       {pendingPolls.length > 0 && (
-        <div>
-          <SectionTitle>Responda sua disponibilidade</SectionTitle>
+        <Section title="Responda sua disponibilidade" count={pendingPolls.length}>
           <div className="space-y-2">
             {pendingPolls.map((e) => (
-              <Card key={e.id} className="p-3">
-                <div className="text-sm font-semibold">{pollTitle(e)}</div>
-                <div className="mb-2 text-xs text-muted">{formatDateLong(e.date_time)}</div>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button size="sm" variant="success" className="justify-center" onClick={() => s.setAvailability(e.id, user.id, 'available')}>Vou estar</Button>
-                  <Button size="sm" className="justify-center" onClick={() => s.setAvailability(e.id, user.id, 'unavailable')}>Não posso ir</Button>
+              <Card key={e.id} className="flex items-center gap-3 p-3">
+                <DateTile iso={e.date_time} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{pollTitle(e)}</div>
+                  <div className="text-xs text-muted">{relDay(e.date_time)} · {formatDateBR(e.date_time, { time: true })}</div>
+                </div>
+                <div className="flex gap-1.5">
+                  <Button size="icon" variant="success" className="rounded-full" aria-label="Vou estar" onClick={() => answer(e, 'available')}><Check size={17} /></Button>
+                  <Button size="icon" className="rounded-full" aria-label="Não posso ir" onClick={() => answer(e, 'unavailable')}><X size={17} /></Button>
                 </div>
               </Card>
             ))}
           </div>
-          <p className="mt-1 px-1 text-[11px] text-muted">Você também pode responder pela enquete no grupo “Escala IBM” do WhatsApp.</p>
-        </div>
+          <p className="mt-1.5 px-1 text-[11px] text-muted">Também dá para responder pela enquete no grupo “Escala IBM” do WhatsApp.</p>
+        </Section>
       )}
 
-      <div>
-        <SectionTitle>Minhas escalas</SectionTitle>
-        <div className="space-y-2">
-          {mine.map(({ sch, ev }) => (
-            <Card key={sch.id} className="p-3">
-              <button className="w-full text-left" onClick={() => onOpen(ev.id)}>
-                <div className="flex items-center justify-between"><span className="text-sm font-semibold">{ev.title}</span><Badge tone={sch.status === 'confirmed' ? 'ok' : sch.status === 'declined' ? 'danger' : 'warn'}>{sch.status === 'confirmed' ? 'Confirmado' : sch.status === 'declined' ? 'Recusado' : 'Aguardando'}</Badge></div>
-                <div className="text-xs text-muted">{formatDateBR(ev.date_time, { weekday: true, time: true })} · <b className="text-fg">{positionName(s, sch.position_id)}</b></div>
-              </button>
-              {sch.status === 'pending' && (
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <Button size="sm" variant="success" className="justify-center" onClick={() => s.respondSchedule(sch.id, 'confirmed')}><Check size={14} /> Confirmar</Button>
-                  <Button size="sm" className="justify-center" onClick={() => setDeclining(sch.id)}><X size={14} /> Não posso</Button>
-                </div>
-              )}
-            </Card>
-          ))}
-          {mine.length === 0 && <Card className="p-4 text-center text-sm text-muted">Você ainda não foi escalado(a).</Card>}
-        </div>
-      </div>
+      {rest.length > 0 && (
+        <Section title="Próximas escalas" count={rest.length}>
+          <div className="space-y-2">
+            {rest.map(({ sch, ev }) => (
+              <Card key={sch.id} className={cn('overflow-hidden', sch.status === 'declined' && 'opacity-70')}>
+                <button className="pressable flex w-full items-center gap-3 p-3 text-left" onClick={() => onOpen(ev.id)}>
+                  <DateTile iso={ev.date_time} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold">{ev.title}</div>
+                    <div className="truncate text-xs text-muted">{formatDateBR(ev.date_time, { weekday: true, time: true })} · <b className="text-fg">{positionName(s, sch.position_id)}</b></div>
+                  </div>
+                  <StatusChip status={sch.status} />
+                </button>
+                {sch.status === 'pending' && (
+                  <div className="grid grid-cols-2 gap-2 px-3 pb-3">
+                    <Button size="sm" variant="success" className="justify-center" onClick={() => confirm(sch.id)}><Check size={14} /> Confirmar</Button>
+                    <Button size="sm" className="justify-center" onClick={() => setDeclining(sch.id)}><X size={14} /> Não posso</Button>
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        </Section>
+      )}
 
       {birthdays.length > 0 && (
+        <Section title={`Aniversariantes de ${MONTHS_FULL[month].toLowerCase()}`} count={birthdays.length}>
+          <div data-noswipe className="-mx-3 flex snap-x gap-2 overflow-x-auto px-3 pb-1">
+            {birthdays.map((u) => {
+              const isToday = u.birthday!.slice(5) === today.slice(5);
+              return (
+                <div key={u.id} className={cn('flex w-24 shrink-0 snap-start flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center', isToday ? 'border-pink-400/60 bg-pink-400/10' : 'border-line bg-surface')}>
+                  <div className="relative"><Avatar name={u.name} className="h-10 w-10" /><Cake size={14} className="absolute -right-1 -bottom-1 rounded-full bg-surface p-0.5 text-pink-400" /></div>
+                  <div className="w-full truncate text-xs font-semibold">{u.name.split(' ')[0]}</div>
+                  <div className={cn('text-[10px] tabular', isToday ? 'font-bold text-pink-400' : 'text-muted')}>{isToday ? 'Hoje!' : `${u.birthday!.slice(8, 10)}/${u.birthday!.slice(5, 7)}`}</div>
+                </div>
+              );
+            })}
+          </div>
+        </Section>
+      )}
+
+      {past.length > 0 && (
         <div>
-          <SectionTitle>Aniversariantes de dezembro</SectionTitle>
-          <Card className="divide-y divide-line">
-            {birthdays.map((u) => <div key={u.id} className="flex items-center gap-2 p-2.5 text-sm"><Cake size={16} className="text-pink-400" />{u.name}<span className="ml-auto text-xs text-muted">{u.birthday!.slice(8, 10)}/{u.birthday!.slice(5, 7)}</span></div>)}
-          </Card>
+          <button className="pressable flex w-full items-center gap-1 px-1 py-1 text-xs font-semibold text-muted" onClick={() => setShowPast(!showPast)}>
+            <ChevronDown size={14} className={cn('transition-transform', showPast && 'rotate-180')} /> Escalas anteriores ({past.length})
+          </button>
+          {showPast && (
+            <Card className="anim-enter mt-1 divide-y divide-line">
+              {past.map(({ sch, ev }) => (
+                <button key={sch.id} onClick={() => onOpen(ev.id)} className="pressable flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm">
+                  <span className="w-12 text-xs text-muted tabular">{formatDateBR(ev.date_time)}</span>
+                  <span className="min-w-0 flex-1 truncate">{ev.title}</span>
+                  <span className="text-xs text-muted">{positionName(s, sch.position_id)}</span>
+                </button>
+              ))}
+            </Card>
+          )}
         </div>
       )}
 
       <Dialog open={!!declining} onClose={() => setDeclining(null)} title="Não poderei servir"
-        footer={<><Button onClick={() => setDeclining(null)}>Voltar</Button><Button variant="danger" onClick={() => { s.respondSchedule(declining!, 'declined', reason || undefined); setDeclining(null); setReason(''); }}>Recusar escala</Button></>}>
-        <Input placeholder="Motivo (opcional) — o líder será avisado" value={reason} onChange={(e) => setReason(e.target.value)} />
+        footer={<><Button onClick={() => setDeclining(null)}>Voltar</Button><Button variant="danger" onClick={() => { s.respondSchedule(declining!, 'declined', reason || undefined); setDeclining(null); setReason(''); toast('Escala recusada. O líder foi avisado.', 'danger'); }}>Recusar escala</Button></>}>
+        <Input autoFocus placeholder="Motivo (opcional) — o líder será avisado" value={reason} onChange={(e) => setReason(e.target.value)} />
       </Dialog>
     </div>
   );
 }
 
+/* ---------- Eventos ---------- */
 function EventsList({ onOpen }: { onOpen: (id: ID) => void }) {
   const s = useStudio((x) => x);
   const user = currentUser(s);
   const [creating, setCreating] = useState(false);
-  const events = upcomingEvents(s, TODAY);
+  const [filter, setFilter] = useState<'todos' | 'falta' | 'respondidos'>('todos');
+  const all = upcomingEvents(s, todayISO());
+  const answered = (e: ChurchEvent) => s.availabilities.some((a) => a.event_id === e.id && a.user_id === user.id && a.status !== 'uncertain');
+  const events = all.filter((e) => filter === 'todos' || (filter === 'falta' ? !answered(e) : answered(e)));
+  const missing = all.filter((e) => !answered(e)).length;
+  const groups = new Map<string, ChurchEvent[]>();
+  for (const e of events) { const k = e.date_time.slice(0, 7); groups.set(k, [...(groups.get(k) ?? []), e]); }
+
   return (
-    <div className="space-y-2">
-      {events.map((e: ChurchEvent) => {
-        const my = s.availabilities.find((a) => a.event_id === e.id && a.user_id === user.id)?.status ?? 'uncertain';
-        return (
-          <button key={e.id} onClick={() => onOpen(e.id)} className="w-full text-left">
-            <Card className="flex items-center gap-3 p-3">
-              <div className="flex w-12 flex-col items-center rounded-lg bg-surface-2 py-1.5">
-                <span className="text-lg leading-none font-bold">{e.date_time.slice(8, 10)}</span>
-                <span className="text-[10px] text-muted uppercase">{['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+e.date_time.slice(5, 7) - 1]}</span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-semibold">{e.title}</div>
-                <div className="text-xs text-muted">{formatDateBR(e.date_time, { weekday: true, time: true })}</div>
-              </div>
-              <AvailabilityBadge status={my} />
-            </Card>
-          </button>
-        );
-      })}
+    <div className="space-y-4">
+      <Segmented size="sm" className="w-full [&>button]:flex-1" value={filter} onChange={(v) => { setFilter(v); haptic(); }} options={[
+        { value: 'todos', label: `Todos (${all.length})` },
+        { value: 'falta', label: `Falta responder (${missing})` },
+        { value: 'respondidos', label: 'Respondidos' },
+      ]} />
+      {events.length === 0 && <Empty icon={<CalendarDays size={22} />} text={filter === 'falta' ? 'Tudo respondido. Obrigado!' : 'Nenhum evento por aqui.'} />}
+      {[...groups].map(([k, list]) => (
+        <Section key={k} title={`${MONTHS_FULL[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`} count={list.length}>
+          <div className="stagger relative space-y-2 pl-4">
+            <span aria-hidden className="absolute top-2 bottom-2 left-1 w-px" style={{ background: tint(40, 'var(--line)') }} />
+            {list.map((e) => {
+              const my = s.availabilities.find((a) => a.event_id === e.id && a.user_id === user.id)?.status ?? 'uncertain';
+              return (
+                <button key={e.id} onClick={() => onOpen(e.id)} className="pressable relative block w-full text-left">
+                  <span aria-hidden className="absolute top-1/2 -left-[15px] h-2.5 w-2.5 -translate-y-1/2 rounded-full border-2 border-bg" style={{ background: daysUntil(e.date_time) <= 7 ? 'var(--tab)' : 'var(--surface-3)' }} />
+                  <Card className="flex items-center gap-3 p-3 hover:border-[color-mix(in_oklab,var(--tab)_45%,var(--line))]">
+                    <DateTile iso={e.date_time} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold">{e.title}</div>
+                      <div className="text-xs text-muted">{formatDateBR(e.date_time, { weekday: true, time: true })} · {relDay(e.date_time)}</div>
+                    </div>
+                    <AvailabilityBadge status={my} />
+                  </Card>
+                </button>
+              );
+            })}
+          </div>
+        </Section>
+      ))}
       {canWrite(user.role, 'escala') && (
-        <button onClick={() => setCreating(true)} className="fixed right-5 bottom-20 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-white shadow-xl" aria-label="Novo evento"><Plus size={26} /></button>
+        <button onClick={() => setCreating(true)} className="pressable fixed right-4 bottom-24 z-10 flex h-12 items-center gap-2 rounded-full px-5 text-sm font-semibold text-white shadow-[0_8px_24px_-6px_var(--tab)]" style={{ background: 'var(--tab)' }} aria-label="Novo evento">
+          <Plus size={20} /> Novo evento
+        </button>
       )}
       <NewEventDialog open={creating} onClose={() => setCreating(false)} onCreated={(e) => onOpen(e.id)} />
     </div>
@@ -199,55 +447,83 @@ function EventsList({ onOpen }: { onOpen: (id: ID) => void }) {
 function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID) => void }) {
   const s = useStudio((x) => x);
   const user = currentUser(s);
+  const toast = useToast();
   const ev = s.events.find((e) => e.id === id);
   const [view, setView] = useState<'escala' | 'ordem' | 'musicas'>('escala');
   if (!ev) return null;
   const writable = canWrite(user.role, 'escala');
   const songs = s.serviceItems.filter((i) => i.event_id === id && i.song_id).sort((a, b) => a.order_index - b.order_index);
   const my = s.availabilities.find((a) => a.event_id === id && a.user_id === user.id)?.status ?? 'uncertain';
+  const answer = (st: AvailabilityStatus) => { s.setAvailability(id, user.id, st); toast(st === 'available' ? 'Você marcou: vou estar' : 'Você marcou: não posso', st === 'available' ? 'ok' : 'neutral'); };
+
   return (
     <div className="space-y-3">
-      <div>
-        <h2 className="text-lg font-bold">{ev.title}</h2>
-        <div className="text-xs text-muted">{formatDateLong(ev.date_time)}{ev.location ? ` · ${ev.location}` : ''}</div>
-      </div>
-      <Card className="flex items-center gap-2 p-2.5">
-        <span className="text-xs text-muted">Sua resposta:</span><AvailabilityBadge status={my} />
-        <div className="ml-auto flex gap-1.5">
-          <Button size="sm" variant={my === 'available' ? 'success' : 'secondary'} onClick={() => s.setAvailability(id, user.id, 'available')}>Vou estar</Button>
-          <Button size="sm" variant={my === 'unavailable' ? 'danger' : 'secondary'} onClick={() => s.setAvailability(id, user.id, 'unavailable')}>Não posso</Button>
+      <div className="flex items-center gap-3 rounded-2xl border p-3" style={{ background: tint(14), borderColor: tint(30, 'var(--line)') }}>
+        <DateTile iso={ev.date_time} big accent />
+        <div className="min-w-0">
+          <h2 className="text-lg leading-tight font-bold">{ev.title}</h2>
+          <div className="mt-0.5 text-xs text-muted">{formatDateLong(ev.date_time)} · {relDay(ev.date_time)}</div>
+          {ev.location && <div className="flex items-center gap-1 text-xs text-muted"><MapPin size={12} />{ev.location}</div>}
         </div>
-      </Card>
-      <Segmented className="w-full" value={view} onChange={setView} options={[{ value: 'escala', label: 'Escala' }, { value: 'ordem', label: 'Roteiro' }, { value: 'musicas', label: `Músicas (${songs.length})` }]} />
-      {view === 'escala' && <ScheduleBuilder eventId={id} readOnly={!writable} compact />}
-      {view === 'ordem' && <ServiceOrder eventId={id} readOnly={!writable} highlight={user.role === 'volunteer' ? 'band' : undefined} />}
-      {view === 'musicas' && (
-        <div className="space-y-2">
-          {songs.map((it, i) => {
-            const song = s.songs.find((x) => x.id === it.song_id)!;
+      </div>
+
+      <div className="rounded-xl border border-line bg-surface p-2.5">
+        <div className="mb-2 px-0.5 text-xs font-semibold text-muted">Você vai estar neste culto?</div>
+        <div className="grid grid-cols-2 gap-2">
+          {([['available', 'Vou estar', CheckCircle2, 'var(--ok)'], ['unavailable', 'Não posso', XCircle, 'var(--danger)']] as const).map(([st, label, Icon, c]) => {
+            const on = my === st;
             return (
-              <button key={it.id} onClick={() => onSong(song.id)} className="w-full text-left">
-                <Card className="flex items-center gap-3 p-3">
-                  <span className="w-5 text-center text-sm font-bold text-muted">{i + 1}</span>
-                  <div className="flex-1"><div className="text-sm font-semibold">{song.title}</div><div className="text-xs text-muted">{song.artist}</div></div>
-                  <Badge tone="accent">{song.ibm_key}</Badge><Badge>{song.bpm}</Badge>
-                </Card>
+              <button key={st} onClick={() => answer(st)} aria-pressed={on} className="pressable flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-semibold"
+                style={on ? { background: `color-mix(in oklab, ${c} 18%, var(--surface))`, borderColor: c, color: c } : { borderColor: 'var(--line)', color: 'var(--muted)' }}>
+                <Icon size={17} key={String(on)} className={on ? 'anim-pop' : ''} />{label}
               </button>
             );
           })}
         </div>
-      )}
+      </div>
+
+      <Segmented className="w-full [&>button]:flex-1" value={view} onChange={(v) => { setView(v); haptic(); }} options={[
+        { value: 'escala', label: <span className="inline-flex items-center gap-1.5"><Users size={14} />Escala</span> },
+        { value: 'ordem', label: <span className="inline-flex items-center gap-1.5"><ListOrdered size={14} />Roteiro</span> },
+        { value: 'musicas', label: <span className="inline-flex items-center gap-1.5"><Music size={14} />Músicas <span className="tabular text-muted">{songs.length}</span></span> },
+      ]} />
+      <div key={view} className="anim-enter">
+        {view === 'escala' && <ScheduleBuilder eventId={id} readOnly={!writable} compact />}
+        {view === 'ordem' && <ServiceOrder eventId={id} readOnly={!writable} highlight={user.role === 'volunteer' ? 'band' : undefined} />}
+        {view === 'musicas' && (songs.length === 0 ? <Empty icon={<Music size={22} />} text="Nenhuma música no roteiro ainda." /> : (
+          <div className="stagger space-y-2">
+            {songs.map((it, i) => {
+              const song = s.songs.find((x) => x.id === it.song_id)!;
+              return (
+                <button key={it.id} onClick={() => onSong(song.id)} className="pressable block w-full text-left">
+                  <Card className="flex items-center gap-3 p-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular" style={{ background: tint(16, 'var(--surface-2)'), color: 'var(--tab)' }}>{i + 1}</span>
+                    <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{song.title}</div><div className="truncate text-xs text-muted">{song.artist}</div></div>
+                    <Badge tone="accent">{song.ibm_key}</Badge><Badge>{song.bpm} bpm</Badge>
+                  </Card>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
+/* ---------- Repertório ---------- */
 function SongsList({ onOpen }: { onOpen: (id: ID) => void }) {
   const user = useStudio(currentUser);
   const [view, setView] = useState<'rep' | 'drive'>('rep');
   return (
     <div className="space-y-3">
-      <Segmented size="sm" className="w-full" value={view} onChange={setView} options={[{ value: 'rep', label: 'Repertório' }, { value: 'drive', label: 'Drive de Cifras' }]} />
-      {view === 'rep' ? <RepertoireList writable={canWrite(user.role, 'escala')} onOpen={onOpen} /> : <DriveCifras className="h-[70vh]" />}
+      <Segmented className="w-full [&>button]:flex-1" value={view} onChange={(v) => { setView(v); haptic(); }} options={[
+        { value: 'rep', label: <span className="inline-flex items-center gap-1.5"><Music size={14} />Repertório</span> },
+        { value: 'drive', label: <span className="inline-flex items-center gap-1.5"><FolderOpen size={14} />Drive de Cifras</span> },
+      ]} />
+      <div key={view} className="anim-enter">
+        {view === 'rep' ? <RepertoireList writable={canWrite(user.role, 'escala')} onOpen={onOpen} /> : <DriveCifras className="h-[70vh]" />}
+      </div>
     </div>
   );
 }
@@ -266,19 +542,38 @@ function SongView({ id }: { id: ID }) {
   );
 }
 
-function Notifications() {
+/* ---------- Avisos ---------- */
+function Notifications({ onOpen }: { onOpen: (id: ID) => void }) {
   const notifications = useStudio((s) => s.notifications);
   const markAllRead = useStudio((s) => s.markAllRead);
+  const [seen] = useState(() => new Set(notifications.filter((n) => !n.read).map((n) => n.id)));
   useEffect(() => { const t = setTimeout(markAllRead, 1500); return () => clearTimeout(t); }, [markAllRead]);
-  return (
-    <div className="space-y-2">
-      {notifications.map((n) => (
-        <Card key={n.id} className={cn('p-3', !n.read && 'border-accent/40')}>
-          <div className="text-sm font-semibold">{n.title}</div>
+  const sorted = [...notifications].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const fresh = sorted.filter((n) => seen.has(n.id));
+  const old = sorted.filter((n) => !seen.has(n.id));
+  if (!sorted.length) return <Empty icon={<Inbox size={22} />} text="Nenhum aviso por enquanto." />;
+
+  const Item = ({ n, isNew }: { n: (typeof sorted)[number]; isNew: boolean }) => {
+    const ok = /confirm/i.test(n.title), bad = /recus/i.test(n.title);
+    const Icon = ok ? CheckCircle2 : bad ? XCircle : Bell;
+    const c = ok ? 'var(--ok)' : bad ? 'var(--danger)' : 'var(--tab)';
+    const body = (
+      <Card className="flex gap-3 p-3" style={isNew ? { borderColor: tint(45, 'var(--line)'), background: tint(6) } : undefined}>
+        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: `color-mix(in oklab, ${c} 16%, transparent)`, color: c }}><Icon size={17} /></span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start gap-2"><span className="flex-1 text-sm font-semibold">{n.title}</span><span className="shrink-0 text-[10px] text-muted">{relTime(n.created_at)}</span></div>
           <div className="text-xs text-muted">{n.body}</div>
-          <div className="mt-1 text-[10px] text-muted/70">{new Date(n.created_at).toLocaleString('pt-BR')}</div>
-        </Card>
-      ))}
+        </div>
+        {isNew && <span aria-label="novo" className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: 'var(--tab)' }} />}
+      </Card>
+    );
+    return n.event_id ? <button onClick={() => onOpen(n.event_id!)} className="pressable block w-full text-left">{body}</button> : body;
+  };
+
+  return (
+    <div className="space-y-5">
+      {fresh.length > 0 && <Section title="Novos" count={fresh.length}><div className="stagger space-y-2">{fresh.map((n) => <Item key={n.id} n={n} isNew />)}</div></Section>}
+      {old.length > 0 && <Section title={fresh.length ? 'Anteriores' : 'Avisos'}><div className="stagger space-y-2">{old.map((n) => <Item key={n.id} n={n} isNew={false} />)}</div></Section>}
     </div>
   );
 }

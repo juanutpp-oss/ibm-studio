@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { X } from 'lucide-react';
 import { cn } from './cn';
 
@@ -29,7 +29,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <button
       ref={ref}
       type={type}
-      className={cn('inline-flex shrink-0 items-center rounded-lg font-medium transition select-none disabled:pointer-events-none disabled:opacity-40', VARIANTS[variant], SIZES[size], className)}
+      className={cn('inline-flex shrink-0 items-center rounded-lg font-medium select-none pressable disabled:pointer-events-none disabled:opacity-40', VARIANTS[variant], SIZES[size], className)}
       {...p}
     />
   );
@@ -100,18 +100,37 @@ export function Slider({ label, value, min, max, step = 1, onChange, format, onR
 export function Segmented<T extends string>({ value, options, onChange, className, size = 'md' }: {
   value: T; options: { value: T; label: ReactNode; disabled?: boolean }[]; onChange: (v: T) => void; className?: string; size?: 'sm' | 'md';
 }) {
+  // Indicador que desliza até a opção ativa (medido no DOM, acompanha redimensionamento).
+  const box = useRef<HTMLDivElement>(null);
+  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
+  const idx = options.findIndex((o) => o.value === value);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const btn = el.children[idx + 1] as HTMLElement | undefined;
+      setPill(btn ? { left: btn.offsetLeft, width: btn.offsetWidth } : null);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [idx, options.length]);
   return (
-    <div className={cn('inline-flex rounded-lg border border-line bg-bg p-0.5', className)}>
+    <div ref={box} role="tablist" className={cn('relative inline-flex rounded-lg border border-line bg-bg p-0.5', className)}>
+      <span aria-hidden className="pointer-events-none absolute top-0.5 bottom-0.5 rounded-md bg-surface-3 shadow-sm transition-[left,width] duration-300 ease-[cubic-bezier(.16,1,.3,1)]" style={pill ? { left: pill.left, width: pill.width } : { opacity: 0 }} />
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          role="tab"
+          aria-selected={value === o.value}
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
           className={cn(
-            'rounded-md font-medium transition disabled:opacity-30',
+            'relative rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-30',
             size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm',
-            value === o.value ? 'bg-surface-3 text-fg shadow-sm' : 'text-muted hover:text-fg',
+            value === o.value ? 'text-fg' : 'text-muted hover:text-fg',
           )}
         >
           {o.label}
