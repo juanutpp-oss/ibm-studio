@@ -1,3 +1,5 @@
+import { TeraboxClient, type TeraboxCreds } from '@ibm/data';
+import { isTauri, teraboxHttp } from '../../lib/platform';
 // Provedores de envio das fotos editadas para a nuvem.
 export interface UploadFile { name: string; blob: Blob }
 export interface UploadProgress { fileIndex: number; fileCount: number; fileName: string; bytesSent: number; bytesTotal: number }
@@ -56,16 +58,22 @@ export const localProvider: CloudProvider = {
 };
 
 /**
- * TeraBox: PENDENTE. Links compartilhados (/s/...) são somente leitura; criar pastas e enviar
- * exige autenticar a conta proprietária. Não confirmamos uma API pública oficial e estável do
- * TeraBox para isso — validar antes de implementar (ver docs/PENDENCIAS.md).
+ * TeraBox com a sessão da conta da igreja (Configurações › TeraBox), como se fosse a pessoa enviando pelo site.
+ * Cria "<pasta da igreja>/<nome do culto>" e envia as fotos. Só no app instalado (o site bloqueia o navegador por CORS).
  */
-export function teraboxProvider(connected: boolean): CloudProvider {
+export function teraboxProvider(creds: TeraboxCreds | null): CloudProvider {
+  const reason = !isTauri() ? 'Só no app do computador' : !creds ? 'Conecte em Configurações › TeraBox' : undefined;
   return {
     id: 'terabox',
-    label: 'TeraBox da IBM',
-    available: false,
-    reason: connected ? 'Integração de upload ainda não implementada.' : 'Conta do TeraBox não autenticada (Configurações).',
-    async upload() { throw new Error('Integração com TeraBox pendente.'); },
+    label: creds ? `TeraBox (${creds.root})` : 'TeraBox da IBM',
+    available: !reason,
+    reason,
+    async upload(folderName, files, onProgress, signal) {
+      if (!creds) throw new Error('TeraBox não conectado.');
+      const client = new TeraboxClient(creds, teraboxHttp);
+      const list = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.blob.arrayBuffer()) })));
+      const r = await client.uploadFolder(folderName, list, onProgress, signal);
+      return { folderName, folderUrl: r.url, count: files.length };
+    },
   };
 }

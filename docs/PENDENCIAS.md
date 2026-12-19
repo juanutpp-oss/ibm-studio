@@ -247,12 +247,17 @@ Limites conhecidos:
 - O Drive de Cifras não lista os arquivos dentro do app: o Google exige uma chave da API (Google Cloud) para isso. Hoje a pasta abre embutida e a pessoa cola a letra.
 - Mídia adicionada ao roteiro guarda só o nome; o arquivo precisa ser importado de novo depois de fechar o app.
 
-## Supabase — SQL pendente (conferido em 19/12/2026)
-- Checado direto no Supabase do projeto: 0004, 0005 e 0006 NÃO estão aplicados (faltam songs.versions, projection_themes.style, songs.arrangement e as funções public_positions/invite_code_valid).
-- Sem isso: versões das músicas, temas da projeção, código de convite e inscrição com funções não funcionam na nuvem.
-- Arquivo único para rodar no SQL Editor: entregue ao usuário (0004 + 0005 + 0006, pode rodar mais de uma vez; testado 2x em Postgres local).
+## Supabase — SQL (conferido de novo em 19/12/2026, depois que o usuário rodou)
+- 0004, 0005 e 0006 aplicados: songs.versions/arrangement/cover_url/deezer_id, projection_themes.style, public_positions (26 funções) e invite_code_valid respondem.
+- Bucket `song-files`: não deu para confirmar com a chave pública (bucket privado não aparece para anônimo). Conferir em Storage no painel.
+- FALHA DE SEGURANÇA encontrada: `invite_code()` devolvia o código do dia para qualquer visitante (anon). Correção: migração 0007 (revoga anon, só admin/líder vê o código). **Usuário precisa rodar 0007 no SQL Editor.**
 
-## TeraBox — situação
-- Nunca funcionou de verdade: o app só guarda o link da pasta. Não há envio de fotos implementado.
-- Não achei uma API oficial e documentada do TeraBox para enviar arquivos. Só existe documentação não oficial (engenharia reversa da interface web), que exige o cookie de login da conta e pode quebrar ou violar os termos de uso.
-- Alternativas oficiais: Google Drive (API oficial; a igreja já usa) ou Supabase Storage (já faz parte do projeto). Aguardando a escolha do usuário.
+## TeraBox — v0.10.0 (envio com a sessão da conta da igreja)
+- Configurações › TeraBox: cola o "Copiar como cURL" da requisição `getinfo` (F12 › Rede); o app extrai ndus/jsToken/bdstoken, testa a conta (nome + espaço) e cria a pasta da igreja (padrão `/Fotos IBM`).
+- Credenciais ficam só no computador (localStorage); nunca vão para o Supabase nem para o repositório.
+- Fotografia › Salvar na nuvem › TeraBox: cria `<pasta da igreja>/<data + culto>` e envia as fotos (blocos de 4 MB, md5, precreate → superfile2 → create; repete 3x em falha de rede).
+- Chamadas HTTP saem pelo backend Rust (`tb_http`, só aceita domínios do TeraBox), porque o navegador é bloqueado por CORS. No site/PWA não funciona.
+- Baseado em documentação NÃO oficial (github.com/herobenhero/1024TeraBox-REST-API). Testado só contra um TeraBox simulado; **falta o primeiro teste real** com a conta da igreja.
+- Se falhar no teste real: anotar a mensagem (código errno). Suspeitos: servidor de envio (trocar para dm-c-all.terabox.com em Avançado), domínio da conta (terabox.com x 1024terabox.com), sessão vencida.
+- Sessão vence em alguns dias ou ao sair da conta no navegador: colar de novo.
+- O link "Abrir pasta" no fim do envio é um palpite de URL (não confirmado).

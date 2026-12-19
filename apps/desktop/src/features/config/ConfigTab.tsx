@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Cloud, HardDriveUpload, Lightbulb, MessageCircle, QrCode, RotateCcw, Users } from 'lucide-react';
+import { Cloud, Lightbulb, MessageCircle, QrCode, RotateCcw, Users } from 'lucide-react';
 import { ROLE_LABELS, formatPhoneBR, normalizePhone, uid, type Role, type User } from '@ibm/core';
 import { useAuth, useStudio } from '@ibm/data';
 import { Avatar, Badge, Button, Card, Dialog, Field, Input, SectionTitle, Select } from '@ibm/ui';
 import { isTauri } from '../../lib/platform';
+import { TeraboxCard } from './TeraboxCard';
 
 
 export function ConfigTab() {
@@ -11,7 +12,7 @@ export function ConfigTab() {
   const [editing, setEditing] = useState<User | null>(null);
   const [qr, setQr] = useState(false);
   const authStatus = useAuth((a) => a.status);
-  const wa = s.settings.whatsapp, tb = s.settings.terabox, dmx = s.settings.dmx, cloud = s.settings.cloud;
+  const wa = s.settings.whatsapp, dmx = s.settings.dmx, cloud = s.settings.cloud;
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 p-6 lg:grid-cols-2">
@@ -32,14 +33,7 @@ export function ConfigTab() {
           </div>
         </Card>
 
-        <Card className="anim-enter space-y-3 p-5">
-          <SectionTitle right={<Badge tone={tb.connected ? 'ok' : 'warn'}>{tb.connected ? 'Autenticado' : 'Não autenticado'}</Badge>}>
-            <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "color-mix(in oklab, var(--tab) 18%, transparent)", color: "var(--tab)" }}><HardDriveUpload size={15} /></span>Nuvem de fotos (TeraBox)</span>
-          </SectionTitle>
-          <Field label="Pasta raiz compartilhada"><Input value={tb.root_share_url} onChange={(e) => s.updateSettings('terabox', { root_share_url: e.target.value })} /></Field>
-          <Field label="E-mail da conta proprietária"><Input value={tb.account_email} onChange={(e) => s.updateSettings('terabox', { account_email: e.target.value })} placeholder="conta-da-igreja@..." /></Field>
-          <p className="text-[11px] text-muted">Links compartilhados são somente leitura. Para criar pastas e enviar fotos é preciso autenticar a conta dona da pasta. <b>A integração de upload com o TeraBox ainda está pendente</b> (ver lista de pendências).</p>
-        </Card>
+        <TeraboxCard />
 
         <Card className="anim-enter space-y-3 p-5">
           <SectionTitle><span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "color-mix(in oklab, var(--tab) 18%, transparent)", color: "var(--tab)" }}><Cloud size={15} /></span>Nuvem (Supabase) e serviço do bot</span></SectionTitle>

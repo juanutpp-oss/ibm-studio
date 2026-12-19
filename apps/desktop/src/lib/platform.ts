@@ -98,3 +98,14 @@ export async function openExternal(url: string): Promise<void> {
   const { openUrl } = await import('@tauri-apps/plugin-opener');
   await openUrl(url);
 }
+
+/** Chamada HTTP ao TeraBox pelo backend Rust (no navegador o TeraBox bloqueia por CORS). */
+export async function teraboxHttp(req: import('@ibm/data').TbRequest): Promise<{ status: number; body: string }> {
+  if (!isTauri()) throw new Error('O envio ao TeraBox funciona só no IBM Studio instalado no computador.');
+  const meta = { method: req.method, url: req.url, headers: req.headers, form: req.form, file_field: req.file?.field, file_name: req.file?.name };
+  const utf8 = new TextEncoder().encode(JSON.stringify(meta));
+  let bin = '';
+  for (let i = 0; i < utf8.length; i += 0x8000) bin += String.fromCharCode(...utf8.subarray(i, i + 0x8000));
+  const { invoke: inv } = await import('@tauri-apps/api/core');
+  return inv('tb_http', req.file?.bytes ?? new Uint8Array(0), { headers: { 'x-tb-meta': btoa(bin) } });
+}

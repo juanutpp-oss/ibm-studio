@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, CloudUpload, ExternalLink, Loader2 } from 'lucide-react';
 import { formatDateBR, sanitizeFolderName, suggestFolderName } from '@ibm/core';
-import { upcomingEvents, useStudio } from '@ibm/data';
+import { loadTeraboxCreds, upcomingEvents, useStudio } from '@ibm/data';
 import { Badge, Button, Card, Dialog, Field, Input, Select } from '@ibm/ui';
 import { PhotoRenderer } from './glRenderer';
 import { usePhotoSession } from './session';
@@ -12,10 +12,12 @@ export function CloudUploadDialog({ onClose }: { onClose: () => void }) {
   const s = useStudio((x) => x);
   const ses = usePhotoSession();
   const events = upcomingEvents(s, '2026-01-01');
-  const [eventId, setEventId] = useState(s.activeEventId ?? events[0]?.id ?? '');
+  // fotos costumam ser enviadas depois do culto: sugere o último evento até amanhã
+  const recent = [...events].reverse().find((e) => e.date_time.slice(0, 10) <= new Date(Date.now() + 864e5).toISOString().slice(0, 10));
+  const [eventId, setEventId] = useState(s.activeEventId ?? recent?.id ?? events[0]?.id ?? '');
   const event = s.events.find((e) => e.id === eventId);
   const [folder, setFolder] = useState(suggestFolderName(event));
-  const providers: CloudProvider[] = useMemo(() => [teraboxProvider(s.settings.terabox.connected), demoProvider, localProvider], [s.settings.terabox.connected]);
+  const providers: CloudProvider[] = useMemo(() => [teraboxProvider(s.settings.terabox.connected ? loadTeraboxCreds() : null), localProvider, demoProvider], [s.settings.terabox.connected]);
   const [providerId, setProviderId] = useState<CloudProvider['id']>(providers.find((p) => p.available)!.id);
   const provider = providers.find((p) => p.id === providerId)!;
   const [phase, setPhase] = useState<'form' | 'exporting' | 'uploading' | 'done' | 'error'>('form');
@@ -76,7 +78,7 @@ export function CloudUploadDialog({ onClose }: { onClose: () => void }) {
               ))}
             </div>
           </Field>
-          <Card className="p-2.5 text-[11px] text-muted">Pasta raiz da IBM: <span className="text-fg">{s.settings.terabox.root_share_url}</span></Card>
+          {providerId === 'terabox' && <Card className="p-2.5 text-[11px] text-muted">A pasta será criada em <span className="text-fg">{loadTeraboxCreds()?.root}/{sanitizeFolderName(folder)}</span> no TeraBox da igreja.</Card>}
         </div>
       )}
       {(phase === 'exporting' || phase === 'uploading') && (

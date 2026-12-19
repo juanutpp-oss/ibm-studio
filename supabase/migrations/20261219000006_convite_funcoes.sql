@@ -49,7 +49,7 @@ grant execute on function public.invite_code_valid(text) to anon, authenticated;
 create or replace function public.invite_code() returns json
 language plpgsql stable security definer set search_path = public as $$
 begin
-  if public.my_role() not in ('admin', 'leader') then
+  if coalesce(public.my_role(), '') not in ('admin', 'leader') then
     raise exception 'Somente Administrador ou Líder veem o código de convite.';
   end if;
   return json_build_object('code', public.invite_code_for(public.invite_today()), 'date', public.invite_today());
