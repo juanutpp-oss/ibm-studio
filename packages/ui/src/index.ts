@@ -13,3 +13,4 @@ export * from './external';
 export * from './songBits';
 export * from './Repertoire';
 export * from './DriveCifras';
+export * from './dateBits';

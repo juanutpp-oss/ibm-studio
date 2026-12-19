@@ -201,5 +201,18 @@ Feito:
 - Corrigido: a data "hoje" era fixa em 01/12/2026; agora usa a data real do aparelho.
 
 Ainda não:
-- O desktop ainda usa o visual anterior (só ganhou botões com toque animado e o segmentado deslizante).
 - A cor do botão "+ Música" no Repertório continua a cor de destaque global.
+
+## v0.7.0 — Visual do desktop (19/12/2026)
+Feito:
+- Barra lateral de módulos com cores (Escala azul, Mídia violeta, Luz âmbar, Som verde-água, Ajustes cinza). Atalhos Ctrl+1 a Ctrl+4.
+- Cabeçalho tingido com a cor do módulo; Projeção/Fotografia viraram um seletor deslizante no cabeçalho.
+- Escala: eventos agrupados por mês, com bloco de data, "Hoje/Amanhã/em N dias", contagem com ícones e barra de funções escaladas.
+- Escala: cabeçalho do culto com data grande. "Importar músicas" foi para o rodapé da lista.
+- Funções do culto se ajustam à largura disponível (uma ou duas colunas), sem sobrepor botões.
+- Avisos (toasts) com ícone por tipo e animação de entrada.
+- Peças de data compartilhadas entre o mobile e o desktop (packages/ui/src/dateBits.tsx).
+- Corrigido: a Escala do desktop também usava a data fixa 01/12/2026.
+
+Ainda não:
+- O interior de Projeção, Iluminação, Som, Fotografia e Configurações mantém o layout anterior; só herdou cores, botões e transições.

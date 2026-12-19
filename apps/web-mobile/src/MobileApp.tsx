@@ -2,11 +2,11 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import {
   Bell, CalendarCheck, CalendarDays, Cake, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, FolderOpen, Inbox, ListOrdered, MapPin, Moon, Music, Pencil, Plus, Sun, Users, X, XCircle,
 } from 'lucide-react';
-import { ROLE_LABELS, canWrite, formatDateBR, formatDateLong, parseLocal, pollTitle, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
+import { ROLE_LABELS, canWrite, formatDateBR, formatDateLong, pollTitle, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
 import { currentUser, positionName, upcomingEvents, useAuth, useStudio } from '@ibm/data';
 import {
   AccountDialog, AvailabilityBadge, DriveCifras, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
-  RepertoireList, ServiceOrder, SongForm, SongStudy, cn,
+  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO,
 } from '@ibm/ui';
 
 type Tab = 'minhas' | 'eventos' | 'repertorio' | 'notificacoes';
@@ -18,20 +18,7 @@ const TABS: { key: Tab; label: string; title: string; Icon: typeof Bell; color: 
   { key: 'repertorio', label: 'Repertório', title: 'Repertório', Icon: Music, color: '#f59e0b' },
   { key: 'notificacoes', label: 'Avisos', title: 'Notificações', Icon: Bell, color: '#f43f5e' },
 ];
-const MONTHS_FULL = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-function todayISO() {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
-function daysUntil(iso: string) {
-  return Math.round((parseLocal(iso.slice(0, 10)).getTime() - parseLocal(todayISO()).getTime()) / 864e5);
-}
-function relDay(iso: string) {
-  const n = daysUntil(iso);
-  return n === 0 ? 'Hoje' : n === 1 ? 'Amanhã' : n > 1 ? `em ${n} dias` : n === -1 ? 'Ontem' : `há ${-n} dias`;
-}
 function relTime(iso: string) {
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (min < 1) return 'agora';
@@ -40,7 +27,6 @@ function relTime(iso: string) {
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
 }
 const haptic = () => navigator.vibrate?.(8);
-const tint = (pct: number, base = 'var(--surface)') => `color-mix(in oklab, var(--tab) ${pct}%, ${base})`;
 
 /* ---------- Aviso rápido (toast) ---------- */
 type Toast = { id: number; text: string; tone: 'ok' | 'danger' | 'neutral' };
@@ -198,17 +184,6 @@ function Login({ onDone }: { onDone: () => void }) {
 }
 
 /* ---------- Peças visuais compartilhadas ---------- */
-function DateTile({ iso, big, accent }: { iso: string; big?: boolean; accent?: boolean }) {
-  const d = parseLocal(iso);
-  return (
-    <div className={cn('flex shrink-0 flex-col items-center justify-center rounded-xl tabular', big ? 'h-16 w-16' : 'h-12 w-12')}
-      style={{ background: accent ? 'var(--tab)' : tint(16, 'var(--surface-2)'), color: accent ? '#fff' : undefined }}>
-      <span className={cn('leading-none font-bold', big ? 'text-2xl' : 'text-lg')}>{String(d.getDate()).padStart(2, '0')}</span>
-      <span className={cn('mt-0.5 text-[10px] font-semibold uppercase', accent ? 'text-white/85' : 'text-muted')}>{MONTHS_SHORT[d.getMonth()]}</span>
-    </div>
-  );
-}
-
 function StatusChip({ status }: { status: 'pending' | 'confirmed' | 'declined' }) {
   if (status === 'confirmed') return <Badge tone="ok"><CheckCircle2 size={11} /> Confirmado</Badge>;
   if (status === 'declined') return <Badge tone="danger"><XCircle size={11} /> Recusado</Badge>;

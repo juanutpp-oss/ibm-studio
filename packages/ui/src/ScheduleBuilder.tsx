@@ -48,11 +48,11 @@ export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: 
         <SectionTitle right={!readOnly && <Button size="sm" variant="ghost" onClick={() => setAddingPosition(true)}><Plus size={14} /> Função</Button>}>
           Funções do culto
         </SectionTitle>
-        <div className={cn('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-1 xl:grid-cols-2')}>
+        <div className="@container"><div className={cn('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-1 @3xl:grid-cols-2')}>
           {event.required_position_ids.map((pid) => {
             const assigned = schedules.filter((x) => x.position_id === pid);
             return (
-              <Card key={pid} className={cn('flex items-center gap-3 p-2.5', compact && 'flex-wrap gap-2')}>
+              <Card key={pid} className={cn('flex items-center transition-colors gap-3 p-2.5 hover:border-[color-mix(in_oklab,var(--tab,var(--accent))_40%,var(--line))]', compact && 'flex-wrap gap-2')}>
                 <div className="w-24 shrink-0 text-xs font-semibold text-muted">{pName(pid)}</div>
                 <div className={cn('flex min-w-0 flex-1 flex-wrap gap-1.5', compact && 'order-last basis-full')}>
                   {assigned.length === 0 && <span className="text-xs text-muted/70 italic">Ninguém escalado</span>}
@@ -76,7 +76,7 @@ export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: 
               </Card>
             );
           })}
-        </div>
+        </div></div>
       </div>
 
       {picking && <VolunteerPicker eventId={eventId} positionId={picking} onClose={() => setPicking(null)} />}
