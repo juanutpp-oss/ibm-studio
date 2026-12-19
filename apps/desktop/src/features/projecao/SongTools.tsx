@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ExternalLink, Loader2, Music, Plus, Search, Sparkles } from 'lucide-react';
-import { isSameSong, lyricsTextToSlides, suggestReferences, syncLegacyFields, type Song } from '@ibm/core';
-import { searchLyrics, searchTracks, songFromHit, useStudio, type LyricsHit, type TrackHit } from '@ibm/data';
-import { Button, Card, Input, SectionTitle, Textarea, cn, openExternal } from '@ibm/ui';
+import { ExternalLink, FolderOpen, ListPlus, Loader2, Music, Plus, Search, Sparkles } from 'lucide-react';
+import { isChordLine, isSameSong, lyricsFromChords, lyricsTextToSlides, suggestReferences, syncLegacyFields, type Song } from '@ibm/core';
+import { emptySong, searchLyrics, searchTracks, songFromHit, useStudio, type LyricsHit, type TrackHit } from '@ibm/data';
+import { Button, Card, DriveCifras, Input, SectionTitle, Segmented, Textarea, cn, openExternal } from '@ibm/ui';
 
 /** Busca a letra no LRCLIB e devolve a melhor correspondência (ou null). */
 export async function autoLyrics(song: Pick<Song, 'title' | 'artist'>): Promise<LyricsHit | null> {
@@ -57,7 +57,56 @@ export function LyricsFixer({ song }: { song: Song }) {
 }
 
 /** Painel "Músicas" da Projeção: repertório + pesquisa no Deezer (adiciona já com a letra, se achar). */
-export function SongSearchPanel({ selectedId, onPick }: { selectedId?: string; onPick: (id: string) => void }) {
+/** Músicas na Projeção: repertório + Deezer, ou o Drive de Cifras com cadastro rápido. `onAdd` põe a música no roteiro do culto. */
+export function SongSearchPanel({ selectedId, onPick, onAdd }: { selectedId?: string; onPick: (id: string) => void; onAdd?: (id: string) => void }) {
+  const [view, setView] = useState<'rep' | 'drive'>('rep');
+  return (
+    <div className="space-y-2">
+      <Segmented size="sm" className="w-full [&>button]:flex-1" value={view} onChange={setView} options={[
+        { value: 'rep', label: <span className="flex items-center justify-center gap-1.5"><Music size={13} />Repertório e Deezer</span> },
+        { value: 'drive', label: <span className="flex items-center justify-center gap-1.5"><FolderOpen size={13} />Drive de Cifras</span> },
+      ]} />
+      <div key={view} className="anim-enter">
+        {view === 'rep' ? <SongSearch selectedId={selectedId} onPick={onPick} onAdd={onAdd} /> : <DriveQuickAdd onAdd={(id) => { onPick(id); onAdd?.(id); }} />}
+      </div>
+    </div>
+  );
+}
+
+/** O Google Drive não deixa ler a lista de arquivos de dentro do app sem uma chave da API. Então: abre a pasta, e a pessoa cadastra a música achada lá. */
+function DriveQuickAdd({ onAdd }: { onAdd: (id: string) => void }) {
+  const upsert = useStudio((s) => s.upsert);
+  const [title, setTitle] = useState('');
+  const [artist, setArtist] = useState('');
+  const [text, setText] = useState('');
+  const hasChords = text.split('\n').some((l) => l.trim() && isChordLine(l));
+  const save = () => {
+    const base = emptySong(title.trim(), artist.trim());
+    const lyrics = hasChords ? lyricsFromChords(text) : text;
+    const song: Song = { ...base, lyrics_slides: lyricsTextToSlides(lyrics), chords_text: hasChords ? text : '', versions: base.versions?.map((v, i) => (i === 0 && hasChords ? { ...v, chords_text: text } : v)) };
+    upsert('songs', syncLegacyFields(song));
+    onAdd(song.id);
+    setTitle(''); setArtist(''); setText('');
+  };
+  return (
+    <div className="space-y-3">
+      <DriveCifras className="h-[38vh]" />
+      <Card className="space-y-2 p-3">
+        <div className="text-sm font-semibold">Achou a música no Drive?</div>
+        <p className="text-[11px] text-muted">Abra o arquivo, copie a letra ou a cifra e cole aqui. Ela entra no repertório e no roteiro do culto.</p>
+        <div className="grid grid-cols-2 gap-1.5">
+          <Input placeholder="Título" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Título da música" />
+          <Input placeholder="Artista (opcional)" value={artist} onChange={(e) => setArtist(e.target.value)} aria-label="Artista" />
+        </div>
+        <Textarea rows={6} placeholder="Cole a letra ou a cifra aqui (deixe uma linha em branco entre as partes)" value={text} onChange={(e) => setText(e.target.value)} aria-label="Letra ou cifra" />
+        {text.trim() && <p className="text-[11px] text-muted">{hasChords ? 'Cifra detectada: os acordes ficam guardados e o telão mostra só a letra.' : `${lyricsTextToSlides(text).length} slide(s).`}</p>}
+        <Button variant="primary" className="w-full justify-center" disabled={!title.trim() || !text.trim()} onClick={save}><ListPlus size={14} /> Salvar e pôr no roteiro</Button>
+      </Card>
+    </div>
+  );
+}
+
+function SongSearch({ selectedId, onPick, onAdd }: { selectedId?: string; onPick: (id: string) => void; onAdd?: (id: string) => void }) {
   const songs = useStudio((s) => s.songs);
   const upsert = useStudio((s) => s.upsert);
   const [q, setQ] = useState('');
@@ -74,7 +123,7 @@ export function SongSearchPanel({ selectedId, onPick }: { selectedId?: string; o
   }
   async function add(h: TrackHit) {
     const existing = songs.find((x) => isSameSong(x, { title: h.titleShort || h.title, artist: h.artist }));
-    if (existing) return onPick(existing.id);
+    if (existing) { onPick(existing.id); onAdd?.(existing.id); return; }
     setBusy(h.id);
     let song = songFromHit(h, null);
     try {
@@ -84,6 +133,7 @@ export function SongSearchPanel({ selectedId, onPick }: { selectedId?: string; o
     upsert('songs', syncLegacyFields(song));
     setBusy('');
     onPick(song.id);
+    onAdd?.(song.id);
   }
 
   return (
@@ -97,9 +147,12 @@ export function SongSearchPanel({ selectedId, onPick }: { selectedId?: string; o
       {local.map((x) => {
         const n = x.lyrics_slides.length;
         return (
-          <button key={x.id} onClick={() => onPick(x.id)} className={cn('mb-1 w-full rounded-lg border px-2.5 py-2 text-left text-sm', selectedId === x.id ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-surface-2')}>
-            {x.title}<div className="text-[11px] text-muted">{n ? `${n} slides` : 'sem letra'} · {x.artist}</div>
-          </button>
+          <div key={x.id} className={cn('group mb-1 flex items-center gap-1 rounded-lg border pr-1', selectedId === x.id ? 'border-[color-mix(in_oklab,var(--tab)_55%,var(--line))] bg-[color-mix(in_oklab,var(--tab)_12%,var(--surface))]' : 'border-transparent hover:bg-surface-2')}>
+            <button onClick={() => onPick(x.id)} className="min-w-0 flex-1 px-2.5 py-2 text-left text-sm">
+              <div className="truncate">{x.title}</div><div className="truncate text-[11px] text-muted">{n ? `${n} slides` : 'sem letra'} · {x.artist}</div>
+            </button>
+            {onAdd && <Button size="sm" variant="ghost" className="opacity-60 group-hover:opacity-100" title="Pôr no roteiro do culto" aria-label={`Pôr ${x.title} no roteiro`} onClick={() => onAdd(x.id)}><ListPlus size={15} /></Button>}
+          </div>
         );
       })}
       {q.trim() && hits === null && <p className="px-1 py-2 text-[11px] text-muted">Não achou? Aperte <b>Enter</b> para buscar no Deezer.</p>}
@@ -111,7 +164,7 @@ export function SongSearchPanel({ selectedId, onPick }: { selectedId?: string; o
             <div key={h.id} className="mb-1 flex items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-surface-2">
               {h.cover ? <img src={h.cover} alt="" className="h-9 w-9 rounded object-cover" /> : <Music size={16} className="text-muted" />}
               <div className="min-w-0 flex-1"><div className="truncate text-sm">{h.title}</div><div className="truncate text-[11px] text-muted">{h.artist}</div></div>
-              <Button size="sm" onClick={() => void add(h)} disabled={!!busy} title="Adicionar ao repertório (busca a letra)">
+              <Button size="sm" onClick={() => void add(h)} disabled={!!busy} title={onAdd ? 'Adicionar ao repertório e ao roteiro (busca a letra)' : 'Adicionar ao repertório (busca a letra)'}>
                 {busy === h.id ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
               </Button>
             </div>

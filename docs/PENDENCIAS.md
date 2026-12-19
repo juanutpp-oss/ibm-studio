@@ -228,3 +228,31 @@ Feito:
 
 Ainda não testado:
 - O fluxo "Falta só o código" (conta sem cadastro) com o Supabase real; o de criar conta foi testado no servidor de teste.
+
+## v0.9.0 — Projeção com roteiro ao vivo (19/12/2026)
+Feito:
+- Novo layout: roteiro do culto à esquerda, slides no centro, fontes à direita (Músicas, Bíblia, Mídias, Temas, Ferramentas) e telões numa faixa embaixo.
+- O card "Camadas" saiu; o que está no ar aparece como etiquetas removíveis na faixa de baixo.
+- Pôr no roteiro na hora:
+  - música do repertório (botão ao lado da música);
+  - música do Deezer (entra no repertório e no roteiro);
+  - música achada no Drive de Cifras (colar letra ou cifra; com cifra, o telão mostra só a letra);
+  - leitura bíblica (botão ao lado de "Abrir") ou um versículo isolado (botão no slide);
+  - mensagem ou aviso (campo no pé do roteiro);
+  - mídia importada.
+- Roteiro: arrastar para reordenar e X para tirar. O item novo fica selecionado e aparece na lista.
+- Tauri: `dragDropEnabled: false` na janela principal, para o arrastar (HTML5) funcionar no Windows.
+
+Limites conhecidos:
+- O Drive de Cifras não lista os arquivos dentro do app: o Google exige uma chave da API (Google Cloud) para isso. Hoje a pasta abre embutida e a pessoa cola a letra.
+- Mídia adicionada ao roteiro guarda só o nome; o arquivo precisa ser importado de novo depois de fechar o app.
+
+## Supabase — SQL pendente (conferido em 19/12/2026)
+- Checado direto no Supabase do projeto: 0004, 0005 e 0006 NÃO estão aplicados (faltam songs.versions, projection_themes.style, songs.arrangement e as funções public_positions/invite_code_valid).
+- Sem isso: versões das músicas, temas da projeção, código de convite e inscrição com funções não funcionam na nuvem.
+- Arquivo único para rodar no SQL Editor: entregue ao usuário (0004 + 0005 + 0006, pode rodar mais de uma vez; testado 2x em Postgres local).
+
+## TeraBox — situação
+- Nunca funcionou de verdade: o app só guarda o link da pasta. Não há envio de fotos implementado.
+- Não achei uma API oficial e documentada do TeraBox para enviar arquivos. Só existe documentação não oficial (engenharia reversa da interface web), que exige o cookie de login da conta e pode quebrar ou violar os termos de uso.
+- Alternativas oficiais: Google Drive (API oficial; a igreja já usa) ou Supabase Storage (já faz parte do projeto). Aguardando a escolha do usuário.

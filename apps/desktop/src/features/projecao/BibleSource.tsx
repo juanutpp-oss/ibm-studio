@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Compass, Eye, FileUp, Radio, Trash2 } from 'lucide-react';
+import { ArrowLeft, Compass, Eye, FileUp, ListPlus, Radio, Trash2 } from 'lucide-react';
 import {
   BIBLE_BOOKS, formatPassage, parseBibleRef, passageVerses, relatedPassages, type BibleRef, type BibleTranslation, type RelatedPassage,
 } from '@ibm/core';
@@ -20,9 +20,9 @@ export function useBibleText(id: string): { bible: BibleTranslation; loading: bo
 }
 
 /** Painel esquerdo "Bíblia": versão, referência, livro/capítulo e importação. */
-export function BibleBrowser({ bibleId, setBibleId, query, setQuery, onOpen, bible }: {
+export function BibleBrowser({ bibleId, setBibleId, query, setQuery, onOpen, onAdd, bible }: {
   bibleId: string; setBibleId: (id: string) => void; query: string; setQuery: (q: string) => void;
-  onOpen: (q: string) => void; bible: BibleTranslation;
+  onOpen: (q: string) => void; onAdd?: (q: string) => void; bible: BibleTranslation;
 }) {
   const versions = useBibles((s) => s.versions);
   const error = useBibles((s) => s.error);
@@ -40,6 +40,7 @@ export function BibleBrowser({ bibleId, setBibleId, query, setQuery, onOpen, bib
       <form onSubmit={(e) => { e.preventDefault(); onOpen(query); }} className="flex gap-1.5">
         <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ex: jo 3 16, sl 23, 1co 13 4-7" aria-label="Referência bíblica" />
         <Button type="submit" variant="primary">Abrir</Button>
+        {onAdd && <Button title="Pôr esta leitura no roteiro do culto" aria-label="Pôr leitura no roteiro" disabled={!ref} onClick={() => onAdd(query)}><ListPlus size={15} /></Button>}
       </form>
       <div className="text-[11px] text-muted">{ref ? `→ ${ref.book} ${ref.chapter}${ref.verseStart ? `:${ref.verseStart}${ref.verseEnd ? `-${ref.verseEnd}` : ''}` : ''}` : 'Referência não reconhecida'}</div>
       <div className="flex gap-1.5">
