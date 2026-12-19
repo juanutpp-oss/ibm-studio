@@ -99,7 +99,7 @@ export function SomTab() {
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1 bg-black">
+        <div className="relative m-3 mr-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-line bg-black shadow-[0_8px_30px_-12px_rgba(0,0,0,.6)]">
           {showUi && validIp ? (
             <>
               <iframe title="Duonn Axios 24" src={url} className="h-full w-full border-0 bg-white" />

@@ -48,28 +48,28 @@ export function Badge({ tone = 'neutral', className, ...p }: HTMLAttributes<HTML
 }
 
 export function Card({ className, ...p }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-xl border border-line bg-surface', className)} {...p} />;
+  return <div className={cn('rounded-xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,.12)]', className)} {...p} />;
 }
 
 export function SectionTitle({ children, right, className }: { children: ReactNode; right?: ReactNode; className?: string }) {
   return (
     <div className={cn('flex items-center justify-between gap-2 px-1 pb-2', className)}>
-      <h3 className="text-[11px] font-semibold tracking-wider text-muted uppercase">{children}</h3>
+      <h3 className="text-[13px] font-semibold text-fg/85">{children}</h3>
       {right}
     </div>
   );
 }
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...p }, ref) {
-  return <input ref={ref} className={cn('h-9 w-full rounded-lg border border-line bg-bg px-3 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none', className)} {...p} />;
+  return <input ref={ref} className={cn('h-9 w-full rounded-lg border border-line bg-bg px-3 text-sm text-fg transition-[border-color,box-shadow] placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_22%,transparent)] focus:outline-none', className)} {...p} />;
 });
 
 export function Textarea({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn('w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none', className)} {...p} />;
+  return <textarea className={cn('w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm text-fg transition-[border-color,box-shadow] placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_22%,transparent)] focus:outline-none', className)} {...p} />;
 }
 
 export function Select({ className, ...p }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cn('h-9 rounded-lg border border-line bg-bg px-2 text-sm text-fg focus:border-accent focus:outline-none', className)} {...p} />;
+  return <select className={cn('h-9 rounded-lg border border-line bg-bg px-2 text-sm text-fg transition-[border-color,box-shadow] hover:border-muted/50 focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_22%,transparent)] focus:outline-none', className)} {...p} />;
 }
 
 export function Field({ label, children, hint, className }: { label: string; children: ReactNode; hint?: string; className?: string }) {
@@ -151,8 +151,8 @@ export function Dialog({ open, onClose, title, children, footer, className }: {
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onMouseDown={onClose}>
-      <div role="dialog" aria-modal className={cn('flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl border border-line bg-surface shadow-2xl', className)} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" style={{ animation: 'ibm-fade .2s ease-out' }} onMouseDown={onClose}>
+      <div role="dialog" aria-modal className={cn('flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl border border-line bg-surface shadow-[0_24px_64px_-12px_rgba(0,0,0,.55)]', className)} style={{ animation: 'ibm-dialog .28s cubic-bezier(.16,1,.3,1)' }} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
           <h2 className="text-base font-semibold">{title}</h2>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fechar"><X size={18} /></Button>
@@ -167,7 +167,7 @@ export function Dialog({ open, onClose, title, children, footer, className }: {
 export function EmptyState({ icon, title, children, action }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 p-10 text-center">
-      {icon && <div className="text-muted">{icon}</div>}
+      {icon && <div className="anim-pop flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/10 text-accent">{icon}</div>}
       <h3 className="text-base font-semibold">{title}</h3>
       {children && <div className="max-w-md text-sm text-muted">{children}</div>}
       {action}

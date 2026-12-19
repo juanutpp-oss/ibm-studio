@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  MonitorPlay,
   AlertTriangle, BookOpen, Palette, Eraser, Film, Image as ImageIcon, Lightbulb, ListMusic, Monitor, MonitorOff, Music, Radio, Search,
   Timer, Tv, Upload, X,
 } from 'lucide-react';
@@ -212,15 +213,11 @@ export function ProjecaoTab() {
       {/* Coluna esquerda: fontes */}
       <aside className="flex w-80 shrink-0 flex-col border-r border-line">
         <div className="p-2">
-          <Segmented size="sm" className="w-full" value={panel} onChange={setPanel} options={[
-            { value: 'culto', label: <span className="flex items-center gap-1"><ListMusic size={13} />Culto</span> },
-            { value: 'musicas', label: <span className="flex items-center gap-1"><Music size={13} />Músicas</span> },
-            { value: 'biblia', label: <span className="flex items-center gap-1"><BookOpen size={13} />Bíblia</span> },
-            { value: 'midias', label: <span className="flex items-center gap-1"><Film size={13} />Mídias</span> },
-            { value: 'temas', label: <span className="flex items-center gap-1" title="Temas"><Palette size={13} /></span> },
-          ]} />
+          <Segmented size="sm" className="w-full [&>button]:flex-1" value={panel} onChange={setPanel} options={([
+            ['culto', 'Culto', ListMusic], ['musicas', 'Músicas', Music], ['biblia', 'Bíblia', BookOpen], ['midias', 'Mídias', Film], ['temas', 'Temas', Palette],
+          ] as const).map(([value, label, Icon]) => ({ value, label: <span className="flex flex-col items-center gap-0.5 py-0.5 text-[11px]"><Icon size={15} />{label}</span> }))} />
         </div>
-        <div className="flex-1 overflow-y-auto px-2 pb-3">
+        <div key={panel} className="anim-enter flex-1 overflow-y-auto px-2 pb-3">
           {panel === 'culto' && (
             <>
               <SectionTitle>Playlist do culto · {s.events.find((e) => e.id === eventId)?.title ?? '—'}</SectionTitle>
@@ -229,10 +226,10 @@ export function ProjecaoTab() {
                 const isLive = live.live.eventId === eventId && live.live.itemIndex === idx;
                 return (
                   <button key={it.id} onClick={() => selectItem(it)}
-                    className={cn('mb-1 flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm', source?.type === 'item' && source.id === it.id ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-surface-2')}>
-                    <Icon size={14} className="shrink-0 text-muted" />
+                    className={cn('pressable mb-1 flex w-full items-center gap-2.5 rounded-lg border px-2 py-1.5 text-left text-sm', source?.type === 'item' && source.id === it.id ? 'border-[color-mix(in_oklab,var(--tab)_55%,var(--line))] bg-[color-mix(in_oklab,var(--tab)_12%,var(--surface))] font-semibold' : 'border-transparent hover:bg-surface-2')}>
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface-2 text-muted"><Icon size={14} /></span>
                     <span className="flex-1 truncate">{it.title}</span>
-                    {isLive && <Badge tone="ok">AO VIVO</Badge>}
+                    {isLive && <Badge tone="danger"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-danger" />NO AR</Badge>}
                     {it.song_id && s.songs.find((x) => x.id === it.song_id)?.default_light_scene_id && <Lightbulb size={12} className="text-amber-400" />}
                   </button>
                 );
@@ -277,7 +274,7 @@ export function ProjecaoTab() {
       {/* Centro: slides */}
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-4 py-2.5">
-          <span className="text-sm font-semibold">{source ? (sourceItem?.title ?? (source.type === 'song' ? s.songs.find((x) => x.id === source.id)?.title : source.type === 'bible' ? `${sourceTitle(source)} · ${bible.id}` : '')) : 'Selecione um item'}</span>
+          <span className="text-base font-bold">{source ? (sourceItem?.title ?? (source.type === 'song' ? s.songs.find((x) => x.id === source.id)?.title : source.type === 'bible' ? `${sourceTitle(source)} · ${bible.id}` : '')) : 'Selecione um item'}</span>
           {sourceSongId && s.songs.find((x) => x.id === sourceSongId)?.default_light_scene_id && (
             <Badge tone="warn"><Lightbulb size={11} /> Cena: {s.scenes.find((sc) => sc.id === s.songs.find((x) => x.id === sourceSongId)?.default_light_scene_id)?.name}</Badge>
           )}
@@ -286,17 +283,28 @@ export function ProjecaoTab() {
           {arrangeSong && <ArrangeButton onClick={() => setArranging(true)} />}
           {sourceSongId && <label className="flex items-center gap-1 text-[11px] whitespace-nowrap text-muted"><input type="checkbox" checked={prefs.titleSlide} onChange={(e) => setPrefs({ titleSlide: e.target.checked })} /> slide de título</label>}
           {isBibleContext && !showRelated && <Button size="sm" variant="ghost" onClick={() => setShowRelated(true)}>Passagens relacionadas</Button>}
-          <div className="ml-auto flex items-center gap-1 text-[11px] text-muted"><Kbd>←</Kbd><Kbd>→</Kbd> slides <Kbd>Esc</Kbd> limpar <Kbd>B</Kbd> preto <Kbd>L</Kbd> logo</div>
+          {source && <div className="ml-auto flex items-center gap-1 text-[11px] text-muted"><Kbd>←</Kbd><Kbd>→</Kbd> slides <Kbd>Esc</Kbd> limpar <Kbd>B</Kbd> preto <Kbd>L</Kbd> logo</div>}
         </div>
-        <div className="grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto p-4 2xl:grid-cols-3">
+        <div key={sourceKey ?? 'vazio'} className="stagger grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto p-4 2xl:grid-cols-3">
+          {!source && (
+            <div className="col-span-full flex flex-col items-center gap-4 py-16 text-center">
+              <span className="anim-pop flex h-20 w-20 items-center justify-center rounded-3xl" style={{ background: 'color-mix(in oklab, var(--tab) 16%, transparent)', color: 'var(--tab)' }}><MonitorPlay size={36} /></span>
+              <div><div className="text-lg font-bold">Escolha o que projetar</div><p className="mt-1 max-w-sm text-sm text-muted">Clique num item do culto, busque uma música ou abra uma passagem da Bíblia na coluna da esquerda.</p></div>
+              <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs text-muted">
+                <span className="flex items-center gap-2"><Kbd>→</Kbd> próximo slide</span><span className="flex items-center gap-2"><Kbd>←</Kbd> slide anterior</span>
+                <span className="flex items-center gap-2"><Kbd>Esc</Kbd> limpar texto</span><span className="flex items-center gap-2"><Kbd>B</Kbd> tela preta</span>
+                <span className="flex items-center gap-2"><Kbd>L</Kbd> logo IBM</span><span className="flex items-center gap-2"><Kbd>M</Kbd> tirar mídia</span>
+              </div>
+            </div>
+          )}
           {slides.map((sl, i) => {
             const isLive = liveKey === sourceKey && liveIdx === i;
             return (
-              <button key={i} onClick={() => goSlide(i)} className={cn('group flex flex-col overflow-hidden rounded-xl border text-left transition', isLive ? 'border-danger ring-2 ring-danger' : 'border-line hover:border-accent')}>
-                <div className="flex items-center justify-between bg-surface-2 px-3 py-1 text-[11px] font-semibold text-muted">
-                  <span>{i + 1}. {sl.label}</span>{isLive && <span className="flex items-center gap-1 text-danger"><Radio size={11} />NO AR</span>}
+              <button key={i} onClick={() => goSlide(i)} className={cn('pressable group flex flex-col overflow-hidden rounded-xl border text-left transition-[border-color,box-shadow,transform] hover:-translate-y-0.5', isLive ? 'border-danger shadow-[0_0_0_2px_var(--danger),0_10px_30px_-10px_var(--danger)]' : 'border-line hover:border-[color-mix(in_oklab,var(--tab)_60%,var(--line))] hover:shadow-[0_10px_24px_-14px_var(--tab)]')}>
+                <div className={cn('flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold', isLive ? 'bg-danger/15 text-danger' : 'bg-surface-2 text-muted')}>
+                  <span className="flex items-center gap-1.5"><span className="tabular flex h-4 min-w-4 items-center justify-center rounded bg-black/20 px-1 text-[10px]">{i + 1}</span>{sl.label}</span>{isLive && <span className="flex items-center gap-1"><Radio size={11} className="animate-pulse" />NO AR</span>}
                 </div>
-                <div className="flex min-h-24 items-center justify-center bg-[#0b1d3a] p-3 text-center text-sm font-semibold whitespace-pre-line text-white">{sl.text}</div>
+                <div className="flex aspect-[16/7] items-center justify-center bg-[radial-gradient(ellipse_at_top,#173a6e,#0b1d3a_70%)] p-3 text-center text-sm leading-snug font-semibold whitespace-pre-line text-white [text-shadow:0_1px_3px_rgba(0,0,0,.5)]">{sl.text}</div>
               </button>
             );
           })}
@@ -336,11 +344,18 @@ export function ProjecaoTab() {
             onClear={() => proj.update({ logo: false, alert: null, countdownTo: null })} />
         </Card>
 
-        <div className="grid grid-cols-2 gap-2">
-          <Button onClick={() => proj.update({ text: null, nextText: null })}><Eraser size={14} /> Limpar Texto</Button>
-          <Button onClick={() => setBg(null)}><X size={14} /> Limpar Fundo</Button>
-          <Button variant={proj.blackout ? 'danger' : 'secondary'} onClick={() => proj.update({ blackout: !proj.blackout })}><MonitorOff size={14} /> Tela Preta</Button>
-          <Button variant={proj.logo ? 'primary' : 'secondary'} onClick={() => proj.update({ logo: !proj.logo })}><Tv size={14} /> Logo IBM</Button>
+        <div className="grid grid-cols-4 gap-2">
+          {([
+            ['Limpar texto', Eraser, false, () => proj.update({ text: null, nextText: null }), 'var(--muted)'],
+            ['Limpar fundo', X, false, () => setBg(null), 'var(--muted)'],
+            ['Tela preta', MonitorOff, proj.blackout, () => proj.update({ blackout: !proj.blackout }), 'var(--danger)'],
+            ['Logo IBM', Tv, proj.logo, () => proj.update({ logo: !proj.logo }), 'var(--accent)'],
+          ] as const).map(([label, Icon, on, fn, c]) => (
+            <button key={label} onClick={fn} aria-pressed={on} className="pressable flex flex-col items-center gap-1.5 rounded-xl border px-1 py-2.5 text-[11px] font-semibold transition-colors"
+              style={on ? { background: `color-mix(in oklab, ${c} 18%, var(--surface))`, borderColor: c, color: c } : { borderColor: 'var(--line)', background: 'var(--surface)' }}>
+              <Icon size={18} key={String(on)} className={on ? 'anim-pop' : 'text-muted'} />{label}
+            </button>
+          ))}
         </div>
 
         <Card className="space-y-2 p-3">
@@ -369,8 +384,8 @@ export function ProjecaoTab() {
 
         <Card className="space-y-2 p-3 text-xs">
           <SectionTitle>Automação com Iluminação</SectionTitle>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={autoLight} onChange={(e) => setAutoLight(e.target.checked)} /> Disparar a cena de luz vinculada à música (fade 3 s)</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={autoDim} onChange={(e) => setAutoDim(e.target.checked)} /> Reduzir a luz do palco em 70% ao exibir vídeo</label>
+          <label className="flex items-center gap-2"><input type="checkbox" className="accent-[var(--tab)]" checked={autoLight} onChange={(e) => setAutoLight(e.target.checked)} /> Disparar a cena de luz vinculada à música (fade 3 s)</label>
+          <label className="flex items-center gap-2"><input type="checkbox" className="accent-[var(--tab)]" checked={autoDim} onChange={(e) => setAutoDim(e.target.checked)} /> Reduzir a luz do palco em 70% ao exibir vídeo</label>
         </Card>
       </aside>
     </div>
@@ -380,11 +395,11 @@ export function ProjecaoTab() {
 function OutputPreview({ label, children, onOpen, opened }: { label: string; kind: string; children: React.ReactNode; onOpen: () => void; opened: boolean }) {
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-muted">
-        <span className="flex items-center gap-1">{opened && <span className="h-1.5 w-1.5 rounded-full bg-ok" />}{label}</span>
-        <button className="flex items-center gap-1 hover:text-fg" onClick={onOpen}><Monitor size={11} /> Abrir</button>
+      <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-muted">
+        <span className="flex items-center gap-1.5">{label}{opened && <span className="flex items-center gap-1 rounded-full bg-ok/15 px-1.5 py-px text-[10px] text-ok"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ok" />aberto</span>}</span>
+        <button className="pressable flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg" onClick={onOpen}><Monitor size={11} /> {opened ? 'Trazer' : 'Abrir'}</button>
       </div>
-      {children}
+      <div className="overflow-hidden rounded-lg ring-1 ring-line transition-shadow hover:ring-[color-mix(in_oklab,var(--tab)_50%,var(--line))]">{children}</div>
     </div>
   );
 }
@@ -392,7 +407,7 @@ function OutputPreview({ label, children, onOpen, opened }: { label: string; kin
 function LayerRow({ n, label, value, onClear }: { n: number; label: string; value?: string; onClear: () => void }) {
   return (
     <div className="flex items-center gap-2 py-1 text-xs">
-      <span className="flex h-5 w-5 items-center justify-center rounded bg-surface-3 text-[10px] font-bold">{n}</span>
+      <span className={cn('flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold transition-colors', value ? 'text-white' : 'bg-surface-3')} style={value ? { background: 'var(--tab)' } : undefined}>{n}</span>
       <span className="w-14 text-muted">{label}</span>
       <span className={cn('flex-1 truncate', value ? 'text-fg' : 'text-muted/50')}>{value ?? 'vazio'}</span>
       {value && <button className="text-muted hover:text-danger" onClick={onClear}><X size={13} /></button>}

@@ -15,11 +15,11 @@ export function ConfigTab() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 p-6 lg:grid-cols-2">
-        <h1 className="col-span-full text-xl font-bold">Configurações do Administrador</h1>
+        <div className="col-span-full"><h1 className="text-2xl font-bold">Configurações</h1><p className="text-sm text-muted">Conexões do app, nuvem, iluminação e as pessoas da equipe. Só administradores veem esta tela.</p></div>
 
-        <Card className="space-y-3 p-4">
+        <Card className="anim-enter space-y-3 p-5">
           <SectionTitle right={<Badge tone={wa.connection_status === 'connected' ? 'ok' : 'warn'}>{wa.connection_status === 'connected' ? 'Conectado' : 'Desconectado'}</Badge>}>
-            <span className="flex items-center gap-1.5"><MessageCircle size={13} /> ChatBot WhatsApp</span>
+            <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "color-mix(in oklab, var(--tab) 18%, transparent)", color: "var(--tab)" }}><MessageCircle size={15} /></span>ChatBot WhatsApp</span>
           </SectionTitle>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Instância (Evolution API)"><Input value={wa.instance_name} onChange={(e) => s.updateSettings('whatsapp', { instance_name: e.target.value })} /></Field>
@@ -32,17 +32,17 @@ export function ConfigTab() {
           </div>
         </Card>
 
-        <Card className="space-y-3 p-4">
+        <Card className="anim-enter space-y-3 p-5">
           <SectionTitle right={<Badge tone={tb.connected ? 'ok' : 'warn'}>{tb.connected ? 'Autenticado' : 'Não autenticado'}</Badge>}>
-            <span className="flex items-center gap-1.5"><HardDriveUpload size={13} /> Nuvem de fotos (TeraBox)</span>
+            <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "color-mix(in oklab, var(--tab) 18%, transparent)", color: "var(--tab)" }}><HardDriveUpload size={15} /></span>Nuvem de fotos (TeraBox)</span>
           </SectionTitle>
           <Field label="Pasta raiz compartilhada"><Input value={tb.root_share_url} onChange={(e) => s.updateSettings('terabox', { root_share_url: e.target.value })} /></Field>
           <Field label="E-mail da conta proprietária"><Input value={tb.account_email} onChange={(e) => s.updateSettings('terabox', { account_email: e.target.value })} placeholder="conta-da-igreja@..." /></Field>
           <p className="text-[11px] text-muted">Links compartilhados são somente leitura. Para criar pastas e enviar fotos é preciso autenticar a conta dona da pasta. <b>A integração de upload com o TeraBox ainda está pendente</b> (ver lista de pendências).</p>
         </Card>
 
-        <Card className="space-y-3 p-4">
-          <SectionTitle><span className="flex items-center gap-1.5"><Cloud size={13} /> Nuvem (Supabase) e serviço do bot</span></SectionTitle>
+        <Card className="anim-enter space-y-3 p-5">
+          <SectionTitle><span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "color-mix(in oklab, var(--tab) 18%, transparent)", color: "var(--tab)" }}><Cloud size={15} /></span>Nuvem (Supabase) e serviço do bot</span></SectionTitle>
           <Field label="Supabase URL"><Input value={cloud.supabase_url} onChange={(e) => s.updateSettings('cloud', { supabase_url: e.target.value })} placeholder="https://xxxx.supabase.co" /></Field>
           <Field label="Supabase anon key"><Input type="password" value={cloud.supabase_anon_key} onChange={(e) => s.updateSettings('cloud', { supabase_anon_key: e.target.value })} /></Field>
           <Field label="URL do serviço do bot"><Input value={cloud.bot_url} onChange={(e) => s.updateSettings('cloud', { bot_url: e.target.value })} placeholder="https://bot.suaigreja.org" /></Field>
@@ -55,8 +55,8 @@ export function ConfigTab() {
           </div>
         </Card>
 
-        <Card className="space-y-3 p-4">
-          <SectionTitle><span className="flex items-center gap-1.5"><Lightbulb size={13} /> Saída DMX</span></SectionTitle>
+        <Card className="anim-enter space-y-3 p-5">
+          <SectionTitle><span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "color-mix(in oklab, var(--tab) 18%, transparent)", color: "var(--tab)" }}><Lightbulb size={15} /></span>Saída DMX</span></SectionTitle>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Protocolo">
               <Select value={dmx.output} onChange={(e) => s.updateSettings('dmx', { output: e.target.value as typeof dmx.output })}>
@@ -73,7 +73,7 @@ export function ConfigTab() {
 
         <Card className="col-span-full space-y-3 p-4">
           <SectionTitle right={<Button size="sm" onClick={() => setEditing({ id: uid('usr'), name: '', email: '', whatsapp_phone: '55', role: 'volunteer', ministry_ids: [], position_ids: [], created_at: new Date().toISOString() })}>+ Usuário</Button>}>
-            <span className="flex items-center gap-1.5"><Users size={13} /> Usuários e permissões</span>
+            <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "color-mix(in oklab, var(--tab) 18%, transparent)", color: "var(--tab)" }}><Users size={15} /></span>Usuários e permissões</span>
           </SectionTitle>
           <table className="w-full text-sm">
             <thead className="text-xs text-muted"><tr><th className="p-2 text-left">Nome</th><th className="text-left">WhatsApp</th><th className="text-left">Perfil</th><th className="text-left">Funções</th><th /></tr></thead>

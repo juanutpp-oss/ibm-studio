@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { CalendarDays, Camera, Lightbulb, MonitorPlay, Settings, SlidersVertical } from 'lucide-react';
 import { canRead, type TabKey } from '@ibm/core';
 import { currentUser, useAuth, useStudio } from '@ibm/data';
@@ -51,7 +51,7 @@ export function App() {
   const tabs: { key: MainTab; label: string; title: string; icon: typeof CalendarDays; ok: boolean; color: string }[] = [
     { key: 'escala', label: 'Escala', title: 'Escala e Cultos', icon: CalendarDays, ok: allowed('escala'), color: '#4f8cff' },
     { key: 'midia', label: 'Mídia', title: mediaSub === 'projecao' ? 'Projeção' : 'Fotografia', icon: MonitorPlay, ok: mediaAllowed, color: '#8b5cf6' },
-    { key: 'iluminacao', label: 'Luz', title: 'Iluminação', icon: Lightbulb, ok: allowed('iluminacao'), color: '#f59e0b' },
+    { key: 'iluminacao', label: 'Iluminação', title: 'Iluminação', icon: Lightbulb, ok: allowed('iluminacao'), color: '#f59e0b' },
     { key: 'som', label: 'Som', title: 'Som', icon: SlidersVertical, ok: allowed('som'), color: '#14b8a6' },
   ];
   const adminTab = { key: 'admin' as const, label: 'Ajustes', title: 'Configurações', icon: Settings, ok: allowed('admin'), color: '#94a3b8' };
@@ -63,48 +63,33 @@ export function App() {
     </EmptyState>
   );
 
-  const railButton = (t: typeof adminTab | (typeof tabs)[number], shortcut?: number) => {
-    const active = tab === t.key;
-    return (
-      <button key={t.key} onClick={() => setTab(t.key)} aria-current={active ? 'page' : undefined} title={`${t.title}${shortcut ? ` · Ctrl+${shortcut}` : ''}${t.ok ? '' : ' (sem permissão)'}`}
-        className={cn('pressable group flex w-full flex-col items-center gap-1 py-1.5 text-[11px] font-semibold', !t.ok && 'opacity-40')} style={{ color: active ? t.color : 'var(--muted)' }}>
-        <span className="flex h-9 w-12 items-center justify-center rounded-xl transition-[background-color,transform] duration-300 group-hover:bg-surface-2"
-          style={active ? { background: `color-mix(in oklab, ${t.color} 20%, transparent)` } : undefined}>
-          <t.icon size={20} strokeWidth={active ? 2.4 : 2} />
-        </span>
-        <span className={cn('transition-colors', !active && 'group-hover:text-fg')}>{t.label}</span>
-      </button>
-    );
-  };
-
   return (
-    <div className="flex h-full" style={{ '--tab': current.color } as CSSProperties}>
-      <nav aria-label="Módulos" className="flex w-[76px] shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-3">
-        <div className="mb-3" title="IBM Studio · Igreja Batista Memorial"><LogoMark size={34} /></div>
-        {tabs.map((t, i) => railButton(t, i + 1))}
-        <div className="mt-auto w-full">{adminTab.ok && railButton(adminTab)}</div>
-      </nav>
-      <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-4 border-b px-4 transition-colors duration-300" style={{ background: tint(10), borderColor: tint(24, 'var(--line)') }}>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg text-white" style={{ background: 'var(--tab)' }}><current.icon size={17} /></span>
-          <div className="min-w-0 leading-tight">
-            <h1 key={current.title} className="anim-enter truncate text-[15px] font-bold">{current.title}</h1>
-            <div className="truncate text-[11px] text-muted">IBM Studio · Igreja Batista Memorial · Nova Friburgo</div>
-          </div>
+    <div className="flex h-full flex-col" style={{ '--tab': current.color } as CSSProperties}>
+      <header className="relative flex h-14 shrink-0 items-center gap-3 border-b px-3 transition-colors duration-300" style={{ background: tint(9), borderColor: tint(26, 'var(--line)') }}>
+        <div className="flex items-center gap-2 pr-1" title="IBM Studio · Igreja Batista Memorial · Nova Friburgo">
+          <LogoMark size={30} />
+          <div className="hidden leading-tight xl:block"><div className="text-sm font-bold">IBM Studio</div><div className="text-[10px] text-muted">Igreja Batista Memorial</div></div>
         </div>
+        <ModuleNav tabs={tabs} value={tab} onChange={setTab} />
         {tab === 'midia' && (
-          <Segmented size="sm" className="ml-2" value={mediaSub} onChange={setMediaSub} options={[
+          <Segmented size="sm" className="anim-enter" value={mediaSub} onChange={setMediaSub} options={[
             { value: 'projecao', label: <span className="flex items-center gap-1.5"><MonitorPlay size={13} />Projeção</span>, disabled: !allowed('projecao') },
             { value: 'fotografia', label: <span className="flex items-center gap-1.5"><Camera size={13} />Fotografia</span>, disabled: !allowed('fotografia') },
           ]} />
         )}
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-2.5">
           <LiveClock />
           <StatusBar />
           <NotificationBell />
+          {adminTab.ok && (
+            <button onClick={() => setTab('admin')} title="Configurações" aria-current={tab === 'admin' ? 'page' : undefined}
+              className={cn('pressable rounded-lg p-2 hover:bg-surface-2', tab === 'admin' ? 'text-fg' : 'text-muted hover:text-fg')} style={tab === 'admin' ? { background: tint(22, 'transparent') } : undefined}>
+              <Settings size={18} className={cn('transition-transform duration-500', tab === 'admin' && 'rotate-90')} />
+            </button>
+          )}
           <UserMenu />
         </div>
+        <span aria-hidden className="absolute inset-x-0 -bottom-px h-0.5 transition-colors duration-300" style={{ background: 'linear-gradient(90deg, transparent, var(--tab) 20%, var(--tab) 80%, transparent)', opacity: 0.55 }} />
       </header>
       <main key={tab === 'midia' ? mediaSub : tab} className="anim-enter min-h-0 flex-1">
         {tab === 'escala' && (allowed('escala') ? <EscalaTab /> : denied)}
@@ -114,9 +99,41 @@ export function App() {
         {tab === 'som' && (allowed('som') ? <SomTab /> : denied)}
         {tab === 'admin' && (allowed('admin') ? <ConfigTab /> : denied)}
       </main>
-      </div>
       <SongImportDropZone />
       <Toasts />
     </div>
+  );
+}
+
+type ModTab = { key: MainTab; label: string; title: string; icon: typeof CalendarDays; ok: boolean; color: string };
+/** Módulos no topo: a pílula colorida desliza até o módulo ativo. */
+function ModuleNav({ tabs, value, onChange }: { tabs: ModTab[]; value: MainTab; onChange: (t: MainTab) => void }) {
+  const box = useRef<HTMLElement>(null);
+  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
+  const idx = tabs.findIndex((t) => t.key === value);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => { const b = el.children[idx + 1] as HTMLElement | undefined; setPill(b ? { left: b.offsetLeft, width: b.offsetWidth } : null); };
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(el);
+    return () => ro.disconnect();
+  }, [idx]);
+  const active = tabs[idx];
+  return (
+    <nav ref={box} aria-label="Módulos" className="relative flex items-center gap-0.5 rounded-xl border border-line bg-bg/60 p-1">
+      <span aria-hidden className="pointer-events-none absolute top-1 bottom-1 rounded-lg transition-[left,width,background-color] duration-300 ease-[cubic-bezier(.16,1,.3,1)]"
+        style={pill && active ? { left: pill.left, width: pill.width, background: `color-mix(in oklab, ${active.color} 22%, var(--surface))`, boxShadow: `0 4px 14px -6px ${active.color}` } : { opacity: 0 }} />
+      {tabs.map((t, i) => {
+        const on = t.key === value;
+        return (
+          <button key={t.key} onClick={() => onChange(t.key)} aria-current={on ? 'page' : undefined} title={`${t.title} · Ctrl+${i + 1}${t.ok ? '' : ' (sem permissão)'}`}
+            className={cn('pressable relative flex h-8 items-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors', !t.ok && 'opacity-40', !on && 'text-muted hover:text-fg')}
+            style={on ? { color: t.color } : undefined}>
+            <t.icon size={16} strokeWidth={on ? 2.4 : 2} />{t.label}
+          </button>
+        );
+      })}
+    </nav>
   );
 }

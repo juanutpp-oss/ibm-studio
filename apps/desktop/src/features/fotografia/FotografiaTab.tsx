@@ -81,8 +81,9 @@ export function FotografiaTab() {
 
 function Step({ n, label, done, active }: { n: number; label: string; done: boolean; active: boolean }) {
   return (
-    <div className={cn('flex items-center gap-2 text-xs font-medium', active ? 'text-fg' : done ? 'text-ok' : 'text-muted')}>
-      <span className={cn('flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold', done ? 'bg-ok text-white' : active ? 'bg-accent text-white' : 'bg-surface-3')}>{done ? <Check size={11} /> : n}</span>
+    <div className={cn('flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-xs font-semibold transition-colors', active ? 'text-fg' : done ? 'text-ok' : 'text-muted')}
+      style={active ? { background: 'color-mix(in oklab, var(--tab) 16%, transparent)' } : undefined}>
+      <span className={cn('flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold transition-colors', done ? 'bg-ok text-white' : active ? 'text-white' : 'bg-surface-3')} style={active && !done ? { background: 'var(--tab)' } : undefined}>{done ? <Check size={12} className="anim-pop" /> : n}</span>
       {label}
     </div>
   );

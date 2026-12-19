@@ -205,7 +205,7 @@ Ainda não:
 
 ## v0.7.0 — Visual do desktop (19/12/2026)
 Feito:
-- Barra lateral de módulos com cores (Escala azul, Mídia violeta, Luz âmbar, Som verde-água, Ajustes cinza). Atalhos Ctrl+1 a Ctrl+4.
+- Módulos com cores (Escala azul, Mídia violeta, Iluminação âmbar, Som verde-água, Ajustes cinza). Atalhos Ctrl+1 a Ctrl+4. (Na v0.8.0 a barra voltou para o topo.)
 - Cabeçalho tingido com a cor do módulo; Projeção/Fotografia viraram um seletor deslizante no cabeçalho.
 - Escala: eventos agrupados por mês, com bloco de data, "Hoje/Amanhã/em N dias", contagem com ícones e barra de funções escaladas.
 - Escala: cabeçalho do culto com data grande. "Importar músicas" foi para o rodapé da lista.
@@ -215,4 +215,16 @@ Feito:
 - Corrigido: a Escala do desktop também usava a data fixa 01/12/2026.
 
 Ainda não:
-- O interior de Projeção, Iluminação, Som, Fotografia e Configurações mantém o layout anterior; só herdou cores, botões e transições.
+
+## v0.8.0 — Inscrição em etapas e redesenho geral (19/12/2026)
+Feito:
+- Inscrição em 6 etapas, uma de cada vez: código de convite (6 casas, conferido na hora), nome, WhatsApp (com máscara), funções, e-mail e senha (mostrar/esconder e força), revisão com "Alterar". Termina com a tela "Conta criada".
+- Quem entra sem cadastro (tela "Falta só o código") usa as mesmas etapas, sem a de e-mail e senha.
+- Tela de entrar redesenhada; "Primeira vez aqui?" virou um cartão próprio.
+- Desktop: barra de módulos de volta ao topo, com pílula colorida que desliza; Ajustes no ícone de engrenagem.
+- Projeção: abas com ícone, tela vazia com atalhos, slides maiores com destaque "NO AR", botões grandes de Tela preta/Logo, selo "aberto" nas saídas.
+- Iluminação: cena ativa com brilho na cor dela. Som: painel da mesa com moldura. Fotografia: etapas mais visíveis. Configurações: cabeçalho e ícones por seção.
+- Base: campos com halo de foco, janelas com animação de entrada, títulos de seção sem caixa-alta, estados vazios com ícone.
+
+Ainda não testado:
+- O fluxo "Falta só o código" (conta sem cadastro) com o Supabase real; o de criar conta foi testado no servidor de teste.

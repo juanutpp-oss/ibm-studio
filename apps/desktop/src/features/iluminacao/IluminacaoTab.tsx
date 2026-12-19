@@ -34,7 +34,7 @@ export function IluminacaoTab() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
-        <Segmented value={view} onChange={setView} options={[{ value: 'live', label: 'Controle ao Vivo' }, { value: 'patch', label: 'Patch DMX' }]} />
+        <Segmented value={view} onChange={setView} options={[{ value: 'live', label: 'Controle ao vivo' }, { value: 'patch', label: 'Patch DMX' }]} />
         {live.isLive && live.item?.notes_lighting && <Badge tone="warn"><Lightbulb size={11} /> {live.item.title}: {live.item.notes_lighting}</Badge>}
         <div className="ml-auto flex items-center gap-2">
           {dmx.stageDim < 0.99 && <Badge tone="accent">Palco reduzido ({Math.round((1 - dmx.stageDim) * 100)}%) pela Projeção</Badge>}
@@ -75,8 +75,8 @@ function LiveBoard() {
           <div className="grid grid-cols-3 gap-2 xl:grid-cols-6">
             {s.scenes.map((sc) => (
               <button key={sc.id} onClick={() => triggerScene(sc.id)}
-                className={cn('relative flex h-24 flex-col justify-between overflow-hidden rounded-xl border p-3 text-left transition active:scale-95', dmx.activeSceneId === sc.id ? 'border-white ring-2 ring-white/60' : 'border-line hover:border-white/40')}
-                style={{ background: `linear-gradient(135deg, ${sc.color_tag}55, ${sc.color_tag}15)` }}>
+                className={cn('pressable relative flex h-24 flex-col justify-between overflow-hidden rounded-xl border p-3 text-left hover:-translate-y-0.5', dmx.activeSceneId === sc.id ? 'border-transparent' : 'border-line hover:border-white/30')}
+                style={{ background: `linear-gradient(135deg, ${sc.color_tag}${dmx.activeSceneId === sc.id ? '99' : '55'}, ${sc.color_tag}15)`, boxShadow: dmx.activeSceneId === sc.id ? `0 0 0 2px ${sc.color_tag}, 0 12px 30px -10px ${sc.color_tag}` : undefined }}>
                 <div className="flex items-start justify-between">
                   <span className="text-sm leading-tight font-semibold">{sc.name}</span>
                   {sc.shortcut_key && <Kbd>{sc.shortcut_key}</Kbd>}
