@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MonitorPlay, CheckCircle2, GripVertical, ListPlus, Plus, Wrench,
   AlertTriangle, BookOpen, Palette, Eraser, Film, Image as ImageIcon, Lightbulb, ListMusic, Monitor, MonitorOff, Music, Radio, Search,
-  Timer, Tv, Upload, X,
+  FileText, Loader2, Timer, Trash2, Tv, Upload, X,
 } from 'lucide-react';
 import { projectionSlides, formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
 import { itemsOfEvent, studioStore, useStudio } from '@ibm/data';
@@ -17,9 +17,10 @@ import { LyricsFixer, SongSearchPanel } from './SongTools';
 import { ThemesPanel, useActiveTheme } from './Themes';
 import { ArrangeButton, ArrangementDialog, AutoAdvance, HistoryList, useAutoAdvance, usePresenterPrefs, type HistoryEntry } from './Presenter';
 import { BibleBrowser, RelatedPanel, refToVerse, useBibleText, type VerseId } from './BibleSource';
+import { deleteDeck, listDecks, pdfToDeck, saveDeck, type PdfDeck } from './pdfDecks';
 
-interface Slide { label: string; text: string; reference?: string; footer?: string; kind: TextLayer['kind']; verse?: VerseId }
-type Source = { type: 'item'; id: string } | { type: 'song'; id: string } | { type: 'bible'; query: string; passage?: RelatedPassage } | null;
+interface Slide { label: string; text: string; reference?: string; footer?: string; kind: TextLayer['kind']; verse?: VerseId; image?: string }
+type Source = { type: 'item'; id: string } | { type: 'song'; id: string } | { type: 'pdf'; id: string } | { type: 'bible'; query: string; passage?: RelatedPassage } | null;
 
 const sourceTitle = (src: Extract<Source, { type: 'bible' }>) => {
   if (src.passage) return formatPassage(src.passage);
@@ -55,6 +56,10 @@ export function ProjecaoTab() {
   const [autoLight, setAutoLight] = useState(true);
   const [autoDim, setAutoDim] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pdfRef = useRef<HTMLInputElement>(null);
+  const [decks, setDecks] = useState<PdfDeck[]>([]);
+  const [pdfBusy, setPdfBusy] = useState<string | null>(null);
+  useEffect(() => { listDecks().then(setDecks).catch(() => {}); }, []);
   const eventId = s.activeEventId;
   const items = itemsOfEvent(s, eventId);
   const [lyricTheme, setLyricTheme] = useActiveTheme('lyric');
@@ -77,11 +82,13 @@ export function ProjecaoTab() {
   const slidesFor = (src: Source): Slide[] => {
     if (!src) return [];
     if (src.type === 'song') return songSlides(src.id);
+    if (src.type === 'pdf') return deckSlides(src.id);
     if (src.type === 'bible') return src.passage ? toSlides(passageVerses(bible, src.passage).map((v) => ({ ...v, bookIndex: src.passage!.bookIndex }))) : bibleSlides(src.query);
     const it = items.find((i) => i.id === src.id);
     if (!it) return [];
     if (it.type === 'song' && it.song_id) return songSlides(it.song_id);
     if (it.type === 'bible' && it.bible_ref) return bibleSlides(it.bible_ref);
+    if (it.media_url?.startsWith('pdf:')) return deckSlides(it.media_url.slice(4));
     return [{ label: it.type === 'media' ? 'Mídia' : 'Aviso', text: it.title, kind: 'notice' }];
   };
   function songSlides(id: string): Slide[] {
@@ -90,6 +97,10 @@ export function ProjecaoTab() {
     const footer = [song.title, song.artist].filter(Boolean).join(' — ');
     const body = projectionSlides(song).map((sl) => ({ label: sl.label, text: sl.text, footer, kind: 'lyric' as const }));
     return body.length && prefs.titleSlide ? [{ label: 'Título', text: [song.title, song.artist].filter(Boolean).join('\n'), kind: 'lyric' as const }, ...body] : body;
+  }
+  function deckSlides(id: string): Slide[] {
+    const d = decks.find((x) => x.id === id);
+    return d ? d.pages.map((img, i) => ({ label: `Página ${i + 1}`, text: '', image: img, footer: d.name, kind: 'notice' as const })) : [];
   }
   function bibleSlides(q: string): Slide[] {
     const ref = parseBibleRef(q);
@@ -106,7 +117,7 @@ export function ProjecaoTab() {
       };
     });
   }
-  const slides = useMemo(() => slidesFor(source), [source, s.songs, items, bible, prefs.titleSlide]); // eslint-disable-line react-hooks/exhaustive-deps
+  const slides = useMemo(() => slidesFor(source), [source, s.songs, items, bible, prefs.titleSlide, decks]); // eslint-disable-line react-hooks/exhaustive-deps
   const sourceKey = source ? JSON.stringify(source) : '';
   const sourceItem = source?.type === 'item' ? items.find((i) => i.id === source.id) : undefined;
   const sourceSongId = source?.type === 'song' ? source.id : sourceItem?.song_id;
@@ -130,7 +141,12 @@ export function ProjecaoTab() {
     setLiveIdx(i);
     setLiveVerse(sl.verse ?? null);
     if (played[played.length - 1]?.key !== key) setPlayed((h) => [...h.slice(-49), { key, title: titleOf(JSON.parse(key) as Source) || sl.label, at: Date.now() }]);
+    if (sl.image) {
+      proj.update({ media: { kind: 'image', url: sl.image, name: `${sl.footer ?? 'PDF'} · ${sl.label}`, deck: true }, text: null, nextText: null, blackout: false });
+      return;
+    }
     proj.update({
+      ...(proj.media?.deck ? { media: null } : {}),
       text: { text: sl.text, label: sl.label, reference: sl.reference, footer: sl.footer, kind: sl.kind },
       theme: themeFor(sl.kind),
       nextText: list[i + 1]?.text ?? null,
@@ -142,6 +158,7 @@ export function ProjecaoTab() {
     if (!src) return '';
     if (src.type === 'song') return s.songs.find((x) => x.id === src.id)?.title ?? '';
     if (src.type === 'bible') return sourceTitle(src);
+    if (src.type === 'pdf') return decks.find((d) => d.id === src.id)?.name ?? 'PDF';
     return items.find((i) => i.id === src.id)?.title ?? '';
   }
   // Apresentação automática
@@ -203,6 +220,20 @@ export function ProjecaoTab() {
   const outputs = useHardware((h) => h.outputsOpen);
   const open = (k: 'main' | 'stage' | 'lower') => { void openOutputWindow(k); useHardware.getState().set({ outputsOpen: { ...outputs, [k]: true } }); };
 
+  const onPdf = async (f?: File) => {
+    if (!f) return;
+    try {
+      setPdfBusy('Abrindo o PDF...');
+      const d = await pdfToDeck(f, (n, t) => setPdfBusy(`Preparando página ${n} de ${t}...`));
+      if (!d.pages.length) throw new Error('O PDF não tem páginas.');
+      await saveDeck(d);
+      setDecks((l) => [d, ...l]);
+      setSource({ type: 'pdf', id: d.id });
+      setFlash(`“${d.name}” pronto: ${d.pages.length} slides`);
+    } catch (e) {
+      setFlash(`Não consegui abrir o PDF: ${(e as Error).message}`);
+    } finally { setPdfBusy(null); }
+  };
   const onFiles = (files: FileList | null) => {
     if (!files) return;
     const added: MediaLayer[] = [];
@@ -326,7 +357,7 @@ export function ProjecaoTab() {
                     <div className={cn('flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold', isLive ? 'bg-danger/15 text-danger' : 'bg-surface-2 text-muted')}>
                       <span className="flex items-center gap-1.5"><span className="tabular flex h-4 min-w-4 items-center justify-center rounded bg-black/20 px-1 text-[10px]">{i + 1}</span>{sl.label}</span>{isLive && <span className="flex items-center gap-1"><Radio size={11} className="animate-pulse" />NO AR</span>}
                     </div>
-                    <div className="flex aspect-[16/7] items-center justify-center bg-[radial-gradient(ellipse_at_top,#173a6e,#0b1d3a_70%)] p-3 text-center text-sm leading-snug font-semibold whitespace-pre-line text-white [text-shadow:0_1px_3px_rgba(0,0,0,.5)]">{sl.text}</div>
+                    {sl.image ? <img src={sl.image} alt={sl.label} className="aspect-video w-full bg-black object-contain" /> : <div className="flex aspect-[16/7] items-center justify-center bg-[radial-gradient(ellipse_at_top,#173a6e,#0b1d3a_70%)] p-3 text-center text-sm leading-snug font-semibold whitespace-pre-line text-white [text-shadow:0_1px_3px_rgba(0,0,0,.5)]">{sl.text}</div>}
                   </button>
                   {sl.kind === 'bible' && sl.reference && (
                     <button className="absolute top-1 right-1 rounded-md bg-surface/90 p-1 text-muted opacity-0 shadow group-hover:opacity-100 hover:text-fg" title="Pôr este versículo no roteiro" aria-label={`Pôr ${sl.reference} no roteiro`}
@@ -337,7 +368,7 @@ export function ProjecaoTab() {
             })}
             {source && slides.length === 0 && sourceSongId && s.songs.find((x) => x.id === sourceSongId) && <LyricsFixer song={s.songs.find((x) => x.id === sourceSongId)!} />}
             {source && slides.length === 0 && !sourceSongId && <p className="col-span-full p-6 text-center text-sm text-muted">Nada para projetar neste item (verifique a referência ou a letra cadastrada).</p>}
-            {sourceItem?.type === 'media' && (
+            {sourceItem?.type === 'media' && !sourceItem.media_url?.startsWith('pdf:') && (
               <Card className="col-span-full flex items-center gap-3 p-3 text-sm">
                 <Film size={18} className="text-muted" /> Item de mídia: importe o vídeo em <b>Mídias</b> e clique em “Mostrar”. {autoDim && <Badge tone="warn">A luz do palco reduz 70% ao exibir vídeo</Badge>}
               </Card>
@@ -371,7 +402,21 @@ export function ProjecaoTab() {
             {panel === 'midias' && (
               <div className="space-y-3">
                 <input ref={fileRef} type="file" multiple accept="image/*,video/*" className="hidden" onChange={(e) => onFiles(e.target.files)} />
-                <Button size="sm" className="w-full justify-center" onClick={() => fileRef.current?.click()}><Upload size={14} /> Importar imagens / vídeos</Button>
+                <input ref={pdfRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { void onPdf(e.target.files?.[0]); e.target.value = ''; }} />
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Button size="sm" className="justify-center" onClick={() => fileRef.current?.click()}><Upload size={14} /> Imagens / vídeos</Button>
+                  <Button size="sm" className="justify-center" disabled={!!pdfBusy} onClick={() => pdfRef.current?.click()}>{pdfBusy ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} PDF em slides</Button>
+                </div>
+                {pdfBusy && <p className="px-1 text-[11px] text-muted">{pdfBusy}</p>}
+                {decks.length > 0 && <SectionTitle>Apresentações (PDF)</SectionTitle>}
+                {decks.map((d) => (
+                  <div key={d.id} className={cn('flex items-center gap-2 rounded-lg border p-1.5 text-xs', source?.type === 'pdf' && source.id === d.id ? 'border-[var(--tab)]' : 'border-line')}>
+                    <img src={d.pages[0]} alt="" className="h-9 w-16 shrink-0 rounded bg-black object-contain" />
+                    <button className="min-w-0 flex-1 text-left" onClick={() => setSource({ type: 'pdf', id: d.id })}><div className="truncate font-medium">{d.name}</div><div className="text-muted">{d.pages.length} páginas</div></button>
+                    <Button size="sm" variant="ghost" title="Pôr no roteiro" aria-label={`Pôr ${d.name} no roteiro`} onClick={() => addToRoteiro({ type: 'media', title: `Slides: ${d.name}`, media_url: `pdf:${d.id}`, duration_sec: 600 })}><ListPlus size={14} /></Button>
+                    <Button size="sm" variant="ghost" title="Excluir deste computador" aria-label={`Excluir ${d.name}`} onClick={() => { if (confirm(`Excluir “${d.name}” deste computador?`)) void deleteDeck(d.id).then(() => setDecks((l) => l.filter((x) => x.id !== d.id))); }}><Trash2 size={13} /></Button>
+                  </div>
+                ))}
                 <SectionTitle>Mídias</SectionTitle>
                 {media.map((m, i) => (
                   <div key={i} className="flex items-center gap-1.5 rounded-lg border border-line p-2 text-xs">

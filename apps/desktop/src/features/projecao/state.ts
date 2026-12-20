@@ -4,7 +4,7 @@ import { createBus } from '../../lib/bus';
 
 export type BgKind = 'color' | 'gradient' | 'image' | 'video';
 export interface BackgroundLayer { kind: BgKind; value: string; name: string } // value: cor, css gradient ou URL
-export interface MediaLayer { kind: 'image' | 'video'; url: string; name: string; withAudio?: boolean }
+export interface MediaLayer { kind: 'image' | 'video'; url: string; name: string; withAudio?: boolean; /** página de PDF (sai quando um texto vai ao ar) */ deck?: boolean }
 export interface TextLayer { text: string; label?: string; reference?: string; footer?: string; kind: 'lyric' | 'bible' | 'notice' }
 
 export interface ProjectionState {
