@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { CalendarDays, Camera, Lightbulb, MonitorPlay, Settings, SlidersVertical } from 'lucide-react';
+import { CalendarDays, Camera, Lightbulb, Radio, MonitorPlay, Settings, SlidersVertical } from 'lucide-react';
 import { canRead, type TabKey } from '@ibm/core';
 import { currentUser, useAuth, useStudio } from '@ibm/data';
 import { EmptyState, LoginScreen, LogoMark, Segmented, cn, tint } from '@ibm/ui';
@@ -12,6 +12,8 @@ import { LiveClock } from './components/LiveClock';
 import { EscalaTab } from './features/escala/EscalaTab';
 import { ProjecaoTab } from './features/projecao/ProjecaoTab';
 import { FotografiaTab } from './features/fotografia/FotografiaTab';
+import { TransmissaoTab } from './features/transmissao/TransmissaoTab';
+import { useBroadcast } from './features/transmissao/studio';
 import { IluminacaoTab } from './features/iluminacao/IluminacaoTab';
 import { SomTab } from './features/som/SomTab';
 import { ConfigTab } from './features/config/ConfigTab';
@@ -19,7 +21,7 @@ import { SongImportDropZone } from './components/SongImport';
 import { startDmxRuntime } from './features/iluminacao/runtime';
 
 type MainTab = 'escala' | 'midia' | 'iluminacao' | 'som' | 'admin';
-type MediaSub = 'projecao' | 'fotografia';
+type MediaSub = 'projecao' | 'transmissao' | 'fotografia';
 
 export function App() {
   const user = useStudio(currentUser);
@@ -47,10 +49,11 @@ export function App() {
 
   const allowed = (t: TabKey) => canRead(user.role, t);
   const mediaAllowed = allowed('projecao') || allowed('fotografia');
+  const recording = useBroadcast((x) => x.recording);
 
   const tabs: { key: MainTab; label: string; title: string; icon: typeof CalendarDays; ok: boolean; color: string }[] = [
     { key: 'escala', label: 'Escala', title: 'Escala e Cultos', icon: CalendarDays, ok: allowed('escala'), color: '#4f8cff' },
-    { key: 'midia', label: 'Mídia', title: mediaSub === 'projecao' ? 'Projeção' : 'Fotografia', icon: MonitorPlay, ok: mediaAllowed, color: '#8b5cf6' },
+    { key: 'midia', label: 'Mídia', title: { projecao: 'Projeção', transmissao: 'Transmissão', fotografia: 'Fotografia' }[mediaSub], icon: MonitorPlay, ok: mediaAllowed, color: '#8b5cf6' },
     { key: 'iluminacao', label: 'Iluminação', title: 'Iluminação', icon: Lightbulb, ok: allowed('iluminacao'), color: '#f59e0b' },
     { key: 'som', label: 'Som', title: 'Som', icon: SlidersVertical, ok: allowed('som'), color: '#14b8a6' },
   ];
@@ -74,6 +77,7 @@ export function App() {
         {tab === 'midia' && (
           <Segmented size="sm" className="anim-enter" value={mediaSub} onChange={setMediaSub} options={[
             { value: 'projecao', label: <span className="flex items-center gap-1.5"><MonitorPlay size={13} />Projeção</span>, disabled: !allowed('projecao') },
+            { value: 'transmissao', label: <span className="flex items-center gap-1.5"><Radio size={13} className={recording ? 'animate-pulse text-danger' : ''} />Transmissão</span>, disabled: !allowed('projecao') },
             { value: 'fotografia', label: <span className="flex items-center gap-1.5"><Camera size={13} />Fotografia</span>, disabled: !allowed('fotografia') },
           ]} />
         )}
@@ -94,6 +98,7 @@ export function App() {
       <main key={tab === 'midia' ? mediaSub : tab} className="anim-enter min-h-0 flex-1">
         {tab === 'escala' && (allowed('escala') ? <EscalaTab /> : denied)}
         {tab === 'midia' && mediaSub === 'projecao' && (allowed('projecao') ? <ProjecaoTab /> : denied)}
+        {tab === 'midia' && mediaSub === 'transmissao' && (allowed('projecao') ? <TransmissaoTab /> : denied)}
         {tab === 'midia' && mediaSub === 'fotografia' && (allowed('fotografia') ? <FotografiaTab /> : denied)}
         {tab === 'iluminacao' && (allowed('iluminacao') ? <IluminacaoTab /> : denied)}
         {tab === 'som' && (allowed('som') ? <SomTab /> : denied)}

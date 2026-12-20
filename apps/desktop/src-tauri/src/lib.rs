@@ -113,12 +113,48 @@ async fn tb_http(request: tauri::ipc::Request<'_>) -> Result<TbResponse, String>
     Ok(TbResponse { status, body })
 }
 
+fn rec_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    use tauri::Manager;
+    let base = app.path().video_dir().or_else(|_| app.path().document_dir()).map_err(|e| e.to_string())?;
+    Ok(base.join("IBM Studio"))
+}
+
+/// Cria o arquivo da gravação em Vídeos\IBM Studio e devolve o caminho.
+#[tauri::command]
+fn rec_open(app: tauri::AppHandle, name: String) -> Result<String, String> {
+    let clean: String = name.chars().filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')).collect();
+    if clean.trim().is_empty() || clean.contains("..") {
+        return Err("nome inválido".into());
+    }
+    let dir = rec_dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(clean.trim());
+    std::fs::File::create(&path).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Acrescenta um pedaço da gravação (corpo cru) ao arquivo aberto por rec_open.
+#[tauri::command]
+fn rec_write(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    use base64::Engine;
+    use std::io::Write;
+    let b64 = request.headers().get("x-rec-path").ok_or("faltou x-rec-path")?.to_str().map_err(|e| e.to_string())?;
+    let path = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let path = std::path::PathBuf::from(path);
+    if path.parent() != Some(rec_dir(&app)?.as_path()) {
+        return Err("caminho fora da pasta de gravações".into());
+    }
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("corpo vazio".into()) };
+    let mut f = std::fs::OpenOptions::new().append(true).open(&path).map_err(|e| e.to_string())?;
+    f.write_all(bytes).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(AppState { artnet: Mutex::new(None) })
-        .invoke_handler(tauri::generate_handler![artnet_send, tcp_ping, tb_http])
+        .invoke_handler(tauri::generate_handler![artnet_send, tcp_ping, tb_http, rec_open, rec_write])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o IBM Studio");
 }

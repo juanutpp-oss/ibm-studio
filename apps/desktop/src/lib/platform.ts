@@ -109,3 +109,14 @@ export async function teraboxHttp(req: import('@ibm/data').TbRequest): Promise<{
   const { invoke: inv } = await import('@tauri-apps/api/core');
   return inv('tb_http', req.file?.bytes ?? new Uint8Array(0), { headers: { 'x-tb-meta': btoa(bin) } });
 }
+
+const b64utf8 = (s: string) => { const u = new TextEncoder().encode(s); let b = ''; for (const c of u) b += String.fromCharCode(c); return btoa(b); };
+/** Gravação direto no disco (Vídeos\IBM Studio). Devolve null fora do app instalado. */
+export async function recOpen(name: string): Promise<string | null> {
+  if (!isTauri()) return null;
+  return invoke<string>('rec_open', { name });
+}
+export async function recWrite(path: string, bytes: Uint8Array): Promise<void> {
+  const { invoke: inv } = await import('@tauri-apps/api/core');
+  await inv('rec_write', bytes, { headers: { 'x-rec-path': b64utf8(path) } });
+}
