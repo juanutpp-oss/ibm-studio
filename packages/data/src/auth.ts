@@ -83,6 +83,15 @@ function showRecovery(email: string | null) {
   useAuth.setState({ status: 'password_recovery', email, error: null });
 }
 
+export const CLOUD_TIMEOUT_MSG = 'Não consegui falar com a nuvem a tempo. Confira a internet deste computador, a data e a hora do Windows e se o antivírus ou o firewall não está bloqueando o IBM Studio. Depois clique em Entrar de novo.';
+/** Não deixa a tela presa em "Conectando à nuvem..." se a rede travar. */
+export function withTimeout<T>(p: Promise<T>, ms: number, msg = CLOUD_TIMEOUT_MSG): Promise<T> {
+  return new Promise<T>((res, rej) => {
+    const t = setTimeout(() => rej(new Error(msg)), ms);
+    p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); });
+  });
+}
+
 /** Ao recarregar, getSession e o evento SIGNED_IN chegam quase juntos: roda uma vez só. */
 function afterSignIn(c: AuthClient, email: string | null, remoteOpts: SupabaseRemoteOptions): Promise<void> {
   if (!inFlight) inFlight = doAfterSignIn(c, email, remoteOpts).finally(() => { inFlight = null; });
@@ -93,19 +102,20 @@ async function doAfterSignIn(c: AuthClient, email: string | null, remoteOpts: Su
   if (recovering) { showRecovery(email); return; }
   useAuth.setState({ status: 'loading', email, error: null });
   try {
-    const profileId = await resolveProfile(c);
+    const profileId = await withTimeout(resolveProfile(c), 25_000);
     if (!profileId) {
       useAuth.setState({ status: 'no_profile' });
       return;
     }
     const store = studioStore.getState();
     store.enterCloudMode();
-    await store.attachRemote(createSupabaseRemote(c as SupabaseClient, remoteOpts));
+    await withTimeout(store.attachRemote(createSupabaseRemote(c as SupabaseClient, remoteOpts)), 45_000);
     studioStore.getState().setCurrentUser(profileId);
     if (recovering) { showRecovery(email); return; } // o link de nova senha chegou durante o login
     useAuth.setState({ status: 'signed_in' });
   } catch (e) {
-    useAuth.setState({ status: 'signed_out', error: translateAuthError((e as Error).message) });
+    const msg = (e as Error).message;
+    useAuth.setState({ status: 'signed_out', error: msg === CLOUD_TIMEOUT_MSG ? msg : translateAuthError(msg) });
   }
 }
 
@@ -125,7 +135,13 @@ export async function initAuth(c: AuthClient | null, remoteOpts: SupabaseRemoteO
       if (event === 'SIGNED_IN' && session && useAuth.getState().status !== 'signed_in') void afterSignIn(c, session.user.email ?? null, remoteOpts);
     }, 0);
   });
-  const { data } = await c.auth.getSession();
+  let data: Awaited<ReturnType<AuthClient['auth']['getSession']>>['data'];
+  try {
+    ({ data } = await withTimeout(c.auth.getSession(), 20_000));
+  } catch (e) {
+    useAuth.setState({ status: 'signed_out', error: (e as Error).message });
+    return;
+  }
   if (recovering) showRecovery(data.session?.user.email ?? null);
   else if (data.session) await afterSignIn(c, data.session.user.email ?? null, remoteOpts);
   else useAuth.setState({ status: 'signed_out' });

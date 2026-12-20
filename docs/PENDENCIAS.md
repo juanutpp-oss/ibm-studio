@@ -299,6 +299,17 @@ Pendente (próximas etapas):
 - Anúncios rotativos dedicados, cifras para músicos, MIDI e atalhos configuráveis.
 - Quando a gravação sai em .webm (depende do WebView2), converter para .mp4 exige ffmpeg.
 
+## v0.12.1 — Tela escura ao abrir em PC novo (20/12/2026)
+
+Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tela escura. Não consegui reproduzir aqui
+(build de produção, APIs novas removidas, escala 125%, alto contraste: tudo abre o login).
+- Tela de diagnóstico em `index.html`: se o app quebrar ao iniciar (ou #root ficar vazio por 12 s) aparece a mensagem
+  com os erros + versão do WebView2, botões "Recarregar" e "Limpar dados deste PC e recarregar".
+- Error boundary em `main.tsx` mostra o erro no lugar da tela vazia.
+- Conexão com a nuvem com tempo-limite (sessão 20 s, perfil 25 s, sincronização 45 s) e mensagem clara.
+- pdf.js carregado só quando importa PDF (build "legacy", mais compatível).
+- **Pendente:** usuário instalar 0.12.1 no PC novo e mandar print se a tela de diagnóstico aparecer.
+
 ## v0.12.0 — Live direto sem OBS (20/12/2026)
 - Mídia › Transmissão › **Live direto (sem OBS)**:
   - destinos: YouTube (RTMP ou RTMPS), Facebook (RTMPS) ou outro servidor;

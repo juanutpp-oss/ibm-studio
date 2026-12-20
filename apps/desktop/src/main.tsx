@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/montserrat';
@@ -18,6 +18,14 @@ const outputMatch = /^#\/output\/(main|stage|lower)/.exec(location.hash);
 
 if (!outputMatch) void setupCloud();
 
+/** Se alguma tela quebrar, mostra o motivo (diagnóstico do index.html) em vez de ficar vazio. */
+class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(e: Error) { (window as unknown as { __ibmBootFail?: (m: string) => void }).__ibmBootFail?.(e.stack || e.message); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>{outputMatch ? <OutputWindow kind={outputMatch[1] as 'main' | 'stage' | 'lower'} /> : <App />}</StrictMode>,
+  <StrictMode><Boundary>{outputMatch ? <OutputWindow kind={outputMatch[1] as 'main' | 'stage' | 'lower'} /> : <App />}</Boundary></StrictMode>,
 );

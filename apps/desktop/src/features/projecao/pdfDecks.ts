@@ -1,8 +1,10 @@
 // PDF → slides: cada página vira uma imagem (JPEG) guardada neste computador (IndexedDB).
-import * as pdfjs from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+// pdf.js só carrega quando alguém importa um PDF (versão "legacy", compatível com WebView2 mais antigos).
+async function loadPdfjs() {
+  const [pdfjs, worker] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
+  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  return pdfjs;
+}
 
 export interface PdfDeck { id: string; name: string; pages: string[]; createdAt: number }
 
@@ -30,6 +32,7 @@ export const deleteDeck = (id: string) => tx('readwrite', (s) => s.delete(id));
 
 /** Renderiza as páginas em ~1920 px de largura (bom para telão Full HD). */
 export async function pdfToDeck(file: File, onPage?: (done: number, total: number) => void, width = 1920): Promise<PdfDeck> {
+  const pdfjs = await loadPdfjs();
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
   const doc = await task.promise;
   const pages: string[] = [];

@@ -5,8 +5,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>IBM Studio</title>
   </head>
-  <body>
+  <body style="background:#0b0f17;color:#e5e7eb;margin:0">
     <div id="root"></div>
+    <!-- Diagnóstico de inicialização (ES5 puro): se o app quebrar ou não aparecer, mostra o motivo em vez de uma tela vazia. -->
+    <script>
+      (function () {
+        var errs = [];
+        function add(m) { if (m && errs.length < 6) errs.push(String(m).slice(0, 400)); }
+        window.addEventListener('error', function (e) { add((e.message || 'Erro') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); if (e.target && e.target.src) add('Não carregou: ' + e.target.src); }, true);
+        window.addEventListener('unhandledrejection', function (e) { add(e.reason && (e.reason.stack || e.reason.message) || e.reason); });
+        window.__ibmBootFail = function (msg) { add(msg); show(); };
+        function esc(t) { return String(t).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+        function show() {
+          if (document.getElementById('ibm-boot')) return;
+          var ua = navigator.userAgent, m = /(Edg|Chrome)\/([\d.]+)/.exec(ua);
+          var d = document.createElement('div');
+          d.id = 'ibm-boot';
+          d.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:#0b0f17;color:#e5e7eb;font:14px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px');
+          d.innerHTML = '<div style="max-width:640px;width:100%;background:#111827;border:1px solid #334155;border-radius:16px;padding:24px">' +
+            '<div style="font-size:18px;font-weight:700;margin-bottom:6px">O IBM Studio não conseguiu abrir a tela</div>' +
+            '<div style="color:#94a3b8;margin-bottom:14px">Tire um print desta mensagem e mande para o suporte. Depois tente os botões abaixo.</div>' +
+            '<div style="background:#0b0f17;border-radius:10px;padding:12px;font:12px ui-monospace,monospace;white-space:pre-wrap;max-height:220px;overflow:auto">' +
+            esc(errs.length ? errs.join('\n\n') : 'Nenhum erro registrado: a tela não terminou de carregar.') +
+            '\n\nNavegador interno (WebView2): ' + esc(m ? m[1] + ' ' + m[2] : ua) + '</div>' +
+            '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">' +
+            '<button id="ibm-boot-reload" style="background:#4f8cff;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer">Recarregar</button>' +
+            '<button id="ibm-boot-reset" style="background:#1f2937;color:#e5e7eb;border:1px solid #334155;border-radius:10px;padding:10px 16px;cursor:pointer">Limpar dados deste PC e recarregar</button></div></div>';
+          document.body.appendChild(d);
+          document.getElementById('ibm-boot-reload').onclick = function () { location.reload(); };
+          document.getElementById('ibm-boot-reset').onclick = function () { if (confirm('Apagar os dados salvos neste computador (login, preferências, PDFs)? Os dados da nuvem não são apagados.')) { try { localStorage.clear(); sessionStorage.clear(); indexedDB.deleteDatabase('ibm-pdf-decks'); } catch (x) {} location.reload(); } };
+        }
+        // se em 12 s nada aparecer na tela, mostra o diagnóstico
+        setTimeout(function () { var r = document.getElementById('root'); if (!r || !r.firstChild) show(); }, 12000);
+        window.addEventListener('load', function () { setTimeout(function () { var r = document.getElementById('root'); if (errs.length && (!r || !r.firstChild)) show(); }, 1500); });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
