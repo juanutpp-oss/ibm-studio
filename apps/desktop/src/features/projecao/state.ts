@@ -16,6 +16,10 @@ export interface ProjectionState {
   alert: string | null;
   countdownTo: number | null; // epoch ms
   blackout: boolean;
+  /** Telão parado na última imagem (o palco continua acompanhando). */
+  frozen?: boolean;
+  /** Tira só o texto do telão, mantendo fundo e mídia. */
+  hideText?: boolean;
   stageTimer: { label: string; endsAt: number | null } | null;
   stageMessage: string | null;
   /** Tema aplicado ao texto no telão (vai junto para as janelas de saída). */

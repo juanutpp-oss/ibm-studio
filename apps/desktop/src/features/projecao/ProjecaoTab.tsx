@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MonitorPlay, CheckCircle2, GripVertical, ListPlus, Plus, Wrench,
   AlertTriangle, BookOpen, Palette, Eraser, Film, Image as ImageIcon, Lightbulb, ListMusic, Monitor, MonitorOff, Music, Radio, Search,
-  FileText, Loader2, Timer, Trash2, Tv, Upload, X,
+  EyeOff, FileText, Loader2, Snowflake, Timer, Trash2, Tv, Upload, X,
 } from 'lucide-react';
 import { projectionSlides, formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
 import { itemsOfEvent, studioStore, useStudio } from '@ibm/data';
@@ -212,6 +212,8 @@ export function ProjecaoTab() {
       else if (e.key.toLowerCase() === 'b') proj.update({ blackout: !proj.blackout });
       else if (e.key.toLowerCase() === 'l') proj.update({ logo: !proj.logo });
       else if (e.key.toLowerCase() === 'm') clearMedia();
+      else if (e.key.toLowerCase() === 'h') proj.update({ hideText: !proj.hideText });
+      else if (e.key.toLowerCase() === 'f') proj.update({ frozen: !proj.frozen });
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
@@ -335,7 +337,7 @@ export function ProjecaoTab() {
             {arrangeSong && <ArrangeButton onClick={() => setArranging(true)} />}
             {sourceSongId && <label className="flex items-center gap-1 text-[11px] whitespace-nowrap text-muted"><input type="checkbox" className="accent-[var(--tab)]" checked={prefs.titleSlide} onChange={(e) => setPrefs({ titleSlide: e.target.checked })} /> slide de título</label>}
             {isBibleContext && !showRelated && <Button size="sm" variant="ghost" onClick={() => setShowRelated(true)}>Passagens relacionadas</Button>}
-            {source && <div className="ml-auto flex items-center gap-1 text-[11px] text-muted"><Kbd>←</Kbd><Kbd>→</Kbd> slides <Kbd>Esc</Kbd> limpar <Kbd>B</Kbd> preto <Kbd>L</Kbd> logo</div>}
+            {source && <div className="ml-auto flex items-center gap-1 text-[11px] text-muted"><Kbd>←</Kbd><Kbd>→</Kbd> slides <Kbd>Esc</Kbd> limpar <Kbd>B</Kbd> preto <Kbd>H</Kbd> ocultar <Kbd>F</Kbd> congelar</div>}
           </div>
           <div key={sourceKey || 'vazio'} className="stagger grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto p-4 2xl:grid-cols-3">
             {!source && (
@@ -502,10 +504,12 @@ export function ProjecaoTab() {
             ))}
             {proj.nextText && <span className="inline-flex max-w-[260px] items-center gap-1 truncate rounded-full bg-surface-2 px-2 py-0.5 text-muted">Próximo: {proj.nextText.split('\n')[0]}</span>}
           </div>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-6 gap-1.5">
             {([
               ['Limpar texto', Eraser, false, () => proj.update({ text: null, nextText: null }), 'var(--muted)'],
               ['Limpar fundo', X, false, () => setBg(null), 'var(--muted)'],
+              ['Ocultar texto', EyeOff, !!proj.hideText, () => proj.update({ hideText: !proj.hideText }), 'var(--warn)'],
+              ['Congelar', Snowflake, !!proj.frozen, () => proj.update({ frozen: !proj.frozen }), '#38bdf8'],
               ['Tela preta', MonitorOff, proj.blackout, () => proj.update({ blackout: !proj.blackout }), 'var(--danger)'],
               ['Logo IBM', Tv, proj.logo, () => proj.update({ logo: !proj.logo }), 'var(--accent)'],
             ] as const).map(([label, Icon, on, fn, c]) => (

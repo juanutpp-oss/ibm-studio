@@ -117,7 +117,7 @@ function drawSource(ctx: CanvasRenderingContext2D, src: BroadcastSource, proj: P
         if (m) { const f = containFit(m.naturalWidth, m.naturalHeight, w, h); ctx.drawImage(m, x + f.dx, y + f.dy, f.dw, f.dh); }
       }
       const tx = proj.text;
-      if (!tx?.text) break;
+      if (!tx?.text || proj.hideText) break;
       const body = t?.style?.uppercase ? tx.text.toUpperCase() : tx.text;
       if (src.style === 'lower') {
         const bh = h * 0.3, by = y + h - bh - h * 0.04;

@@ -11,8 +11,13 @@ function useTick(ms = 500) {
 }
 
 /** Renderiza uma saída 1920×1080 escalada para caber no contêiner (preview ou janela fullscreen). */
-export function Stage({ kind, state, theme, className }: { kind: StageKind; state: ProjectionState; theme?: ProjectionTheme; className?: string }) {
+export function Stage({ kind, state: live, theme, className }: { kind: StageKind; state: ProjectionState; theme?: ProjectionTheme; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Congelar: telão e transmissão ficam na última imagem; o retorno de palco segue ao vivo.
+  const snap = useRef(live);
+  if (kind === 'stage' || !live.frozen) snap.current = live;
+  const frozenView = snap.current;
+  const state = kind === 'stage' ? live : frozenView.hideText ? { ...frozenView, text: null } : frozenView;
   const [scale, setScale] = useState(0.2);
   useEffect(() => {
     const el = ref.current;
@@ -95,7 +100,11 @@ function MainOutput({ state, theme: themeProp }: { state: ProjectionState; theme
         </div>
       )}
       {state.alert && (
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, background: '#dc2626', padding: '28px 60px', fontSize: 56, fontWeight: 800, textAlign: 'center' }}>{state.alert}</div>
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, background: '#dc2626', padding: '28px 0', fontSize: 56, fontWeight: 800, overflow: 'hidden', whiteSpace: 'nowrap' }}>
+          {state.alert.length > 45
+            ? <div style={{ display: 'inline-block', paddingLeft: '100%', animation: `ibm-marquee ${Math.max(10, state.alert.length * 0.28)}s linear infinite` }}>{state.alert}</div>
+            : <div style={{ textAlign: 'center', padding: '0 60px' }}>{state.alert}</div>}
+        </div>
       )}
       {state.blackout && <div style={{ ...fill, background: '#000' }} />}
     </div>

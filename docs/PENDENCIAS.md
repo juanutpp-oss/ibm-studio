@@ -261,3 +261,40 @@ Limites conhecidos:
 - Se falhar no teste real: anotar a mensagem (código errno). Suspeitos: servidor de envio (trocar para dm-c-all.terabox.com em Avançado), domínio da conta (terabox.com x 1024terabox.com), sessão vencida.
 - Sessão vence em alguns dias ou ao sair da conta no navegador: colar de novo.
 - O link "Abrir pasta" no fim do envio é um palpite de URL (não confirmado).
+
+## v0.11.0 — PDF, Transmissão e lacunas do Holyrics (20/12/2026)
+Referências recebidas do usuário (lidas como material de consulta, sem copiar código):
+- **Candeia** (app próprio do usuário, MIT, feito em "sala limpa"): a matriz de paridade dele (`docs/paridade.md`, Holyrics 2.30.0) foi usada como lista de funções.
+- **ChurchPresenter** (GPL-3, Kotlin): só a lista de funções. Copiar código obrigaria o IBM Studio a virar GPL.
+- **OBS Studio** (GPL-2): decidido com o usuário fazer um **estúdio próprio + controle do OBS instalado** (obs-websocket v5), sem embutir o código do OBS.
+- **PdfCraft**: são executáveis; a leitura de PDF foi feita com pdf.js (Apache-2.0).
+- Link do Google Drive: **não acessível** daqui (domínio bloqueado na rede desta sessão).
+
+Feito:
+- Projeção › Mídias › **PDF em slides**: cada página vira slide (1920 px), navega com as setas, entra no roteiro e fica salvo no computador (IndexedDB).
+- Mídia › **Transmissão**:
+  - cenas com fontes (câmera, tela do PC, letra/telão, imagem/logo, letreiro, cor) e posições prontas ou ajuste fino;
+  - prévia e programa com Corte (Enter) e Esmaecer (Espaço);
+  - mixer de áudio com medidor e mudo;
+  - **gravação do programa direto no disco** (Vídeos › IBM Studio), que continua mesmo trocando de menu;
+  - **controle do OBS**: conectar com senha, ver e trocar cenas, iniciar/parar live e gravação, e trocar a cena do OBS junto pelo mesmo nome.
+- Projeção: **Congelar** (F) e **Ocultar texto** (H, mantém fundo e mídia); o palco continua ao vivo. Alerta longo no telão agora **rola**.
+
+Testado só em navegador com aparelhos SIMULADOS e com um OBS falso (mesmo protocolo). **Falta testar no PC da igreja:**
+- câmera USB ou placa de captura;
+- mesa de som pela interface USB;
+- captura de tela no app instalado (WebView2);
+- OBS real;
+- gravação longa (1 h+);
+- desempenho com 2 câmeras.
+
+Pendente (próximas etapas):
+- Live direto do estúdio para YouTube/Facebook (RTMP) sem o OBS: precisa embutir o ffmpeg (executável separado, licença LGPL).
+- Hoje a live vai pelo OBS.
+- Arrastar fontes com o mouse na prévia; filtros (chroma key, correção de cor); áudio de vídeo/da tela no mixer; monitor de fone.
+- Prévia separada do ar na Projeção (hoje clicar no slide já projeta).
+- Controle remoto pelo celular na rede local, com pareamento (Candeia F8–F12).
+- Saída web transparente por URL para usar como fonte de navegador no OBS (Candeia E13).
+- Importar PPTX (precisa de conversor) e formatos nativos do Holyrics (proprietário, não verificado).
+- Anúncios rotativos dedicados, cifras para músicos, MIDI e atalhos configuráveis.
+- Quando a gravação sai em .webm (depende do WebView2), converter para .mp4 exige ffmpeg.
