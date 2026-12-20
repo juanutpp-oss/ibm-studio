@@ -9,3 +9,4 @@ apps/desktop/src-tauri/target
 apps/desktop/src-tauri/gen
 apps/*/public/bible
 assets/bible/xrefs.json
+crates/*/target
