@@ -301,6 +301,23 @@ Pendente (próximas etapas):
 
 ## ▶ Próxima sessão: seguir `docs/ANALISE-2026-12-20.md` — feito: acesso por área (v0.13). Próximo: "culto seguro".
 
+## v0.13.1 — Pacote "culto seguro" (21/12/2026)
+
+- **Congelar** guarda a imagem certa (antes o telão mudava mesmo congelado) — `Stage.tsx`.
+- **Atalhos seguros** (`lib/shortcuts.ts`): não disparam com Ctrl/Alt, tecla segurada, digitando, nem Espaço/Enter num botão focado.
+  **Tela preta da luz agora é Shift+B** (antes Espaço apagava a igreja sem querer).
+- **Luz automática**: a cena da música dispara quando o **1º slide entra no ar**, não ao clicar no item do roteiro.
+- **Telão fechado**: o app confere a cada 1,5 s se as janelas (telão/retorno/OBS) estão abertas; "aberto" e "NO AR" só aparecem
+  se for verdade, senão aparece "Telão fechado". **Escolha do monitor** em cada saída (quando há mais de uma tela).
+- **Projeção não perde o roteiro/slide ao trocar de módulo** (`lib/sticky.ts`; fica na memória até fechar o app).
+- **Vídeo com som não toca 2 vezes**: só a janela do telão tem som; miniaturas sempre mudas.
+- **F5 / Ctrl+R / fechar a janela** pedem confirmação se há gravação, live ou algo no telão (permissão `core:window:allow-destroy`).
+- **Contraste** dos botões cheios (azul/verde/vermelho ≥ 4,5:1) e cores de texto do tema claro.
+- **Celular**: não quebra com música apagada do repertório; tela "Algo deu errado · Recarregar" no lugar de tela branca;
+  **Desfazer** depois de confirmar/recusar escala; **Voltar do Android** fecha música/evento em vez de sair. Thiago na lista demo.
+- Não verificado no Windows real: diálogo ao fechar a janela (Tauri) e o seletor de monitor com 2 telas — testar no PC da igreja.
+- Ficou para depois: C8 (cabeçalho apertado em 1366 px), C11 (live/DMX com janela minimizada), barra "ao vivo" global.
+
 ## v0.13.0 — Acesso por área (21/12/2026)
 
 **Rodar antes:** `supabase/migrations/20261220000008_acesso_por_area.sql` no Supabase (testado num Postgres 16 local com

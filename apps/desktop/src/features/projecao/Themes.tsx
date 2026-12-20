@@ -92,7 +92,7 @@ export function ThemePreview({ theme, className, bible }: { theme: ProjectionThe
   const state: ProjectionState = bible
     ? { ...SAMPLE, theme, text: { text: 'Porque Deus amou o mundo de tal maneira…', reference: 'João 3:16 (TB)', kind: 'bible' } }
     : { ...SAMPLE, theme };
-  return <Stage kind="main" state={state} className={className} />;
+  return <Stage kind="main" state={state} className={className} preview />;
 }
 
 async function imageToDataUrl(file: File, max = 1600): Promise<string> {

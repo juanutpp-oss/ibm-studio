@@ -83,7 +83,7 @@ function Step({ n, label, done, active }: { n: number; label: string; done: bool
   return (
     <div className={cn('flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-xs font-semibold transition-colors', active ? 'text-fg' : done ? 'text-ok' : 'text-muted')}
       style={active ? { background: 'color-mix(in oklab, var(--tab) 16%, transparent)' } : undefined}>
-      <span className={cn('flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold transition-colors', done ? 'bg-ok text-white' : active ? 'text-white' : 'bg-surface-3')} style={active && !done ? { background: 'var(--tab)' } : undefined}>{done ? <Check size={12} className="anim-pop" /> : n}</span>
+      <span className={cn('flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold transition-colors', done ? 'bg-ok-solid text-white' : active ? 'text-white' : 'bg-surface-3')} style={active && !done ? { background: 'var(--tab)' } : undefined}>{done ? <Check size={12} className="anim-pop" /> : n}</span>
       {label}
     </div>
   );

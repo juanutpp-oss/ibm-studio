@@ -3,7 +3,8 @@ import { CalendarDays, Camera, Lightbulb, Radio, MonitorPlay, Settings, SlidersV
 import { canRead, type TabKey } from '@ibm/core';
 import { currentUser, useAuth, useStudio } from '@ibm/data';
 import { EmptyState, LoginScreen, LogoMark, PendingApproval, Segmented, cn, tint, useAccess } from '@ibm/ui';
-import { isTauri } from './lib/platform';
+import { isTauri, outputWindowsOpen } from './lib/platform';
+import { useHardware } from './lib/status';
 import { StatusBar } from './components/StatusBar';
 import { NotificationBell } from './components/NotificationBell';
 import { UserMenu } from './components/UserMenu';
@@ -14,6 +15,7 @@ import { ProjecaoTab } from './features/projecao/ProjecaoTab';
 import { FotografiaTab } from './features/fotografia/FotografiaTab';
 import { TransmissaoTab } from './features/transmissao/TransmissaoTab';
 import { useBroadcast } from './features/transmissao/studio';
+import { useProjection } from './features/projecao/state';
 import { IluminacaoTab } from './features/iluminacao/IluminacaoTab';
 import { SomTab } from './features/som/SomTab';
 import { ConfigTab } from './features/config/ConfigTab';
@@ -33,6 +35,44 @@ export function App() {
   const recording = useBroadcast((x) => x.recording);
   const access = useAccess();
   const visibleRef = useRef<MainTab[]>([]);
+  // Proteção do culto: F5 / Ctrl+R / fechar a janela pedem confirmação enquanto algo está no ar ou gravando.
+  useEffect(() => {
+    const busy = (): string | null => {
+      const b = useBroadcast.getState();
+      if (b.recording) return 'a gravação está rodando';
+      if (b.live !== 'off') return 'a transmissão ao vivo está rodando';
+      const p = useProjection.getState();
+      if (useHardware.getState().outputsOpen.main && (p.text || p.media) && !p.blackout) return 'há algo no telão';
+      return null;
+    };
+    const key = (e: KeyboardEvent) => {
+      const reload = e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r');
+      if (!reload) return;
+      const why = busy();
+      if (why && !confirm(`Recarregar agora? Atenção: ${why}.`)) e.preventDefault();
+    };
+    const unload = (e: BeforeUnloadEvent) => { if (busy()) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('beforeunload', unload);
+    let off: (() => void) | undefined;
+    if (isTauri()) {
+      void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().onCloseRequested((ev) => {
+        const why = busy();
+        if (why && !confirm(`Fechar o IBM Studio? Atenção: ${why}.`)) ev.preventDefault();
+      })).then((u) => { off = u; }).catch(() => {});
+    }
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('beforeunload', unload); off?.(); };
+  }, []);
+  // Confere a cada 1,5 s se as janelas do telão/retorno/OBS continuam abertas.
+  useEffect(() => {
+    const t = setInterval(() => {
+      void outputWindowsOpen().then((now) => {
+        const cur = useHardware.getState().outputsOpen;
+        if ((['main', 'stage', 'lower'] as const).some((k) => !!cur[k] !== now[k])) useHardware.getState().set({ outputsOpen: now });
+      }).catch(() => {});
+    }, 1500);
+    return () => clearInterval(t);
+  }, []);
   useEffect(() => startDmxRuntime(), []);
   // Ctrl+1…4 troca de módulo (registrado antes dos atalhos das abas, que não recebem esse evento).
   useEffect(() => {

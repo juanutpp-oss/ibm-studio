@@ -29,18 +29,19 @@ function relTime(iso: string) {
 const haptic = () => navigator.vibrate?.(8);
 
 /* ---------- Aviso rápido (toast) ---------- */
-type Toast = { id: number; text: string; tone: 'ok' | 'danger' | 'neutral' };
-const ToastCtx = createContext<(text: string, tone?: Toast['tone']) => void>(() => {});
+type ToastAction = { label: string; run: () => void };
+type Toast = { id: number; text: string; tone: 'ok' | 'danger' | 'neutral'; action?: ToastAction };
+const ToastCtx = createContext<(text: string, tone?: Toast['tone'], action?: ToastAction) => void>(() => {});
 const useToast = () => useContext(ToastCtx);
 
 function ToastHost({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const show = (text: string, tone: Toast['tone'] = 'ok') => {
+  const show = (text: string, tone: Toast['tone'] = 'ok', action?: ToastAction) => {
     clearTimeout(timer.current);
-    setToast({ id: Date.now(), text, tone });
+    setToast({ id: Date.now(), text, tone, action });
     haptic();
-    timer.current = setTimeout(() => setToast(null), 2600);
+    timer.current = setTimeout(() => setToast(null), action ? 6000 : 2600);
   };
   const Icon = toast?.tone === 'danger' ? XCircle : CheckCircle2;
   return (
@@ -49,6 +50,7 @@ function ToastHost({ children }: { children: ReactNode }) {
       {toast && (
         <div key={toast.id} role="status" className="fixed bottom-24 left-1/2 z-50 flex items-center whitespace-nowrap gap-2 rounded-full border border-line bg-surface px-4 py-2.5 text-sm font-medium shadow-[0_8px_30px_rgba(0,0,0,.35)]" style={{ animation: 'ibm-toast .3s cubic-bezier(.16,1,.3,1) both' }}>
           <Icon size={17} className={toast.tone === 'danger' ? 'text-danger' : toast.tone === 'ok' ? 'text-ok' : 'text-muted'} />{toast.text}
+          {toast.action && <button className="ml-1 rounded-full px-2 py-0.5 font-semibold text-[var(--accent)] underline-offset-2 hover:underline" onClick={() => { const a = toast.action!; setToast(null); a.run(); }}>{toast.action.label}</button>}
         </div>
       )}
     </ToastCtx.Provider>
@@ -71,6 +73,22 @@ export function MobileApp() {
   const authStatus = useAuth((a) => a.status);
   const touch = useRef<{ x: number; y: number; ok: boolean } | null>(null);
   const mainRef = useRef<HTMLElement>(null);
+  // Botão Voltar do Android / do navegador: fecha a música, depois o evento, em vez de sair do app.
+  const pushed = useRef(0), skipPop = useRef(false), songRef = useRef<ID | null>(null);
+  songRef.current = songId;
+  useEffect(() => {
+    const onPop = () => {
+      if (skipPop.current) { skipPop.current = false; return; }
+      if (pushed.current <= 0) return;
+      pushed.current--;
+      if (songRef.current) setSongId(null); else setEventId(null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const openEvent = (id: ID) => { history.pushState({ ibm: 'event' }, ''); pushed.current++; setEventId(id); };
+  const openSong = (id: ID) => { history.pushState({ ibm: 'song' }, ''); pushed.current++; setSongId(id); };
+  const goBack = () => { if (pushed.current > 0) history.back(); else if (songId) setSongId(null); else setEventId(null); };
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -91,6 +109,7 @@ export function MobileApp() {
     const from = TABS.findIndex((t) => t.key === tab), to = TABS.findIndex((t) => t.key === k);
     if (k === tab && !back) { mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     setDir(Math.sign(to - from));
+    if (pushed.current > 0) { skipPop.current = true; history.go(-pushed.current); pushed.current = 0; }
     setTab(k); setEventId(null); setSongId(null); haptic();
     mainRef.current?.scrollTo({ top: 0 });
   };
@@ -116,7 +135,7 @@ export function MobileApp() {
       <div className="mx-auto flex h-full max-w-xl flex-col" style={{ '--tab': color } as CSSProperties}>
         <header className="z-10 flex items-center gap-2 border-b px-3 py-2.5 transition-colors duration-300" style={{ background: tint(14), borderColor: tint(28, 'var(--line)') }}>
           {back
-            ? <button className="pressable -ml-1 rounded-full p-1.5 hover:bg-surface-2" onClick={() => (songId ? setSongId(null) : setEventId(null))} aria-label="Voltar"><ChevronLeft size={22} /></button>
+            ? <button className="pressable -ml-1 rounded-full p-1.5 hover:bg-surface-2" onClick={goBack} aria-label="Voltar"><ChevronLeft size={22} /></button>
             : <LogoMark size={28} />}
           <div className="min-w-0 flex-1">
             <h1 key={title} className="anim-enter truncate text-[17px] leading-tight font-bold">{title}</h1>
@@ -131,12 +150,12 @@ export function MobileApp() {
 
         <main ref={mainRef} className="flex-1 overflow-x-hidden overflow-y-auto p-3 pb-24" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
           <div key={songId ?? eventId ?? tab} className={back ? 'anim-enter-x' : dir ? 'anim-enter-x' : 'anim-enter'} style={{ '--from-x': back ? '24px' : `${dir * 20}px` } as CSSProperties}>
-            {songId ? <SongView id={songId} /> : eventId ? <EventDetail id={eventId} onSong={setSongId} /> : (
+            {songId ? <SongView id={songId} /> : eventId ? <EventDetail id={eventId} onSong={openSong} /> : (
               <>
-                {tab === 'minhas' && <MySchedules onOpen={setEventId} />}
-                {tab === 'eventos' && <EventsList onOpen={setEventId} />}
-                {tab === 'repertorio' && <SongsList onOpen={setSongId} />}
-                {tab === 'notificacoes' && <AvisosTab onOpen={setEventId} />}
+                {tab === 'minhas' && <MySchedules onOpen={openEvent} />}
+                {tab === 'eventos' && <EventsList onOpen={openEvent} />}
+                {tab === 'repertorio' && <SongsList onOpen={openSong} />}
+                {tab === 'notificacoes' && <AvisosTab onOpen={openEvent} />}
               </>
             )}
           </div>
@@ -178,7 +197,7 @@ function Login({ onDone }: { onDone: () => void }) {
       <div>
         <SectionTitle>Demonstração · entrar como</SectionTitle>
         <div className="stagger grid grid-cols-2 gap-2">
-          {users.filter((u) => ['usr_marcos', 'usr_ana', 'usr_felipe', 'usr_juliana'].includes(u.id)).map((u) => (
+          {users.filter((u) => ['usr_marcos', 'usr_ana', 'usr_felipe', 'usr_juliana', 'usr_thiago'].includes(u.id)).map((u) => (
             <button key={u.id} onClick={() => { setCurrentUser(u.id); onDone(); }} className="pressable flex items-center gap-2 rounded-xl border border-line bg-surface p-2.5 text-left hover:border-accent/50">
               <Avatar name={u.name} /><div className="min-w-0"><div className="truncate text-xs font-semibold">{u.name}</div><div className="truncate text-[10px] text-muted">{accessLabel(u, computeAccess(u, positions))}</div></div>
             </button>
@@ -227,7 +246,7 @@ function MySchedules({ onOpen }: { onOpen: (id: ID) => void }) {
   const [reason, setReason] = useState('');
   const [showPast, setShowPast] = useState(false);
   const today = todayISO();
-  const mine = s.schedules.filter((x) => x.user_id === user.id).map((x) => ({ sch: x, ev: s.events.find((e) => e.id === x.event_id)! })).filter((x) => x.ev).sort((a, b) => a.ev.date_time.localeCompare(b.ev.date_time));
+  const mine = s.schedules.filter((x) => x.user_id === user.id).map((x) => ({ sch: x, ev: s.events.find((e) => e.id === x.event_id) })).filter((x): x is { sch: typeof x.sch; ev: NonNullable<typeof x.ev> } => !!x.ev).sort((a, b) => a.ev.date_time.localeCompare(b.ev.date_time));
   const upcoming = mine.filter((x) => x.ev.date_time.slice(0, 10) >= today);
   const past = mine.filter((x) => x.ev.date_time.slice(0, 10) < today).reverse();
   const next = upcoming.find((x) => x.sch.status !== 'declined');
@@ -238,7 +257,8 @@ function MySchedules({ onOpen }: { onOpen: (id: ID) => void }) {
   const h = new Date().getHours();
   const greet = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
 
-  const confirm = (id: ID) => { s.respondSchedule(id, 'confirmed'); toast('Presença confirmada'); };
+  const undo = (id: ID): { label: string; run: () => void } => ({ label: 'Desfazer', run: () => { s.respondSchedule(id, 'pending'); toast('Resposta desfeita', 'neutral'); } });
+  const confirm = (id: ID) => { s.respondSchedule(id, 'confirmed'); toast('Presença confirmada', 'ok', undo(id)); };
   const answer = (e: ChurchEvent, st: AvailabilityStatus) => { s.setAvailability(e.id, user.id, st); toast(st === 'available' ? 'Disponibilidade enviada' : 'Resposta enviada', st === 'available' ? 'ok' : 'neutral'); };
 
   return (
@@ -365,7 +385,7 @@ function MySchedules({ onOpen }: { onOpen: (id: ID) => void }) {
       )}
 
       <Dialog open={!!declining} onClose={() => setDeclining(null)} title="Não poderei servir"
-        footer={<><Button onClick={() => setDeclining(null)}>Voltar</Button><Button variant="danger" onClick={() => { s.respondSchedule(declining!, 'declined', reason || undefined); setDeclining(null); setReason(''); toast('Escala recusada. O líder foi avisado.', 'danger'); }}>Recusar escala</Button></>}>
+        footer={<><Button onClick={() => setDeclining(null)}>Voltar</Button><Button variant="danger" onClick={() => { s.respondSchedule(declining!, 'declined', reason || undefined); setDeclining(null); setReason(''); toast('Escala recusada. O líder foi avisado.', 'danger', undo(declining!)); }}>Recusar escala</Button></>}>
         <Input autoFocus placeholder="Motivo (opcional) — o líder será avisado" value={reason} onChange={(e) => setReason(e.target.value)} />
       </Dialog>
     </div>
@@ -477,7 +497,13 @@ function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID) => void }) {
         {view === 'musicas' && (songs.length === 0 ? <Empty icon={<Music size={22} />} text="Nenhuma música no roteiro ainda." /> : (
           <div className="stagger space-y-2">
             {songs.map((it, i) => {
-              const song = s.songs.find((x) => x.id === it.song_id)!;
+              const song = s.songs.find((x) => x.id === it.song_id);
+              if (!song) return (
+                <Card key={it.id} className="flex items-center gap-3 p-3 opacity-70">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular" style={{ background: 'var(--surface-2)' }}>{i + 1}</span>
+                  <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{it.title || 'Música'}</div><div className="truncate text-xs text-muted">Esta música foi apagada do repertório</div></div>
+                </Card>
+              );
               return (
                 <button key={it.id} onClick={() => onSong(song.id)} className="pressable block w-full text-left">
                   <Card className="flex items-center gap-3 p-3">

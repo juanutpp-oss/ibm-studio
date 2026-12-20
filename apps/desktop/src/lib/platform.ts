@@ -16,11 +16,22 @@ const OUTPUT_TITLES: Record<OutputKind, string> = {
   lower: 'IBM Studio — Transmissão (Lower Third)',
 };
 
+const popups: Partial<Record<OutputKind, Window | null>> = {};
+
+/** Quais janelas de saída estão realmente abertas agora (para não mostrar "aberto" com a janela fechada). */
+export async function outputWindowsOpen(): Promise<Record<OutputKind, boolean>> {
+  const kinds: OutputKind[] = ['main', 'stage', 'lower'];
+  if (!isTauri()) return Object.fromEntries(kinds.map((k) => [k, !!popups[k] && !popups[k]!.closed])) as Record<OutputKind, boolean>;
+  const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+  const found = await Promise.all(kinds.map((k) => WebviewWindow.getByLabel(`output-${k}`)));
+  return Object.fromEntries(kinds.map((k, i) => [k, !!found[i]])) as Record<OutputKind, boolean>;
+}
+
 /** Abre uma saída de projeção. No Tauri: janela nativa (fullscreen no monitor escolhido). */
 export async function openOutputWindow(kind: OutputKind, monitorIndex?: number): Promise<void> {
   const url = `${location.pathname}#/output/${kind}`;
   if (!isTauri()) {
-    window.open(url, `ibm-output-${kind}`, 'popup,width=960,height=540');
+    popups[kind] = window.open(url, `ibm-output-${kind}`, 'popup,width=960,height=540');
     return;
   }
   const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');

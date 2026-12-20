@@ -75,9 +75,9 @@ function AreaPicker({ areas, value, onChange }: { areas: [string, string][]; val
         return (
           <button type="button" key={id} onClick={() => toggle(id)} aria-pressed={on}
             className={cn('pressable flex items-center gap-3 rounded-xl border p-3 text-left', on ? 'border-accent bg-accent/10' : 'border-line hover:border-accent/40')}>
-            <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', on ? 'bg-accent text-white' : 'bg-surface-2 text-muted')}><Icon size={19} /></span>
+            <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', on ? 'bg-accent-solid text-white' : 'bg-surface-2 text-muted')}><Icon size={19} /></span>
             <span className="min-w-0 flex-1"><span className="block text-base font-semibold">{areaLabel(id, name)}</span><span className="block text-xs text-muted">{meta?.desc ?? ''}</span></span>
-            <span className={cn('flex h-6 w-6 items-center justify-center rounded-full border', on ? 'border-accent bg-accent text-white' : 'border-line')}>{on && <Check size={14} />}</span>
+            <span className={cn('flex h-6 w-6 items-center justify-center rounded-full border', on ? 'border-accent bg-accent-solid text-white' : 'border-line')}>{on && <Check size={14} />}</span>
           </button>
         );
       })}

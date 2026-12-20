@@ -1,3 +1,4 @@
+import { shortcutOk } from '../../lib/shortcuts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MonitorPlay, CheckCircle2, GripVertical, ListPlus, Plus, Wrench,
@@ -9,7 +10,8 @@ import { itemsOfEvent, studioStore, useStudio } from '@ibm/data';
 import { Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON } from '@ibm/ui';
 import { Stage } from './Stage';
 import { BUILTIN_BACKGROUNDS, helloBus, useProjection, type BackgroundLayer, type MediaLayer, type TextLayer } from './state';
-import { openOutputWindow } from '../../lib/platform';
+import { listMonitors, openOutputWindow } from '../../lib/platform';
+import { useSticky } from '../../lib/sticky';
 import { useHardware } from '../../lib/status';
 import { setStageDim, triggerScene } from '../iluminacao/runtime';
 import { useLiturgyLive } from '../../components/LiveClock';
@@ -37,24 +39,24 @@ export function ProjecaoTab() {
   const [justAdded, setJustAdded] = useState<string | null>(null);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [overIdx, setOverIdx] = useState<number | null>(null);
-  const [quickText, setQuickText] = useState('');
-  const [quickKind, setQuickKind] = useState<'msg' | 'aviso'>('msg');
-  const [source, setSource] = useState<Source>(null);
-  const [liveKey, setLiveKey] = useState<string | null>(null);
-  const [liveIdx, setLiveIdx] = useState<number>(-1);
-  const [bibleQuery, setBibleQuery] = useState('jo 3 16');
+  const [quickText, setQuickText] = useSticky('proj.quickText', '');
+  const [quickKind, setQuickKind] = useSticky<'msg' | 'aviso'>('proj.quickKind', 'msg');
+  const [source, setSource] = useSticky<Source>('proj.source', null);
+  const [liveKey, setLiveKey] = useSticky<string | null>('proj.liveKey', null);
+  const [liveIdx, setLiveIdx] = useSticky<number>('proj.liveIdx', -1);
+  const [bibleQuery, setBibleQuery] = useSticky('proj.bibleQuery', 'jo 3 16');
   const [bibleId, setBibleId] = useState(() => localStorage.getItem('ibm.bible') || 'TB');
-  const [liveVerse, setLiveVerse] = useState<VerseId | null>(null);
+  const [liveVerse, setLiveVerse] = useSticky<VerseId | null>('proj.liveVerse', null);
   const [showRelated, setShowRelated] = useState(true);
-  const [history, setHistory] = useState<Extract<Source, { type: 'bible' }>[]>([]);
+  const [history, setHistory] = useSticky<Extract<Source, { type: 'bible' }>[]>('proj.history', []);
   const [prefs, setPrefs] = usePresenterPrefs();
-  const [autoRun, setAutoRun] = useState(false);
+  const [autoRun, setAutoRun] = useSticky('proj.autoRun', false);
   const [arranging, setArranging] = useState(false);
-  const [played, setPlayed] = useState<HistoryEntry[]>([]);
-  const [media, setMedia] = useState<MediaLayer[]>([]);
-  const [alertText, setAlertText] = useState('');
-  const [autoLight, setAutoLight] = useState(true);
-  const [autoDim, setAutoDim] = useState(true);
+  const [played, setPlayed] = useSticky<HistoryEntry[]>('proj.played', []);
+  const [media, setMedia] = useSticky<MediaLayer[]>('proj.media', []);
+  const [alertText, setAlertText] = useSticky('proj.alertText', '');
+  const [autoLight, setAutoLight] = useSticky('proj.autoLight', true);
+  const [autoDim, setAutoDim] = useSticky('proj.autoDim', true);
   const fileRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
   const [decks, setDecks] = useState<PdfDeck[]>([]);
@@ -124,10 +126,6 @@ export function ProjecaoTab() {
 
   function selectItem(it: ServiceItem) {
     setSource({ type: 'item', id: it.id });
-    if (autoLight && it.song_id) {
-      const sc = s.songs.find((x) => x.id === it.song_id)?.default_light_scene_id;
-      if (sc) triggerScene(sc, 3000);
-    }
   }
 
   function goSlide(i: number) {
@@ -137,6 +135,13 @@ export function ProjecaoTab() {
   }
   function putOnAir(key: string, list: Slide[], i: number) {
     const sl = list[i];
+    // Luz: só dispara quando o 1º slide da música entra NO AR (não ao clicar no item).
+    if (autoLight && i === 0 && key !== liveKey) {
+      const src = JSON.parse(key) as Source;
+      const songId = src?.type === 'song' ? src.id : src?.type === 'item' ? items.find((x) => x.id === src.id)?.song_id : undefined;
+      const sc = songId ? s.songs.find((x) => x.id === songId)?.default_light_scene_id : undefined;
+      if (sc) triggerScene(sc, 3000);
+    }
     setLiveKey(key);
     setLiveIdx(i);
     setLiveVerse(sl.verse ?? null);
@@ -203,7 +208,7 @@ export function ProjecaoTab() {
   // Atalhos de teclado
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,select')) return;
+      if (!shortcutOk(e)) return; // tecla segurada não pula vários slides; Ctrl+F não congela
       const onThis = liveKey === sourceKey;
       if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); goSlide(onThis ? liveIdx + 1 : 0); }
       else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); goSlide(onThis ? liveIdx - 1 : 0); }
@@ -220,7 +225,17 @@ export function ProjecaoTab() {
   });
 
   const outputs = useHardware((h) => h.outputsOpen);
-  const open = (k: 'main' | 'stage' | 'lower') => { void openOutputWindow(k); useHardware.getState().set({ outputsOpen: { ...outputs, [k]: true } }); };
+  const [monitors, setMonitors] = useState<{ name: string; width: number; height: number }[]>([]);
+  useEffect(() => { void listMonitors().then(setMonitors).catch(() => {}); }, []);
+  const monitorFor = (k: string): number | undefined => { const v = localStorage.getItem(`ibm-monitor-${k}`); return v === null ? undefined : Number(v); };
+  const open = (k: 'main' | 'stage' | 'lower') => { void openOutputWindow(k, monitorFor(k)); useHardware.getState().set({ outputsOpen: { ...outputs, [k]: true } }); };
+  const monitorPicker = (k: string) => monitors.length > 1 ? (
+    <select className="rounded bg-transparent text-[10px] text-muted hover:text-fg" title="Em qual tela abrir" defaultValue={monitorFor(k) ?? ''}
+      onChange={(e) => { if (e.target.value === '') localStorage.removeItem(`ibm-monitor-${k}`); else localStorage.setItem(`ibm-monitor-${k}`, e.target.value); }}>
+      <option value="">Tela auto</option>
+      {monitors.map((m, i) => <option key={i} value={i}>{`Tela ${i + 1} · ${m.width}×${m.height}`}</option>)}
+    </select>
+  ) : null;
 
   const onPdf = async (f?: File) => {
     if (!f) return;
@@ -300,7 +315,9 @@ export function ProjecaoTab() {
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface-2 text-muted"><Icon size={14} /></span>
                     <span className="flex-1 truncate">{it.title}</span>
                   </button>
-                  {isLive && <Badge tone="danger" className="mr-1"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-danger" />NO AR</Badge>}
+                  {isLive && (outputs.main
+                    ? <Badge tone="danger" className="mr-1"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-danger" />NO AR</Badge>
+                    : <Badge tone="warn" className="mr-1" title="O telão está fechado: o público não está vendo">Telão fechado</Badge>)}
                   {it.song_id && s.songs.find((x) => x.id === it.song_id)?.default_light_scene_id && <Lightbulb size={12} className="mr-1 text-amber-400" />}
                   <button className="mr-1 rounded p-1 text-muted opacity-0 group-hover:opacity-100 hover:text-danger" title="Tirar do roteiro" aria-label={`Tirar ${it.title} do roteiro`}
                     onClick={() => { if (confirm(`Tirar “${it.title}” do roteiro?`)) { s.removeServiceItem(it.id); if (selected) setSource(null); } }}><X size={13} /></button>
@@ -357,7 +374,9 @@ export function ProjecaoTab() {
                 <div key={i} className="group relative">
                   <button onClick={() => goSlide(i)} className={cn('pressable flex w-full flex-col overflow-hidden rounded-xl border text-left transition-[border-color,box-shadow,transform] hover:-translate-y-0.5', isLive ? 'border-danger shadow-[0_0_0_2px_var(--danger),0_10px_30px_-10px_var(--danger)]' : 'border-line hover:border-[color-mix(in_oklab,var(--tab)_60%,var(--line))] hover:shadow-[0_10px_24px_-14px_var(--tab)]')}>
                     <div className={cn('flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold', isLive ? 'bg-danger/15 text-danger' : 'bg-surface-2 text-muted')}>
-                      <span className="flex items-center gap-1.5"><span className="tabular flex h-4 min-w-4 items-center justify-center rounded bg-black/20 px-1 text-[10px]">{i + 1}</span>{sl.label}</span>{isLive && <span className="flex items-center gap-1"><Radio size={11} className="animate-pulse" />NO AR</span>}
+                      <span className="flex items-center gap-1.5"><span className="tabular flex h-4 min-w-4 items-center justify-center rounded bg-black/20 px-1 text-[10px]">{i + 1}</span>{sl.label}</span>{isLive && (outputs.main
+                        ? <span className="flex items-center gap-1"><Radio size={11} className="animate-pulse" />NO AR</span>
+                        : <span className="flex items-center gap-1 text-warn" title="Abra o telão principal (embaixo, à esquerda) para o público ver">Telão fechado</span>)}
                     </div>
                     {sl.image ? <img src={sl.image} alt={sl.label} className="aspect-video w-full bg-black object-contain" /> : <div className="flex aspect-[16/7] items-center justify-center bg-[radial-gradient(ellipse_at_top,#173a6e,#0b1d3a_70%)] p-3 text-center text-sm leading-snug font-semibold whitespace-pre-line text-white [text-shadow:0_1px_3px_rgba(0,0,0,.5)]">{sl.text}</div>}
                   </button>
@@ -469,7 +488,7 @@ export function ProjecaoTab() {
                 </Card>
                 <Card className="space-y-2 p-3 text-xs">
                   <SectionTitle>Automação com Iluminação</SectionTitle>
-                  <label className="flex items-center gap-2"><input type="checkbox" className="accent-[var(--tab)]" checked={autoLight} onChange={(e) => setAutoLight(e.target.checked)} /> Disparar a cena de luz vinculada à música (fade 3 s)</label>
+                  <label className="flex items-center gap-2"><input type="checkbox" className="accent-[var(--tab)]" checked={autoLight} onChange={(e) => setAutoLight(e.target.checked)} /> Ao pôr o 1º slide da música no ar, disparar a cena de luz dela (fade 3 s)</label>
                   <label className="flex items-center gap-2"><input type="checkbox" className="accent-[var(--tab)]" checked={autoDim} onChange={(e) => setAutoDim(e.target.checked)} /> Reduzir a luz do palco em 70% ao exibir vídeo</label>
                 </Card>
               </div>
@@ -480,14 +499,14 @@ export function ProjecaoTab() {
 
       {/* Embaixo: telões e ações */}
       <footer className="flex h-[188px] shrink-0 items-stretch gap-3 border-t border-line bg-surface/60 px-3 py-2.5">
-        <OutputPreview label="Telão principal" kind="main" onOpen={() => open('main')} opened={!!outputs.main} className="h-full">
-          <Stage kind="main" state={proj} theme={theme ?? undefined} className="aspect-video h-[136px]" />
+        <OutputPreview label="Telão principal" kind="main" onOpen={() => open('main')} opened={!!outputs.main} extra={monitorPicker('main')} className="h-full">
+          <Stage kind="main" state={proj} theme={theme ?? undefined} preview className="aspect-video h-[136px]" />
         </OutputPreview>
-        <OutputPreview label="Retorno de palco" kind="stage" onOpen={() => open('stage')} opened={!!outputs.stage} className="h-full">
-          <Stage kind="stage" state={proj} className="aspect-video h-[136px]" />
+        <OutputPreview label="Retorno de palco" kind="stage" onOpen={() => open('stage')} opened={!!outputs.stage} extra={monitorPicker('stage')} className="h-full">
+          <Stage kind="stage" state={proj} preview className="aspect-video h-[136px]" />
         </OutputPreview>
-        <OutputPreview label="Transmissão (OBS)" kind="lower" onOpen={() => open('lower')} opened={!!outputs.lower} className="h-full">
-          <Stage kind="lower" state={proj} className="aspect-video h-[136px] bg-[repeating-conic-gradient(#1f2937_0%_25%,#111827_0%_50%)] bg-[length:16px_16px]" />
+        <OutputPreview label="Transmissão (OBS)" kind="lower" onOpen={() => open('lower')} opened={!!outputs.lower} extra={monitorPicker('lower')} className="h-full">
+          <Stage kind="lower" state={proj} preview className="aspect-video h-[136px] bg-[repeating-conic-gradient(#1f2937_0%_25%,#111827_0%_50%)] bg-[length:16px_16px]" />
         </OutputPreview>
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
           <div className="flex min-w-0 flex-wrap gap-1.5 text-[11px]">
@@ -525,12 +544,12 @@ export function ProjecaoTab() {
   );
 }
 
-function OutputPreview({ label, children, onOpen, opened, className }: { label: string; kind: string; children: React.ReactNode; onOpen: () => void; opened: boolean; className?: string }) {
+function OutputPreview({ label, children, onOpen, opened, className, extra }: { label: string; kind: string; children: React.ReactNode; onOpen: () => void; opened: boolean; className?: string; extra?: React.ReactNode }) {
   return (
     <div className={cn('shrink-0', className)}>
       <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-muted">
         <span className="flex items-center gap-1.5">{label}{opened && <span className="flex items-center gap-1 rounded-full bg-ok/15 px-1.5 py-px text-[10px] text-ok"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ok" />aberto</span>}</span>
-        <button className="pressable flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg" onClick={onOpen}><Monitor size={11} /> {opened ? 'Trazer' : 'Abrir'}</button>
+        <span className="flex items-center gap-1">{extra}<button className="pressable flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg" onClick={onOpen}><Monitor size={11} /> {opened ? 'Trazer' : 'Abrir'}</button></span>
       </div>
       <div className="w-fit overflow-hidden rounded-lg ring-1 ring-line transition-shadow hover:ring-[color-mix(in_oklab,var(--tab)_50%,var(--line))]">{children}</div>
     </div>

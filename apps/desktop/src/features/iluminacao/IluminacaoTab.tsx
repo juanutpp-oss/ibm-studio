@@ -1,3 +1,4 @@
+import { shortcutOk } from '../../lib/shortcuts';
 import { useEffect, useRef, useState } from 'react';
 import { Lightbulb, Pause, Plus, Power, Save, Snowflake, Trash2, Zap } from 'lucide-react';
 import {
@@ -18,11 +19,11 @@ export function IluminacaoTab() {
   const scenes = useStudio((s) => s.scenes);
   const live = useLiturgyLive();
 
-  // Atalhos: Espaço = BLACKOUT, F1–F12 = cenas, Z = freeze
+  // Atalhos: Shift+B = BLACKOUT (nunca só o Espaço — era fácil apagar a igreja sem querer), F1–F12 = cenas, Z = freeze
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,select')) return;
-      if (e.code === 'Space') { e.preventDefault(); toggleBlackout(); return; }
+      if (e.shiftKey && e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey && !e.repeat && !(e.target as HTMLElement).closest('input,textarea,select')) { e.preventDefault(); toggleBlackout(); return; }
+      if (!shortcutOk(e)) return;
       if (e.key.toLowerCase() === 'z') { toggleFreeze(); return; }
       const sc = scenes.find((x) => x.shortcut_key && x.shortcut_key.toLowerCase() === e.key.toLowerCase());
       if (sc) { e.preventDefault(); triggerScene(sc.id); }
@@ -39,7 +40,7 @@ export function IluminacaoTab() {
         <div className="ml-auto flex items-center gap-2">
           {dmx.stageDim < 0.99 && <Badge tone="accent">Palco reduzido ({Math.round((1 - dmx.stageDim) * 100)}%) pela Projeção</Badge>}
           <Button variant={dmx.frozen ? 'primary' : 'secondary'} onClick={toggleFreeze}><Snowflake size={15} /> FREEZE <Kbd>Z</Kbd></Button>
-          <Button variant={dmx.blackout ? 'danger' : 'secondary'} className={cn(dmx.blackout && 'animate-pulse')} onClick={() => toggleBlackout()}><Power size={15} /> BLACKOUT <Kbd>Espaço</Kbd></Button>
+          <Button variant={dmx.blackout ? 'danger' : 'secondary'} className={cn(dmx.blackout && 'animate-pulse')} onClick={() => toggleBlackout()}><Power size={15} /> BLACKOUT <Kbd>Shift+B</Kbd></Button>
         </div>
       </div>
       {view === 'live' ? <LiveBoard /> : <PatchView />}

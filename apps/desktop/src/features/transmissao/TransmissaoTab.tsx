@@ -1,3 +1,4 @@
+import { shortcutOk } from '../../lib/shortcuts';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowUp, Camera, Circle, Eye, EyeOff, Image as ImageIcon, Layers, Mic, MicOff, Monitor, MonitorUp, Palette, Plus, Radio, Scissors,
@@ -66,7 +67,7 @@ export function TransmissaoTab() {
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,select')) return;
+      if (!shortcutOk(e)) return;
       if (e.key === 'Enter') { e.preventDefault(); doTake(0); } else if (e.key === ' ') { e.preventDefault(); doTake(); }
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);

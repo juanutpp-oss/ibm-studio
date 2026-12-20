@@ -11,12 +11,14 @@ function useTick(ms = 500) {
 }
 
 /** Renderiza uma saída 1920×1080 escalada para caber no contêiner (preview ou janela fullscreen). */
-export function Stage({ kind, state: live, theme, className }: { kind: StageKind; state: ProjectionState; theme?: ProjectionTheme; className?: string }) {
+/** `preview`: miniatura no painel do operador — sempre sem som (o som sai só da janela do telão). */
+export function Stage({ kind, state: live, theme, className, preview }: { kind: StageKind; state: ProjectionState; theme?: ProjectionTheme; className?: string; preview?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   // Congelar: telão e transmissão ficam na última imagem; o retorno de palco segue ao vivo.
+  // Só fundo/mídia/texto ficam parados; Tela preta, Logo, aviso, contagem e "ocultar texto" seguem sempre ao vivo.
   const snap = useRef(live);
   if (kind === 'stage' || !live.frozen) snap.current = live;
-  const frozenView = snap.current;
+  const frozenView = live.frozen ? { ...snap.current, blackout: live.blackout, logo: live.logo, alert: live.alert, countdownTo: live.countdownTo, hideText: live.hideText, theme: snap.current.theme } : live;
   const state = kind === 'stage' ? live : frozenView.hideText ? { ...frozenView, text: null } : frozenView;
   const [scale, setScale] = useState(0.2);
   useEffect(() => {
@@ -29,7 +31,7 @@ export function Stage({ kind, state: live, theme, className }: { kind: StageKind
   return (
     <div ref={ref} className={className} style={{ position: 'relative', overflow: 'hidden', background: kind === 'lower' ? 'transparent' : '#000' }}>
       <div style={{ width: 1920, height: 1080, transform: `scale(${scale})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }}>
-        {kind === 'main' && <MainOutput state={state} theme={theme} />}
+        {kind === 'main' && <MainOutput state={state} theme={theme} silent={!!preview} />}
         {kind === 'stage' && <StageOutput state={state} />}
         {kind === 'lower' && <LowerThirdOutput state={state} />}
       </div>
@@ -45,7 +47,7 @@ function FadeText({ children, k, style }: { children: React.ReactNode; k: string
   return <div style={{ ...style, transition: 'opacity 350ms ease, transform 350ms ease', opacity: visible ? 1 : 0, transform: visible ? 'none' : 'translateY(12px)' }}>{children}</div>;
 }
 
-function MainOutput({ state, theme: themeProp }: { state: ProjectionState; theme?: ProjectionTheme }) {
+function MainOutput({ state, theme: themeProp, silent }: { state: ProjectionState; theme?: ProjectionTheme; silent?: boolean }) {
   useTick(500);
   const theme = state.theme ?? themeProp;
   const st = theme?.style ?? {};
@@ -69,7 +71,7 @@ function MainOutput({ state, theme: themeProp }: { state: ProjectionState; theme
       {(bg?.kind === 'image' || bg?.kind === 'video' || theme?.bg_media_url) && !!st.bg_dim && <div style={{ ...fill, background: `rgba(0,0,0,${st.bg_dim})` }} />}
       {/* Camada 2 — Mídia */}
       {state.media && (state.media.kind === 'video'
-        ? <video key={state.media.url} src={state.media.url} autoPlay playsInline muted={!state.media.withAudio} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />
+        ? <video key={state.media.url} src={state.media.url} autoPlay playsInline muted={silent || !state.media.withAudio} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />
         : <img src={state.media.url} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />)}
       {/* Camada 3 — Texto */}
       {state.text && (
