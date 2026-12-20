@@ -4,8 +4,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { defaultScenes, type BroadcastScene, type BroadcastSource } from '@ibm/core';
 import { useProjection } from '../projecao/state';
-import { recOpen, recWrite, saveBlob } from '../../lib/platform';
-import { drawScene, OUT_H, OUT_W, recordingMime, startRecording } from './engine';
+import { liveStart, liveStop, liveWrite, onLiveStatus, recOpen, recWrite, saveBlob } from '../../lib/platform';
+import { drawScene, liveMime, OUT_H, OUT_W, recordingMime, startRecording } from './engine';
 
 interface BroadcastStore {
   scenes: BroadcastScene[];
@@ -18,6 +18,17 @@ interface BroadcastStore {
   obsFollow: boolean;
   recording: boolean;
   recStartedAt: number | null;
+  live: 'off' | 'starting' | 'on' | 'stopping';
+  liveStartedAt: number | null;
+  /** Última linha de estatística do ffmpeg / aviso. */
+  liveStats: string;
+  liveError: string | null;
+  /** Bytes esperando para subir (internet lenta quando cresce). */
+  liveBacklog: number;
+  liveEncoder: string;
+  liveServer: string;
+  liveKey: string;
+  liveKbps: number;
   /** Onde a última gravação foi salva / mensagem de erro. */
   recInfo: string | null;
   transition: { from: string; to: string; start: number; ms: number } | null;
@@ -31,12 +42,15 @@ export const useBroadcast = create<BroadcastStore>()(persist((set, get) => ({
   scenes: first, previewId: first[1].id, programId: first[0].id, fadeMs: 600,
   obsUrl: 'ws://127.0.0.1:4455', obsPassword: '', obsFollow: false,
   recording: false, recStartedAt: null, recInfo: null, transition: null,
+  live: 'off', liveStartedAt: null, liveStats: '', liveError: null, liveBacklog: 0, liveEncoder: '',
+  liveServer: 'rtmp://a.rtmp.youtube.com/live2', liveKey: '', liveKbps: 4500,
   set: (p) => set(p),
   updateScene: (id, fn) => set({ scenes: get().scenes.map((s) => (s.id === id ? fn(s) : s)) }),
   updateSource: (sceneId, srcId, p) => get().updateScene(sceneId, (sc) => ({ ...sc, sources: sc.sources.map((x) => (x.id === srcId ? { ...x, ...p } : x)) })),
 }), {
   name: 'ibm-broadcast',
-  partialize: ({ scenes, previewId, programId, fadeMs, obsUrl, obsFollow }) => ({ scenes, previewId, programId, fadeMs, obsUrl, obsFollow }),
+  // a chave da live fica só neste computador (localStorage), nunca vai para a nuvem
+  partialize: ({ scenes, previewId, programId, fadeMs, obsUrl, obsFollow, liveServer, liveKey, liveKbps }) => ({ scenes, previewId, programId, fadeMs, obsUrl, obsFollow, liveServer, liveKey, liveKbps }),
 }));
 
 // ---------- motor ----------
@@ -95,4 +109,53 @@ export async function toggleRecording() {
     else { void saveBlob(new Blob(mem, { type: recordingMime() }), name); b.set({ recInfo: `Gravação baixada: ${name}` }); }
   });
   b.set({ recording: true, recStartedAt: Date.now(), recInfo: null });
+}
+
+// ---------- live direta ----------
+let liveRec: MediaRecorder | null = null;
+let liveUnsub: (() => void) | null = null;
+const errorLine = (t: string) => /error|failed|refused|denied|invalid|unauthori|timed out|could not|cannot/i.test(t);
+
+export async function startLive() {
+  const b = useBroadcast.getState();
+  if (b.live !== 'off') return;
+  if (!b.liveKey.trim()) { b.set({ liveError: 'Cole a chave de transmissão (stream key) do YouTube ou do Facebook.' }); return; }
+  startStudio();
+  b.set({ live: 'starting', liveError: null, liveStats: 'Preparando o codificador de vídeo...', liveBacklog: 0 });
+  try {
+    liveUnsub?.();
+    liveUnsub = await onLiveStatus((e) => {
+      const s = useBroadcast.getState();
+      if (e.kind === 'stats') s.set({ liveStats: e.text });
+      else if (e.kind === 'log' && errorLine(e.text)) s.set({ liveError: e.text });
+      else if (e.kind === 'ended' && s.live !== 'off') {
+        liveRec?.state === 'recording' && liveRec.stop(); liveRec = null;
+        const ok = s.live === 'stopping';
+        s.set({ live: 'off', liveStartedAt: null, liveError: ok ? s.liveError : (s.liveError ?? `A live caiu (código ${e.text || '?'}). Confira a internet e a chave.`) });
+      }
+    });
+    const enc = await liveStart(b.liveServer, b.liveKey, b.liveKbps, 30);
+    let chain = Promise.resolve();
+    liveRec = startRecording(programCanvas, (chunk) => {
+      chain = chain.then(async () => {
+        const backlog = await liveWrite(new Uint8Array(await chunk.arrayBuffer()));
+        useBroadcast.getState().set({ liveBacklog: backlog });
+      }).catch((e) => useBroadcast.getState().set({ liveError: String(e) }));
+    }, () => {}, { mime: liveMime(), slice: 500, bps: Math.round(b.liveKbps * 1000 * 1.4) });
+    useBroadcast.getState().set({ live: 'on', liveStartedAt: Date.now(), liveEncoder: enc });
+  } catch (e) {
+    liveRec?.stop(); liveRec = null;
+    useBroadcast.getState().set({ live: 'off', liveError: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+export async function stopLive() {
+  const b = useBroadcast.getState();
+  if (b.live === 'off') return;
+  b.set({ live: 'stopping' });
+  if (liveRec?.state === 'recording') liveRec.stop();
+  liveRec = null;
+  await new Promise((r) => setTimeout(r, 700)); // último pedaço
+  await liveStop().catch(() => {});
+  useBroadcast.getState().set({ live: 'off', liveStartedAt: null, liveBacklog: 0 });
 }

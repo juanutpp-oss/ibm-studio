@@ -120,3 +120,20 @@ export async function recWrite(path: string, bytes: Uint8Array): Promise<void> {
   const { invoke: inv } = await import('@tauri-apps/api/core');
   await inv('rec_write', bytes, { headers: { 'x-rec-path': b64utf8(path) } });
 }
+
+// ---------- live direta (ffmpeg pelo backend Rust) ----------
+export interface LiveStatusEvent { kind: 'stats' | 'log' | 'ended'; text: string }
+export async function liveStart(server: string, key: string, kbps: number, fps: number): Promise<string> {
+  if (!isTauri()) throw new Error('A live direta funciona só no IBM Studio instalado no computador.');
+  return invoke<string>('live_start', { server, key, kbps, fps });
+}
+export async function liveWrite(bytes: Uint8Array): Promise<number> {
+  const { invoke: inv } = await import('@tauri-apps/api/core');
+  return inv<number>('live_write', bytes);
+}
+export async function liveStop(): Promise<void> { if (isTauri()) await invoke('live_stop'); }
+export async function onLiveStatus(cb: (e: LiveStatusEvent) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<LiveStatusEvent>('live-status', (e) => cb(e.payload));
+}

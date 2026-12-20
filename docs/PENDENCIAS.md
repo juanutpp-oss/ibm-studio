@@ -298,3 +298,27 @@ Pendente (próximas etapas):
 - Importar PPTX (precisa de conversor) e formatos nativos do Holyrics (proprietário, não verificado).
 - Anúncios rotativos dedicados, cifras para músicos, MIDI e atalhos configuráveis.
 - Quando a gravação sai em .webm (depende do WebView2), converter para .mp4 exige ffmpeg.
+
+## v0.12.0 — Live direto sem OBS (20/12/2026)
+- Mídia › Transmissão › **Live direto (sem OBS)**:
+  - destinos: YouTube (RTMP ou RTMPS), Facebook (RTMPS) ou outro servidor;
+  - basta a chave de transmissão, que fica salva só neste computador;
+  - 3 qualidades em 720p (2,5 / 4,5 / 6 Mbps);
+  - painel com tempo, envio (kb/s) e ritmo, e aviso de "internet não está dando conta";
+  - a live continua rodando se você trocar de menu, e fechar o app encerra a live sem deixar o ffmpeg rodando escondido.
+- Como funciona:
+  - o programa do estúdio vira pedaços WebM de 0,5 s, que vão ao backend Rust (`live_start` / `live_write` / `live_stop`, crate `ibm-native::live`);
+  - o **ffmpeg** converte para H.264 + AAC e envia em FLV para o servidor RTMP.
+- Codificador escolhido sozinho, testando de verdade na 1ª live: NVIDIA (nvenc) › Intel (qsv) › AMD (amf) › Windows (Media Foundation) › openh264. Quadro-chave a cada 2 s.
+- ffmpeg: build **LGPL** do BtbN (github.com/BtbN/FFmpeg-Builds), baixado pelo build do Windows e embutido no instalador (pasta `ffmpeg/`, com LICENSE.txt e LEIA-ME). O instalador fica maior (o ffmpeg.exe tem ~139 MB antes de comprimir).
+- Corrigido: sem microfone no mixer, a gravação/live não gerava nada (a saída de áudio vazia não produz amostras). Agora há uma fonte de silêncio sempre ligada.
+- Testado aqui:
+  - pedaços gerados pelo próprio app › pipeline Rust › servidor RTMP local: chegou H.264 + AAC (7 s);
+  - a tela da live com o backend simulado.
+- **Não testado:** YouTube/Facebook de verdade, internet da igreja e os codificadores de placa de vídeo (aqui só existe libx264, que NÃO vem no build LGPL).
+- Os endereços dos servidores RTMP do YouTube e do Facebook vêm da documentação pública: conferir no painel de live de cada um.
+- Próximos passos da live:
+  - escolher a resolução (1080p) e o codificador manualmente;
+  - transmitir para dois destinos ao mesmo tempo;
+  - reconectar sozinho se a internet cair;
+  - áudio de vídeos/da tela entrando no mixer.

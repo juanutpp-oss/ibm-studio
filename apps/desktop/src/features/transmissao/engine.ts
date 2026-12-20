@@ -149,7 +149,15 @@ let actx: AudioContext | null = null;
 let mixDest: MediaStreamAudioDestinationNode | null = null;
 export const audioInputs = new Map<string, AudioInput>();
 function audio() {
-  if (!actx) { actx = new AudioContext(); mixDest = actx.createMediaStreamDestination(); }
+  if (!actx) {
+    actx = new AudioContext();
+    mixDest = actx.createMediaStreamDestination();
+    // fonte de silêncio sempre ligada: sem ela, sem microfone, a saída não gera amostras e o gravador não solta nada
+    const silence = actx.createConstantSource();
+    silence.offset.value = 0;
+    silence.connect(mixDest);
+    silence.start();
+  }
   return { ctx: actx, dest: mixDest! };
 }
 export async function addAudioInput(deviceId: string, label: string): Promise<AudioInput> {
@@ -182,13 +190,18 @@ export function level(a: AudioInput): number {
 }
 
 // ---------- gravação ----------
-export function startRecording(canvas: HTMLCanvasElement, onChunk: (b: Blob) => void, onStop: () => void): MediaRecorder {
-  const { dest } = audio();
+export function startRecording(canvas: HTMLCanvasElement, onChunk: (b: Blob) => void, onStop: () => void, o: { mime?: string; slice?: number; bps?: number } = {}): MediaRecorder {
+  const { ctx, dest } = audio();
+  // sem nenhuma entrada de áudio o AudioContext nasce suspenso e o gravador fica esperando som:
+  // acordar aqui (o clique em Gravar/Iniciar live libera o áudio)
+  void ctx.resume();
   const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
-  const rec = new MediaRecorder(stream, { mimeType: recordingMime() || undefined, videoBitsPerSecond: 4_500_000 });
+  const rec = new MediaRecorder(stream, { mimeType: (o.mime ?? recordingMime()) || undefined, videoBitsPerSecond: o.bps ?? 4_500_000, audioBitsPerSecond: 192_000 });
   rec.ondataavailable = (e) => { if (e.data.size) onChunk(e.data); };
   rec.onstop = onStop;
-  rec.start(2000);
+  rec.start(o.slice ?? 2000);
   return rec;
 }
+/** Para a live: WebM (fácil de ler aos pedaços pelo ffmpeg). H.264 dentro do WebM pesa menos para converter. */
+export const liveMime = () => ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
 export const recordingMime = () => ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? '';

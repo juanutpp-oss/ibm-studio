@@ -6,7 +6,7 @@ import {
 import { LAYOUTS, moveSource, newSource, type BroadcastSource, type BroadcastSourceKind } from '@ibm/core';
 import { Badge, Button, Card, Input, SectionTitle, Select, Slider, cn } from '@ibm/ui';
 import { addAudioInput, audioInputs, ensureCamera, hasVideo, level, listDevices, removeAudioInput, startScreen, stopVideo, unlockDeviceLabels } from './engine';
-import { previewCanvas, programCanvas, setPreviewVisible, startStudio, take, toggleRecording, useBroadcast } from './studio';
+import { previewCanvas, programCanvas, setPreviewVisible, startLive, startStudio, stopLive, take, toggleRecording, useBroadcast } from './studio';
 import { obs, type ObsStatus } from './obs';
 
 const KIND: Record<BroadcastSourceKind, { label: string; icon: typeof Camera }> = {
@@ -87,7 +87,8 @@ export function TransmissaoTab() {
         </div>
         <div>
           <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-danger"><Radio size={13} className="animate-pulse" /> PROGRAMA · {b.scenes.find((s) => s.id === (b.transition?.to ?? b.programId))?.name}
-            {b.recording && <Badge tone="danger" className="ml-auto"><Circle size={8} className="fill-current" /> GRAVANDO {hms(Date.now() - (b.recStartedAt ?? Date.now()))}</Badge>}
+            {b.live === 'on' && <Badge tone="danger" className="ml-auto"><Radio size={10} /> AO VIVO {hms(Date.now() - (b.liveStartedAt ?? Date.now()))}</Badge>}
+            {b.recording && <Badge tone="danger" className={b.live === 'on' ? '' : 'ml-auto'}><Circle size={8} className="fill-current" /> GRAVANDO {hms(Date.now() - (b.recStartedAt ?? Date.now()))}</Badge>}
           </div>
           <Mount canvas={programCanvas} className="ring-2 ring-danger/70" />
         </div>
@@ -164,6 +165,7 @@ export function TransmissaoTab() {
 
         {/* Áudio, gravação e OBS */}
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+          <LiveCard />
           <Card className="space-y-2 p-3">
             <Button variant={b.recording ? 'danger' : 'primary'} className="w-full justify-center" onClick={() => void toggleRecording()}>{b.recording ? <><Square size={14} className="fill-current" /> Parar gravação</> : <><Circle size={14} className="fill-current" /> Gravar o programa</>}</Button>
             {b.recInfo && <p className="text-[11px] break-all text-muted">{b.recInfo}</p>}
@@ -235,6 +237,63 @@ function ObsPanel({ onError }: { onError: (e: unknown) => void }) {
         <label className="flex items-center gap-1.5 text-[11px]"><input type="checkbox" checked={b.obsFollow} onChange={(e) => b.set({ obsFollow: e.target.checked })} /> Trocar a cena do OBS junto (mesmo nome)</label>
         <Button size="sm" variant="ghost" onClick={() => obs.disconnect()}>Desconectar</Button>
       </>)}
+    </Card>
+  );
+}
+
+const DESTINOS = [
+  { id: 'yt', label: 'YouTube', url: 'rtmp://a.rtmp.youtube.com/live2' },
+  { id: 'yts', label: 'YouTube (seguro, RTMPS)', url: 'rtmps://a.rtmps.youtube.com:443/live2' },
+  { id: 'fb', label: 'Facebook', url: 'rtmps://live-api-s.facebook.com:443/rtmp/' },
+];
+const stat = (line: string, k: string) => new RegExp(`${k}=\\s*([^\\s]+)`).exec(line)?.[1];
+
+function LiveCard() {
+  const b = useBroadcast();
+  const [showKey, setShowKey] = useState(false);
+  const preset = DESTINOS.find((d) => d.url === b.liveServer)?.id ?? 'custom';
+  const on = b.live === 'on', busy = b.live === 'starting' || b.live === 'stopping';
+  const speed = parseFloat(stat(b.liveStats, 'speed') ?? '1');
+  const slow = on && (b.liveBacklog > 4_000_000 || (speed > 0 && speed < 0.93));
+  return (
+    <Card className={cn('space-y-2 p-3', on && 'ring-2 ring-danger/60')}>
+      <SectionTitle right={on ? <Badge tone="danger"><Radio size={11} className="animate-pulse" /> AO VIVO</Badge> : undefined}>
+        <span className="flex items-center gap-1.5"><Radio size={14} /> Live direto (sem OBS)</span>
+      </SectionTitle>
+      {!on && !busy && (<>
+        <Select className="h-8 text-xs" value={preset} onChange={(e) => { const d = DESTINOS.find((x) => x.id === e.target.value); b.set({ liveServer: d ? d.url : '' }); }}>
+          {DESTINOS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+          <option value="custom">Outro servidor (RTMP)</option>
+        </Select>
+        {preset === 'custom' && <Input className="h-8 text-xs" value={b.liveServer} onChange={(e) => b.set({ liveServer: e.target.value })} placeholder="rtmp://servidor/app" />}
+        <div className="flex gap-1">
+          <Input className="h-8 flex-1 text-xs" type={showKey ? 'text' : 'password'} value={b.liveKey} onChange={(e) => b.set({ liveKey: e.target.value })} placeholder="Chave de transmissão (stream key)" aria-label="Chave de transmissão" />
+          <Button size="sm" variant="ghost" onClick={() => setShowKey((v) => !v)} aria-label={showKey ? 'Esconder chave' : 'Mostrar chave'}>{showKey ? <EyeOff size={13} /> : <Eye size={13} />}</Button>
+        </div>
+        <Select className="h-8 text-xs" value={b.liveKbps} onChange={(e) => b.set({ liveKbps: +e.target.value })} aria-label="Qualidade">
+          <option value={2500}>720p · leve (2,5 Mbps de upload)</option>
+          <option value={4500}>720p · normal (4,5 Mbps)</option>
+          <option value={6000}>720p · alta (6 Mbps)</option>
+        </Select>
+      </>)}
+      {(on || busy) && (
+        <div className="space-y-1 text-[11px]">
+          <div className="grid grid-cols-3 gap-1 text-center">
+            <div className="rounded-md bg-surface-2 p-1"><div className="text-muted">tempo</div><b className="tabular">{on ? hms(Date.now() - (b.liveStartedAt ?? Date.now())) : '—'}</b></div>
+            <div className="rounded-md bg-surface-2 p-1"><div className="text-muted">envio</div><b className="tabular">{stat(b.liveStats, 'bitrate')?.replace('kbits/s', ' kb/s') ?? '—'}</b></div>
+            <div className="rounded-md bg-surface-2 p-1"><div className="text-muted">ritmo</div><b className={cn('tabular', slow && 'text-warn')}>{stat(b.liveStats, 'speed') ?? '—'}</b></div>
+          </div>
+          {slow && <p className="rounded-md bg-warn/10 p-1.5 text-warn">A internet não está dando conta. Escolha a qualidade “leve” na próxima live, ou feche outros usos da rede.</p>}
+          {b.live === 'starting' && <p className="text-muted">{b.liveStats}</p>}
+          {on && b.liveEncoder && <p className="text-muted">Codificador: {b.liveEncoder}</p>}
+        </div>
+      )}
+      <Button variant={on ? 'danger' : 'success'} className="w-full justify-center" disabled={busy}
+        onClick={() => { if (on) { if (confirm('Encerrar a live?')) void stopLive(); } else void startLive(); }}>
+        {busy ? (b.live === 'starting' ? 'Conectando...' : 'Encerrando...') : on ? <><Square size={13} className="fill-current" /> Encerrar live</> : <><Radio size={14} /> Iniciar live</>}
+      </Button>
+      {b.liveError && <p className="text-[11px] break-words text-danger">{b.liveError}</p>}
+      {!on && <p className="text-[10px] text-muted">A chave fica salva só neste computador. Ela está no painel de live do YouTube ou do Facebook (“chave de transmissão”).</p>}
     </Card>
   );
 }

@@ -1,0 +1,9 @@
+ffmpeg usado pela live direta do IBM Studio (Mídia › Transmissão).
+
+O instalador do Windows inclui o ffmpeg.exe desta pasta, baixado na hora do build de
+https://github.com/BtbN/FFmpeg-Builds (variante win64-lgpl).
+
+O ffmpeg é um programa separado, de terceiros, distribuído sob a licença LGPL
+(ver LICENSE.txt ao lado no instalador). O código-fonte do ffmpeg está em
+https://ffmpeg.org e https://github.com/FFmpeg/FFmpeg, e as receitas desse build em
+https://github.com/BtbN/FFmpeg-Builds.
