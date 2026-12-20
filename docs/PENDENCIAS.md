@@ -299,6 +299,8 @@ Pendente (próximas etapas):
 - Anúncios rotativos dedicados, cifras para músicos, MIDI e atalhos configuráveis.
 - Quando a gravação sai em .webm (depende do WebView2), converter para .mp4 exige ffmpeg.
 
+## ▶ Próxima sessão (21/12): ver `docs/ANALISE-2026-12-20.md` — análise de 5 agentes + acesso por área. Começar pelo funil por área e o pacote "culto seguro".
+
 ## v0.12.2 — Causa da tela escura corrigida (20/12/2026)
 
 A tela de diagnóstico da 0.12.1 mostrou "Minified React error #310" (mais hooks que no render anterior).
