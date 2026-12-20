@@ -2,11 +2,11 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import {
   Bell, CalendarCheck, CalendarDays, Cake, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, FolderOpen, Inbox, ListOrdered, MapPin, Moon, Music, Pencil, Plus, Sun, Users, X, XCircle,
 } from 'lucide-react';
-import { ROLE_LABELS, canWrite, formatDateBR, formatDateLong, pollTitle, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
+import { accessLabel, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, formatDateBR, formatDateLong, pollTitle, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
 import { currentUser, positionName, upcomingEvents, useAuth, useStudio } from '@ibm/data';
 import {
   AccountDialog, AvailabilityBadge, DriveCifras, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
-  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO,
+  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, TeamPanel, useAccess,
 } from '@ibm/ui';
 
 type Tab = 'minhas' | 'eventos' | 'repertorio' | 'notificacoes';
@@ -65,6 +65,8 @@ export function MobileApp() {
   const [songId, setSongId] = useState<ID | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const user = useStudio(currentUser);
+  const access = useAccess();
+  const tabsVisible = TABS.filter((t) => t.key !== 'repertorio' || access.supreme || access.areas.includes(MIN_LOUVOR));
   const unread = useStudio((s) => s.notifications.filter((n) => !n.read).length);
   const authStatus = useAuth((a) => a.status);
   const touch = useRef<{ x: number; y: number; ok: boolean } | null>(null);
@@ -102,9 +104,12 @@ export function MobileApp() {
     if (!s?.ok) return;
     const t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;
-    const i = TABS.findIndex((x) => x.key === tab) + (dx < 0 ? 1 : -1);
-    if (i >= 0 && i < TABS.length) go(TABS[i].key);
+    const i = tabsVisible.findIndex((x) => x.key === tab) + (dx < 0 ? 1 : -1);
+    if (i >= 0 && i < tabsVisible.length) go(tabsVisible[i].key);
   };
+
+  if (cloud && user.status === 'pending') return <PendingApproval name={user.name} />;
+  if (cloud && user.status === 'inactive') return <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted">Seu acesso ao IBM Studio está desligado. Fale com o líder da sua área ou com o Pastor.</div>;
 
   return (
     <ToastHost>
@@ -131,14 +136,14 @@ export function MobileApp() {
                 {tab === 'minhas' && <MySchedules onOpen={setEventId} />}
                 {tab === 'eventos' && <EventsList onOpen={setEventId} />}
                 {tab === 'repertorio' && <SongsList onOpen={setSongId} />}
-                {tab === 'notificacoes' && <Notifications onOpen={setEventId} />}
+                {tab === 'notificacoes' && <AvisosTab onOpen={setEventId} />}
               </>
             )}
           </div>
         </main>
 
         <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-xl grid-cols-4 border-t border-line bg-surface/95 backdrop-blur" aria-label="Abas">
-          {TABS.map(({ key, label, Icon, color: c }) => {
+          {tabsVisible.map(({ key, label, Icon, color: c }) => {
             const active = tab === key && !back;
             return (
               <button key={key} onClick={() => go(key)} aria-current={active ? 'page' : undefined} className="pressable relative flex flex-col items-center gap-1 pt-2 pb-1.5 text-[11px] font-semibold" style={{ color: active ? c : 'var(--muted)' }}>
@@ -158,6 +163,7 @@ export function MobileApp() {
 
 function Login({ onDone }: { onDone: () => void }) {
   const users = useStudio((s) => s.users);
+  const positions = useStudio((s) => s.positions);
   const setCurrentUser = useStudio((s) => s.setCurrentUser);
   return (
     <div className="mx-auto flex h-full max-w-sm flex-col justify-center gap-5 p-6">
@@ -172,9 +178,9 @@ function Login({ onDone }: { onDone: () => void }) {
       <div>
         <SectionTitle>Demonstração · entrar como</SectionTitle>
         <div className="stagger grid grid-cols-2 gap-2">
-          {users.filter((u) => ['usr_ana', 'usr_juliana', 'usr_pedro', 'usr_marcos'].includes(u.id)).map((u) => (
+          {users.filter((u) => ['usr_marcos', 'usr_ana', 'usr_felipe', 'usr_juliana'].includes(u.id)).map((u) => (
             <button key={u.id} onClick={() => { setCurrentUser(u.id); onDone(); }} className="pressable flex items-center gap-2 rounded-xl border border-line bg-surface p-2.5 text-left hover:border-accent/50">
-              <Avatar name={u.name} /><div className="min-w-0"><div className="truncate text-xs font-semibold">{u.name}</div><div className="truncate text-[10px] text-muted">{ROLE_LABELS[u.role]}</div></div>
+              <Avatar name={u.name} /><div className="min-w-0"><div className="truncate text-xs font-semibold">{u.name}</div><div className="truncate text-[10px] text-muted">{accessLabel(u, computeAccess(u, positions))}</div></div>
             </button>
           ))}
         </div>
@@ -213,6 +219,7 @@ function Empty({ icon, text }: { icon: ReactNode; text: string }) {
 
 /* ---------- Início ---------- */
 function MySchedules({ onOpen }: { onOpen: (id: ID) => void }) {
+  const access = useAccess();
   const s = useStudio((x) => x);
   const user = currentUser(s);
   const toast = useToast();
@@ -240,7 +247,7 @@ function MySchedules({ onOpen }: { onOpen: (id: ID) => void }) {
         <Avatar name={user.name} className="h-12 w-12 text-sm" />
         <div className="min-w-0">
           <div className="text-lg leading-tight font-bold">{greet}, {user.name.split(' ')[0]}!</div>
-          <div className="text-xs text-muted">{ROLE_LABELS[user.role]}{upcoming.length ? ` · ${upcoming.length} escala${upcoming.length > 1 ? 's' : ''} pela frente` : ''}</div>
+          <div className="text-xs text-muted">{accessLabel(user, access)}{upcoming.length ? ` · ${upcoming.length} escala${upcoming.length > 1 ? 's' : ''} pela frente` : ''}</div>
         </div>
       </div>
 
@@ -367,6 +374,7 @@ function MySchedules({ onOpen }: { onOpen: (id: ID) => void }) {
 
 /* ---------- Eventos ---------- */
 function EventsList({ onOpen }: { onOpen: (id: ID) => void }) {
+  const access = useAccess();
   const s = useStudio((x) => x);
   const user = currentUser(s);
   const [creating, setCreating] = useState(false);
@@ -409,7 +417,7 @@ function EventsList({ onOpen }: { onOpen: (id: ID) => void }) {
           </div>
         </Section>
       ))}
-      {canWrite(user.role, 'escala') && (
+      {canWrite(access, 'escala') && (
         <button onClick={() => setCreating(true)} className="pressable fixed right-4 bottom-24 z-10 flex h-12 items-center gap-2 rounded-full px-5 text-sm font-semibold text-white shadow-[0_8px_24px_-6px_var(--tab)]" style={{ background: 'var(--tab)' }} aria-label="Novo evento">
           <Plus size={20} /> Novo evento
         </button>
@@ -420,13 +428,14 @@ function EventsList({ onOpen }: { onOpen: (id: ID) => void }) {
 }
 
 function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID) => void }) {
+  const access = useAccess();
   const s = useStudio((x) => x);
   const user = currentUser(s);
   const toast = useToast();
   const ev = s.events.find((e) => e.id === id);
   const [view, setView] = useState<'escala' | 'ordem' | 'musicas'>('escala');
   if (!ev) return null;
-  const writable = canWrite(user.role, 'escala');
+  const writable = canWrite(access, 'escala');
   const songs = s.serviceItems.filter((i) => i.event_id === id && i.song_id).sort((a, b) => a.order_index - b.order_index);
   const my = s.availabilities.find((a) => a.event_id === id && a.user_id === user.id)?.status ?? 'uncertain';
   const answer = (st: AvailabilityStatus) => { s.setAvailability(id, user.id, st); toast(st === 'available' ? 'Você marcou: vou estar' : 'Você marcou: não posso', st === 'available' ? 'ok' : 'neutral'); };
@@ -488,7 +497,7 @@ function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID) => void }) {
 
 /* ---------- Repertório ---------- */
 function SongsList({ onOpen }: { onOpen: (id: ID) => void }) {
-  const user = useStudio(currentUser);
+  const access = useAccess();
   const [view, setView] = useState<'rep' | 'drive'>('rep');
   return (
     <div className="space-y-3">
@@ -497,20 +506,21 @@ function SongsList({ onOpen }: { onOpen: (id: ID) => void }) {
         { value: 'drive', label: <span className="inline-flex items-center gap-1.5"><FolderOpen size={14} />Drive de Cifras</span> },
       ]} />
       <div key={view} className="anim-enter">
-        {view === 'rep' ? <RepertoireList writable={canWrite(user.role, 'escala')} onOpen={onOpen} /> : <DriveCifras className="h-[70vh]" />}
+        {view === 'rep' ? <RepertoireList writable={canEditSongs(access)} onOpen={onOpen} /> : <DriveCifras className="h-[70vh]" />}
       </div>
     </div>
   );
 }
 
 function SongView({ id }: { id: ID }) {
+  const access = useAccess();
   const song = useStudio((s) => s.songs.find((x) => x.id === id));
   const user = useStudio(currentUser);
   const [editing, setEditing] = useState(false);
   if (!song) return <p className="text-sm text-muted">Música não encontrada.</p>;
   return (
     <div className="space-y-3">
-      {canWrite(user.role, 'escala') && <div className="flex justify-end"><Button size="sm" onClick={() => setEditing(true)}><Pencil size={13} /> Editar</Button></div>}
+      {canEditSongs(access) && <div className="flex justify-end"><Button size="sm" onClick={() => setEditing(true)}><Pencil size={13} /> Editar</Button></div>}
       <SongStudy key={song.id + (song.versions?.length ?? 0)} song={song} />
       {editing && <SongForm song={song} onClose={() => setEditing(false)} />}
     </div>
@@ -518,6 +528,23 @@ function SongView({ id }: { id: ID }) {
 }
 
 /* ---------- Avisos ---------- */
+/** Avisos; para Pastor/Admin/líderes também a Equipe (aprovar quem entrou). */
+function AvisosTab({ onOpen }: { onOpen: (id: ID) => void }) {
+  const access = useAccess();
+  const pending = useStudio((s) => s.users.filter((u) => u.status === 'pending').length);
+  const [view, setView] = useState<'avisos' | 'equipe'>(() => (pending ? 'equipe' : 'avisos'));
+  if (!access.supreme && !access.leads.length) return <Notifications onOpen={onOpen} />;
+  return (
+    <div className="space-y-3">
+      <Segmented value={view} onChange={setView} options={[
+        { value: 'avisos', label: 'Avisos' },
+        { value: 'equipe', label: <span className="inline-flex items-center gap-1.5">Equipe {pending > 0 && <Badge tone="warn">{pending}</Badge>}</span> },
+      ]} />
+      {view === 'avisos' ? <Notifications onOpen={onOpen} /> : <TeamPanel compact />}
+    </div>
+  );
+}
+
 function Notifications({ onOpen }: { onOpen: (id: ID) => void }) {
   const notifications = useStudio((s) => s.notifications);
   const markAllRead = useStudio((s) => s.markAllRead);

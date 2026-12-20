@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowLeft, ArrowRight, Check, Eye, EyeOff, KeyRound, Loader2, LogOut, Mail, MailCheck, Music, Phone, RefreshCw, ShieldAlert, Sparkles, Ticket, User,
+  ArrowLeft, ArrowRight, Camera, Check, Crown, Eye, EyeOff, KeyRound, Lightbulb, Loader2, LogOut, Mail, MailCheck, Music, Phone, RefreshCw, ShieldAlert, SlidersVertical, Sparkles, Ticket, User, Users,
 } from 'lucide-react';
 import { authActions, checkInviteCode, fetchPublicPositions, useAuth, type JoinData, type PublicPosition } from '@ibm/data';
 import { cn } from './cn';
@@ -9,7 +9,7 @@ import { LogoMark } from './Logo';
 
 type Mode = 'entrar' | 'criar' | 'esqueci';
 
-const EMPTY_JOIN: JoinData = { name: '', phone: '', code: '', positionIds: [] };
+const EMPTY_JOIN: JoinData = { name: '', phone: '', code: '', positionIds: [], leaderOf: [] };
 const digits = (s: string) => s.replace(/\D/g, '');
 /** (22) 99999-0000 enquanto a pessoa digita. */
 function maskPhone(v: string) {
@@ -47,33 +47,74 @@ function CodeInput({ value, onChange, invalid }: { value: string; onChange: (v: 
   );
 }
 
-/* ---------- Funções do ministério ---------- */
-function PositionPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+/* ---------- Áreas e funções do ministério ---------- */
+const AREA_META: Record<string, { label: string; desc: string; icon: typeof Music }> = {
+  min_louvor: { label: 'Louvor', desc: 'Ministro, vocal e instrumentos', icon: Music },
+  min_midia: { label: 'Mídia', desc: 'Projeção (data show), transmissão e fotografia', icon: Camera },
+  min_som: { label: 'Sonoplastia', desc: 'Mesa de som', icon: SlidersVertical },
+  min_luz: { label: 'Iluminação', desc: 'Luzes do palco', icon: Lightbulb },
+};
+const areaLabel = (id: string, fallback: string) => AREA_META[id]?.label ?? fallback;
+const AREA_ORDER = ['min_louvor', 'min_midia', 'min_som', 'min_luz'];
+
+function usePublicPositions() {
   const [positions, setPositions] = useState<PublicPosition[] | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => { fetchPublicPositions().then(setPositions).catch((e) => { setErr((e as Error).message); setPositions([]); }); }, []);
-  if (!positions) return <div className="flex items-center gap-2 py-6 text-sm text-muted"><Loader2 size={15} className="animate-spin" /> Carregando funções...</div>;
-  const groups = [...new Set(positions.map((p) => p.ministry_name))].sort((a, b) => (a === 'Louvor' ? -1 : b === 'Louvor' ? 1 : a.localeCompare(b)));
+  const areas = positions ? [...new Map(positions.map((p) => [p.ministry_id, p.ministry_name])).entries()]
+    .sort((a, b) => (AREA_ORDER.indexOf(a[0]) + 99) % 99 - (AREA_ORDER.indexOf(b[0]) + 99) % 99) : [];
+  return { positions, areas, err };
+}
+
+function AreaPicker({ areas, value, onChange }: { areas: [string, string][]; value: string[]; onChange: (v: string[]) => void }) {
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
   return (
-    <div className="max-h-[46vh] space-y-3 overflow-y-auto pr-1">
-      {err && <p className="text-xs text-danger">{err}</p>}
-      {groups.map((g) => (
-        <div key={g}>
-          <div className="mb-1.5 text-xs font-semibold text-muted">{g === 'Louvor' ? 'Ministério de Louvor' : g}</div>
-          <div className="stagger flex flex-wrap gap-1.5">
-            {positions.filter((p) => p.ministry_name === g).map((p) => {
-              const on = value.includes(p.id);
-              return (
-                <button type="button" key={p.id} onClick={() => toggle(p.id)} aria-pressed={on}
-                  className={cn('pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm', on ? 'border-accent bg-accent/15 font-semibold text-fg' : 'border-line text-muted hover:border-accent/40 hover:text-fg')}>
-                  {on && <Check size={14} className="anim-pop text-accent" />}{p.name}
-                </button>
-              );
-            })}
+    <div className="stagger grid gap-2">
+      {areas.map(([id, name]) => {
+        const on = value.includes(id), meta = AREA_META[id], Icon = meta?.icon ?? Users;
+        return (
+          <button type="button" key={id} onClick={() => toggle(id)} aria-pressed={on}
+            className={cn('pressable flex items-center gap-3 rounded-xl border p-3 text-left', on ? 'border-accent bg-accent/10' : 'border-line hover:border-accent/40')}>
+            <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', on ? 'bg-accent text-white' : 'bg-surface-2 text-muted')}><Icon size={19} /></span>
+            <span className="min-w-0 flex-1"><span className="block text-base font-semibold">{areaLabel(id, name)}</span><span className="block text-xs text-muted">{meta?.desc ?? ''}</span></span>
+            <span className={cn('flex h-6 w-6 items-center justify-center rounded-full border', on ? 'border-accent bg-accent text-white' : 'border-line')}>{on && <Check size={14} />}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function PositionPicker({ positions, areas, join, onChange }: { positions: PublicPosition[]; areas: string[]; join: JoinData; onChange: (p: Partial<JoinData>) => void }) {
+  const toggle = (id: string) => onChange({ positionIds: join.positionIds.includes(id) ? join.positionIds.filter((x) => x !== id) : [...join.positionIds, id] });
+  const leads = join.leaderOf ?? [];
+  const toggleLead = (id: string) => onChange({ leaderOf: leads.includes(id) ? leads.filter((x) => x !== id) : [...leads, id] });
+  return (
+    <div className="max-h-[50vh] space-y-4 overflow-y-auto pr-1">
+      {areas.map((a) => {
+        const list = positions.filter((p) => p.ministry_id === a);
+        return (
+          <div key={a}>
+            <div className="mb-1.5 text-xs font-semibold text-muted">{areaLabel(a, list[0]?.ministry_name ?? a)}</div>
+            <div className="stagger flex flex-wrap gap-1.5">
+              {list.map((p) => {
+                const on = join.positionIds.includes(p.id);
+                return (
+                  <button type="button" key={p.id} onClick={() => toggle(p.id)} aria-pressed={on}
+                    className={cn('pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm', on ? 'border-accent bg-accent/15 font-semibold text-fg' : 'border-line text-muted hover:border-accent/40 hover:text-fg')}>
+                    {on && <Check size={14} className="anim-pop text-accent" />}{p.name}
+                  </button>
+                );
+              })}
+              <button type="button" onClick={() => toggleLead(a)} aria-pressed={leads.includes(a)}
+                className={cn('pressable inline-flex items-center gap-1.5 rounded-full border border-dashed px-3 py-1.5 text-sm', leads.includes(a) ? 'border-warn bg-warn/15 font-semibold text-fg' : 'border-line text-muted hover:text-fg')}>
+                <Crown size={14} className={leads.includes(a) ? 'text-warn' : ''} /> Sou líder
+              </button>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
+      {leads.length > 0 && <p className="text-xs text-muted">A liderança é confirmada pelo Pastor depois que você entrar.</p>}
     </div>
   );
 }
@@ -91,18 +132,21 @@ function PasswordInput({ value, onChange, autoComplete, autoFocus, placeholder }
 }
 
 /* ---------- Inscrição em etapas ---------- */
-type StepKey = 'code' | 'name' | 'phone' | 'roles' | 'account' | 'review';
+type StepKey = 'code' | 'name' | 'phone' | 'areas' | 'roles' | 'account' | 'review';
 const STEP_META: Record<StepKey, { icon: typeof Ticket; title: (j: JoinData) => string; hint: string }> = {
   code: { icon: Ticket, title: () => 'Você recebeu um convite?', hint: 'Digite o código de 6 letras e números. Ele muda todo dia — peça o de hoje ao Pastor ou ao Líder.' },
   name: { icon: User, title: () => 'Como podemos te chamar?', hint: 'Seu nome e sobrenome, do jeito que a equipe te conhece.' },
   phone: { icon: Phone, title: (j) => `Prazer, ${j.name.trim().split(' ')[0] || 'irmão(ã)'}! Qual é o seu WhatsApp?`, hint: 'É por ele que chegam os avisos de escala e as enquetes do grupo.' },
-  roles: { icon: Music, title: () => 'O que você faz no ministério?', hint: 'Escolha uma ou mais funções. Dá para mudar depois.' },
+  areas: { icon: Users, title: () => 'Em qual área você atua?', hint: 'Pode marcar mais de uma. Você só vai ver no app as áreas que escolher.' },
+  roles: { icon: Music, title: () => 'E o que você faz em cada área?', hint: 'Escolha suas funções. Se for líder, toque em "Sou líder".' },
   account: { icon: Mail, title: () => 'Agora, seu acesso', hint: 'Com este e-mail e senha você entra no app e no site.' },
   review: { icon: Sparkles, title: () => 'Tudo certo?', hint: 'Confira antes de terminar.' },
 };
 
 function SignUpWizard({ withAccount, onCancel, onFinished }: { withAccount: boolean; onCancel?: () => void; onFinished?: () => void }) {
-  const steps: StepKey[] = withAccount ? ['code', 'name', 'phone', 'roles', 'account', 'review'] : ['code', 'name', 'phone', 'roles', 'review'];
+  const steps: StepKey[] = withAccount ? ['code', 'name', 'phone', 'areas', 'roles', 'account', 'review'] : ['code', 'name', 'phone', 'areas', 'roles', 'review'];
+  const pub = usePublicPositions();
+  const [areas, setAreas] = useState<string[]>([]);
   const [i, setI] = useState(0);
   const [dir, setDir] = useState(1);
   const [join, setJoin] = useState<JoinData>(EMPTY_JOIN);
@@ -119,7 +163,8 @@ function SignUpWizard({ withAccount, onCancel, onFinished }: { withAccount: bool
     code: join.code.length === 6,
     name: join.name.trim().split(/\s+/).length >= 2 || join.name.trim().length >= 3,
     phone: digits(join.phone).length >= 10,
-    roles: join.positionIds.length > 0,
+    areas: areas.length > 0,
+    roles: areas.length > 0 && areas.every((a) => (join.leaderOf ?? []).includes(a) || join.positionIds.some((p) => pub.positions?.find((x) => x.id === p)?.ministry_id === a)),
     account: /\S+@\S+\.\S+/.test(email) && password.length >= 6,
     review: true,
   };
@@ -129,7 +174,7 @@ function SignUpWizard({ withAccount, onCancel, onFinished }: { withAccount: bool
   const next = async () => {
     if (busy) return;
     if (!valid[step]) {
-      return fail({ code: 'O código tem 6 caracteres.', name: 'Escreva seu nome.', phone: 'Use DDD + número, ex.: (22) 99999-0000.', roles: 'Escolha pelo menos uma função.', account: 'Use um e-mail válido e senha com 6 caracteres ou mais.', review: '' }[step]);
+      return fail({ code: 'O código tem 6 caracteres.', name: 'Escreva seu nome.', phone: 'Use DDD + número, ex.: (22) 99999-0000.', areas: 'Escolha pelo menos uma área.', roles: 'Escolha pelo menos uma função em cada área marcada.', account: 'Use um e-mail válido e senha com 6 caracteres ou mais.', review: '' }[step]);
     }
     if (step === 'code') {
       setBusy(true);
@@ -162,7 +207,7 @@ function SignUpWizard({ withAccount, onCancel, onFinished }: { withAccount: bool
         <span className="anim-pop mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-ok/15 text-ok"><MailCheck size={30} /></span>
         <div>
           <h2 className="text-xl font-bold">Conta criada!</h2>
-          <p className="mt-1 text-sm text-muted">Enviamos um link para <b className="text-fg">{email}</b>. Abra o e-mail, toque no link para confirmar e depois entre aqui com sua senha.</p>
+          <p className="mt-1 text-sm text-muted">Enviamos um link para <b className="text-fg">{email}</b>. Abra o e-mail, toque no link para confirmar e depois entre aqui com sua senha. Em seguida o líder da sua área (ou o Pastor) aprova a sua entrada.</p>
         </div>
         <p className="text-xs text-muted">Não chegou? Olhe a caixa de spam ou “Promoções”.</p>
         <Button variant="primary" size="lg" className="w-full justify-center" onClick={onCancel}>Ir para “Entrar”</Button>
@@ -199,7 +244,12 @@ function SignUpWizard({ withAccount, onCancel, onFinished }: { withAccount: bool
             {step === 'code' && <CodeInput value={join.code} onChange={(code) => set({ code })} invalid={!!err} />}
             {step === 'name' && <Input autoFocus autoComplete="name" className="h-12 text-lg" value={join.name} onChange={(e) => set({ name: e.target.value })} placeholder="Nome e sobrenome" />}
             {step === 'phone' && <Input autoFocus type="tel" inputMode="tel" autoComplete="tel" className="h-12 text-lg tabular" value={join.phone} onChange={(e) => set({ phone: maskPhone(e.target.value) })} placeholder="(22) 99999-0000" />}
-            {step === 'roles' && <PositionPicker value={join.positionIds} onChange={(positionIds) => set({ positionIds })} />}
+            {step === 'areas' && (pub.positions ? <AreaPicker areas={pub.areas} value={areas} onChange={(v) => {
+              setErr(''); setAreas(v);
+              setJoin((j) => ({ ...j, positionIds: j.positionIds.filter((p) => v.includes(pub.positions!.find((x) => x.id === p)?.ministry_id ?? '')), leaderOf: (j.leaderOf ?? []).filter((m) => v.includes(m)) }));
+            }} /> : <div className="flex items-center gap-2 py-6 text-sm text-muted"><Loader2 size={15} className="animate-spin" /> Carregando áreas...</div>)}
+            {step === 'areas' && pub.err && <p className="text-xs text-danger">{pub.err}</p>}
+            {step === 'roles' && pub.positions && <PositionPicker positions={pub.positions} areas={areas} join={join} onChange={set} />}
             {step === 'account' && (
               <div className="space-y-3">
                 <Field label="E-mail"><Input autoFocus type="email" autoComplete="email" className="h-11 text-base" value={email} onChange={(e) => { setErr(''); setEmail(e.target.value); }} placeholder="seu@email.com" /></Field>
@@ -212,8 +262,10 @@ function SignUpWizard({ withAccount, onCancel, onFinished }: { withAccount: bool
             {step === 'review' && (
               <div className="divide-y divide-line rounded-xl border border-line">
                 {([
-                  ['Código', join.code, 0], ['Nome', join.name, 1], ['WhatsApp', join.phone, 2], ['Funções', `${join.positionIds.length} escolhida(s)`, 3],
-                  ...(withAccount ? [['E-mail', email, 4] as const] : []),
+                  ['Código', join.code, 0], ['Nome', join.name, 1], ['WhatsApp', join.phone, 2],
+                  ['Áreas', areas.map((a) => areaLabel(a, a)).join(', '), 3],
+                  ['Funções', [...join.positionIds.map((p) => pub.positions?.find((x) => x.id === p)?.name ?? p), ...(join.leaderOf ?? []).map((a) => `Líder de ${areaLabel(a, a)}`)].join(', '), 4],
+                  ...(withAccount ? [['E-mail', email, 5] as const] : []),
                 ] as const).map(([k, v, n]) => (
                   <button type="button" key={k} onClick={() => go(n)} className="pressable flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-surface-2">
                     <span className="w-20 text-xs text-muted">{k}</span><span className="min-w-0 flex-1 truncate font-medium">{v}</span><span className="text-xs text-accent">Alterar</span>

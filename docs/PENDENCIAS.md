@@ -299,7 +299,25 @@ Pendente (próximas etapas):
 - Anúncios rotativos dedicados, cifras para músicos, MIDI e atalhos configuráveis.
 - Quando a gravação sai em .webm (depende do WebView2), converter para .mp4 exige ffmpeg.
 
-## ▶ Próxima sessão (21/12): ver `docs/ANALISE-2026-12-20.md` — análise de 5 agentes + acesso por área. Começar pelo funil por área e o pacote "culto seguro".
+## ▶ Próxima sessão: seguir `docs/ANALISE-2026-12-20.md` — feito: acesso por área (v0.13). Próximo: "culto seguro".
+
+## v0.13.0 — Acesso por área (21/12/2026)
+
+**Rodar antes:** `supabase/migrations/20261220000008_acesso_por_area.sql` no Supabase (testado num Postgres 16 local com
+os mesmos cenários: inscrito aguardando não vê nada; membro vê só a área; líder escala/aprova só a área; Pastor define líderes).
+- Papel novo **Pastor**; Pastor e Administrador = acesso total. Demais: módulos pelas **funções** (Mídia por função: Projeção,
+  Transmissão, Fotografia; Som; Iluminação; Louvor). Várias áreas por pessoa.
+- **Líder por área** (`leader_of`, só Pastor/Admin definem): escala só as funções da área (`canAssignPosition` + RLS `sched_area`),
+  aprova só quem é da área (`approve_member`), edita repertório se for do louvor.
+- Inscrição: passo **Área** (Louvor, Mídia, Sonoplastia, Iluminação) + **Funções** com "Sou líder" (vira pedido para o Pastor).
+  Quem entra fica **aguardando aprovação** (tela própria) e os aprovadores recebem aviso.
+- **Equipe** (`packages/ui/src/TeamPanel.tsx`): aprovar/recusar, pedidos de liderança, editar acesso (papel, líder de, funções,
+  tirar acesso). Desktop: Ajustes (líder vê só a Equipe). Celular: Avisos › Equipe.
+- Convite visível no menu ("Convidar pessoas"); texto do convite corrigido; "Sair" pede confirmação.
+- Dados das outras áreas nem chegam ao aparelho (RLS por módulo: temas, fotos, luz, som).
+- Pendente: carregar o código de cada módulo só quando a pessoa tem a área (React.lazy).
+
+## (antigo) Próxima sessão (21/12): ver `docs/ANALISE-2026-12-20.md` — análise de 5 agentes + acesso por área. Começar pelo funil por área e o pacote "culto seguro".
 
 ## v0.12.2 — Causa da tela escura corrigida (20/12/2026)
 

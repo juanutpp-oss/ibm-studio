@@ -45,20 +45,20 @@ export const SEED_POSITIONS: Position[] = [
   { id: 'pos_luz', ministry_id: 'min_luz', name: 'Iluminação' },
 ];
 
-function u(id: string, name: string, role: User['role'], phone: string, ministries: string[], positions: string[], birthday?: string): User {
+function u(id: string, name: string, role: User['role'], phone: string, ministries: string[], positions: string[], birthday?: string, extra: Partial<User> = {}): User {
   return {
-    id, name, role, whatsapp_phone: phone, ministry_ids: ministries, position_ids: positions, birthday,
+    id, name, role, whatsapp_phone: phone, ministry_ids: ministries, position_ids: positions, birthday, ...extra,
     email: `${id.replace('usr_', '')}@exemplo.org`, created_at: now,
   };
 }
 
 export const SEED_USERS: User[] = [
-  u('usr_marcos', 'Pr. Marcos Vieira', 'admin', '5522999010001', ['min_louvor', 'min_midia'], ['pos_ministro'], '1975-03-02'),
-  u('usr_ana', 'Ana Paula Ribeiro', 'leader', '5522999010002', ['min_louvor'], ['pos_ministro', 'pos_vocal'], '1990-12-19'),
-  u('usr_lucas', 'Lucas Ferreira', 'media', '5522999010003', ['min_midia'], ['pos_projecao', 'pos_transmissao']),
-  u('usr_beatriz', 'Beatriz Costa', 'media', '5522999010004', ['min_midia'], ['pos_foto', 'pos_projecao']),
-  u('usr_rafael', 'Rafael Lima', 'lighting', '5522999010005', ['min_luz'], ['pos_luz']),
-  u('usr_thiago', 'Thiago Souza', 'audio', '5522999010006', ['min_som'], ['pos_som']),
+  u('usr_marcos', 'Pr. Marcos Vieira', 'pastor', '5522999010001', ['min_louvor', 'min_midia'], ['pos_ministro'], '1975-03-02'),
+  u('usr_ana', 'Ana Paula Ribeiro', 'volunteer', '5522999010002', ['min_louvor'], ['pos_ministro', 'pos_vocal'], '1990-12-19', { leader_of: ['min_louvor'] }),
+  u('usr_lucas', 'Lucas Ferreira', 'volunteer', '5522999010003', ['min_midia'], ['pos_projecao', 'pos_transmissao'], undefined, { leader_of: ['min_midia'] }),
+  u('usr_beatriz', 'Beatriz Costa', 'volunteer', '5522999010004', ['min_midia'], ['pos_foto', 'pos_projecao']),
+  u('usr_rafael', 'Rafael Lima', 'volunteer', '5522999010005', ['min_luz'], ['pos_luz']),
+  u('usr_thiago', 'Thiago Souza', 'volunteer', '5522999010006', ['min_som'], ['pos_som'], undefined, { leader_of: ['min_som'] }),
   u('usr_juliana', 'Juliana Alves', 'volunteer', '5522999010007', ['min_louvor'], ['pos_vocal']),
   u('usr_pedro', 'Pedro Henrique', 'volunteer', '5522999010008', ['min_louvor'], ['pos_violao', 'pos_guitarra']),
   u('usr_camila', 'Camila Rocha', 'volunteer', '5522999010009', ['min_louvor'], ['pos_teclado', 'pos_vocal'], '1998-12-22'),
@@ -67,6 +67,8 @@ export const SEED_USERS: User[] = [
   u('usr_daniel', 'Daniel Oliveira', 'volunteer', '5522999010012', ['min_louvor'], ['pos_baixo']),
   u('usr_larissa', 'Larissa Mendes', 'volunteer', '5522999010013', ['min_louvor', 'min_midia'], ['pos_vocal', 'pos_foto']),
   u('usr_felipe', 'Felipe Araújo', 'volunteer', '5522999010014', ['min_louvor', 'min_som'], ['pos_guitarra', 'pos_som']),
+  u('usr_novo', 'Samuel Teixeira', 'volunteer', '5522999010015', ['min_louvor'], ['pos_violao'], undefined, { status: 'pending', requested_leader_of: [] }),
+  u('usr_joao', 'João Pedro Lima', 'volunteer', '5522999010016', ['min_midia'], ['pos_foto'], undefined, { status: 'pending', requested_leader_of: ['min_midia'] }),
 ];
 
 const BAND: string[] = ['pos_ministro', 'pos_vocal', 'pos_violao', 'pos_teclado', 'pos_baixo', 'pos_bateria', 'pos_projecao', 'pos_som', 'pos_luz', 'pos_foto'];

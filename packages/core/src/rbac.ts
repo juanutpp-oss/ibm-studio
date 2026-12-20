@@ -1,32 +1,124 @@
-import type { Role } from './types';
+import type { ID, Position, Role, User } from './types';
 
-export type TabKey = 'escala' | 'projecao' | 'fotografia' | 'iluminacao' | 'som' | 'admin';
+/**
+ * Acesso "afunilado" por área (v0.13):
+ *  - Pastor e Administrador geral têm acesso total (os únicos "supremos").
+ *  - Todo o resto vê só as áreas das funções que marcou: Louvor, Mídia (Projeção / Transmissão / Fotografia — por função),
+ *    Sonoplastia (Som) e Iluminação.
+ *  - Líder é por área (`leader_of`): monta a escala só das funções da área dele e aprova a entrada de quem é da área.
+ *  - A escala (cultos e quem está escalado) todos os membros ativos podem VER.
+ */
+export type TabKey = 'escala' | 'projecao' | 'transmissao' | 'fotografia' | 'iluminacao' | 'som' | 'admin';
 export type Access = 'none' | 'read' | 'write';
 
 export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Administrador Geral',
-  leader: 'Líder de Louvor / Escala',
+  pastor: 'Pastor',
+  leader: 'Líder de Louvor',
   media: 'Operador de Mídia',
   lighting: 'Operador de Iluminação',
   audio: 'Operador de Som',
-  volunteer: 'Voluntário / Músico',
+  volunteer: 'Membro',
 };
 
-const MATRIX: Record<Role, Record<TabKey, Access>> = {
-  admin: { escala: 'write', projecao: 'write', fotografia: 'write', iluminacao: 'write', som: 'write', admin: 'write' },
-  leader: { escala: 'write', projecao: 'read', fotografia: 'none', iluminacao: 'none', som: 'none', admin: 'none' },
-  media: { escala: 'read', projecao: 'write', fotografia: 'write', iluminacao: 'none', som: 'none', admin: 'none' },
-  lighting: { escala: 'read', projecao: 'none', fotografia: 'none', iluminacao: 'write', som: 'none', admin: 'none' },
-  audio: { escala: 'read', projecao: 'none', fotografia: 'none', iluminacao: 'none', som: 'write', admin: 'none' },
-  volunteer: { escala: 'read', projecao: 'none', fotografia: 'none', iluminacao: 'none', som: 'none', admin: 'none' },
+export const MIN_LOUVOR = 'min_louvor';
+export const MIN_MIDIA = 'min_midia';
+export const MIN_SOM = 'min_som';
+export const MIN_LUZ = 'min_luz';
+
+/** Nome das áreas como a igreja chama. */
+export const AREA_LABELS: Record<string, string> = {
+  [MIN_LOUVOR]: 'Louvor', [MIN_MIDIA]: 'Mídia', [MIN_SOM]: 'Sonoplastia', [MIN_LUZ]: 'Iluminação',
 };
 
-export function access(role: Role, tab: TabKey): Access {
-  return MATRIX[role][tab];
+/** Na Mídia cada função abre só o seu módulo. */
+const MEDIA_POSITION_TAB: Record<string, TabKey> = { pos_projecao: 'projecao', pos_transmissao: 'transmissao', pos_foto: 'fotografia' };
+const MEDIA_TABS: TabKey[] = ['projecao', 'transmissao', 'fotografia'];
+
+/** Papéis antigos (até a v0.12) continuam valendo como antes. */
+const LEGACY: Partial<Record<Role, { tabs: TabKey[]; leads: ID[] }>> = {
+  leader: { tabs: [], leads: [MIN_LOUVOR] },
+  media: { tabs: MEDIA_TABS, leads: [] },
+  lighting: { tabs: ['iluminacao'], leads: [] },
+  audio: { tabs: ['som'], leads: [] },
+};
+
+export function isSupreme(user: Pick<User, 'role'>): boolean {
+  return user.role === 'admin' || user.role === 'pastor';
 }
-export function canRead(role: Role, tab: TabKey): boolean {
-  return access(role, tab) !== 'none';
+
+export interface AccessProfile {
+  supreme: boolean;
+  /** Áreas (ministérios) da pessoa: das funções + das que lidera. */
+  areas: ID[];
+  /** Áreas que a pessoa lidera. */
+  leads: ID[];
+  tabs: Record<TabKey, Access>;
 }
-export function canWrite(role: Role, tab: TabKey): boolean {
-  return access(role, tab) === 'write';
+
+const NONE: Record<TabKey, Access> = { escala: 'none', projecao: 'none', transmissao: 'none', fotografia: 'none', iluminacao: 'none', som: 'none', admin: 'none' };
+
+export function computeAccess(user: User, positions: Position[]): AccessProfile {
+  if (isSupreme(user)) {
+    const all = Object.fromEntries(Object.keys(NONE).map((k) => [k, 'write'])) as Record<TabKey, Access>;
+    return { supreme: true, areas: [MIN_LOUVOR, MIN_MIDIA, MIN_SOM, MIN_LUZ], leads: [MIN_LOUVOR, MIN_MIDIA, MIN_SOM, MIN_LUZ], tabs: all };
+  }
+  if ((user.status ?? 'active') !== 'active') return { supreme: false, areas: [], leads: [], tabs: { ...NONE } };
+  const tabs = { ...NONE };
+  const legacy = LEGACY[user.role];
+  const leads = [...new Set([...(user.leader_of ?? []), ...(legacy?.leads ?? [])])];
+  const ministryOf = new Map(positions.map((p) => [p.id, p.ministry_id]));
+  const areas = new Set<ID>(leads);
+  const give = (t: TabKey, a: Access) => { if (tabs[t] !== 'write') tabs[t] = a; };
+
+  for (const pid of user.position_ids) {
+    const min = ministryOf.get(pid);
+    if (min) areas.add(min);
+    const mediaTab = MEDIA_POSITION_TAB[pid];
+    if (mediaTab) give(mediaTab, 'write');
+    if (min === MIN_SOM) give('som', 'write');
+    if (min === MIN_LUZ) give('iluminacao', 'write');
+  }
+  for (const t of legacy?.tabs ?? []) give(t, 'write');
+  for (const min of leads) {
+    if (min === MIN_MIDIA) MEDIA_TABS.forEach((t) => give(t, 'write'));
+    if (min === MIN_SOM) give('som', 'write');
+    if (min === MIN_LUZ) give('iluminacao', 'write');
+  }
+  give('escala', leads.length ? 'write' : 'read');
+  if (leads.length) give('admin', 'read'); // líder: só a parte "Equipe" (aprovar quem é da área dele)
+  return { supreme: false, areas: [...areas], leads, tabs };
+}
+
+export function canRead(a: AccessProfile, tab: TabKey): boolean { return a.tabs[tab] !== 'none'; }
+export function canWrite(a: AccessProfile, tab: TabKey): boolean { return a.tabs[tab] === 'write'; }
+
+/** Pode escalar alguém nesta função? (líder só nas funções da área dele) */
+export function canAssignPosition(a: AccessProfile, positionId: ID, positions: Position[]): boolean {
+  if (a.supreme) return true;
+  const min = positions.find((p) => p.id === positionId)?.ministry_id;
+  return !!min && a.leads.includes(min);
+}
+
+/** Pode editar o repertório (músicas, versões, cifras)? */
+export function canEditSongs(a: AccessProfile): boolean { return a.supreme || a.leads.includes(MIN_LOUVOR); }
+
+/** Pode aprovar / recusar a entrada desta pessoa? Pastor e Admin: qualquer um. Líder: só quem é da área dele. */
+export function canApprove(a: AccessProfile, target: User, positions: Position[]): boolean {
+  if (a.supreme) return true;
+  if (!a.leads.length) return false;
+  const ministryOf = new Map(positions.map((p) => [p.id, p.ministry_id]));
+  const targetAreas = new Set([...target.position_ids.map((p) => ministryOf.get(p)), ...(target.requested_leader_of ?? [])]);
+  return a.leads.some((m) => targetAreas.has(m));
+}
+
+/** Só Pastor e Admin: definir/remover líderes, mudar papel, remover pessoas, escalar todos os departamentos. */
+export function canManagePeople(a: AccessProfile): boolean { return a.supreme; }
+
+/** Texto curto do acesso da pessoa (ex.: "Pastor", "Líder · Louvor", "Louvor · Sonoplastia"). */
+export function accessLabel(user: Pick<User, 'role' | 'status'>, a: AccessProfile): string {
+  if (a.supreme) return ROLE_LABELS[user.role];
+  if (user.status === 'pending') return 'Aguardando aprovação';
+  if (a.leads.length) return `Líder · ${a.leads.map((m) => AREA_LABELS[m] ?? m).join(', ')}`;
+  return a.areas.map((m) => AREA_LABELS[m] ?? m).join(' · ') || 'Membro';
 }

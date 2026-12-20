@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Check, CheckCircle2, CircleHelp, Plus, Trash2, UserPlus, XCircle } from 'lucide-react';
-import { classifyVolunteers, detectConflicts, wouldConflict, type ClassifiedVolunteer, type ID, type ScheduleStatus } from '@ibm/core';
+import { canAssignPosition, classifyVolunteers, detectConflicts, wouldConflict, type ClassifiedVolunteer, type ID, type ScheduleStatus } from '@ibm/core';
+import { useAccess } from './access';
 import { useStudio, positionName as posName } from '@ibm/data';
 import { Avatar, Badge, Button, Dialog, SectionTitle, Card } from './primitives';
 import { cn } from './cn';
@@ -16,6 +17,10 @@ export function AvailabilityBadge({ status }: { status: ClassifiedVolunteer['sta
 
 /** Tela de montagem de escala com classificação visual da enquete do WhatsApp. */
 export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: { eventId: ID; readOnly?: boolean; compact?: boolean }) {
+  const access = useAccess();
+  const positionsAll = useStudio((x) => x.positions);
+  /** Líder só escala as funções da área dele (Pastor/Admin: todas). */
+  const canPos = (pid: ID) => !readOnly && canAssignPosition(access, pid, positionsAll);
   const s = useStudio((x) => x);
   const event = s.events.find((e) => e.id === eventId);
   const [picking, setPicking] = useState<ID | null>(null);
@@ -63,7 +68,7 @@ export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: 
                         <Avatar name={user?.name ?? '?'} className="h-6 w-6 text-[9px]" />
                         <span className="max-w-[120px] truncate">{user?.name}</span>
                         <Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge>
-                        {!readOnly && (
+                        {canPos(pid) && (
                           <button className="rounded p-0.5 text-muted opacity-0 group-hover:opacity-100 hover:text-danger" onClick={() => s.unassign(a.id)} aria-label="Remover">
                             <Trash2 size={12} />
                           </button>
@@ -72,7 +77,7 @@ export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: 
                     );
                   })}
                 </div>
-                {!readOnly && <Button size="sm" variant="outline" className={cn(compact && 'ml-auto')} onClick={() => setPicking(pid)}><UserPlus size={14} /> Escalar</Button>}
+                {canPos(pid) && <Button size="sm" variant="outline" className={cn(compact && 'ml-auto')} onClick={() => setPicking(pid)}><UserPlus size={14} /> Escalar</Button>}
               </Card>
             );
           })}
@@ -82,7 +87,7 @@ export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: 
       {picking && <VolunteerPicker eventId={eventId} positionId={picking} onClose={() => setPicking(null)} />}
       <Dialog open={addingPosition} onClose={() => setAddingPosition(false)} title="Adicionar função ao culto">
         <div className="flex flex-wrap gap-2">
-          {s.positions.filter((p) => !event.required_position_ids.includes(p.id)).map((p) => (
+          {s.positions.filter((p) => !event.required_position_ids.includes(p.id) && canPos(p.id)).map((p) => (
             <Button key={p.id} size="sm" onClick={() => { s.updateEvent(eventId, { required_position_ids: [...event.required_position_ids, p.id] }); setAddingPosition(false); }}>
               {p.name}
             </Button>

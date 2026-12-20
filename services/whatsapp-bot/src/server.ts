@@ -27,8 +27,10 @@ async function requireLeader(req: IncomingMessage): Promise<boolean> {
   if (!token) return false;
   const { data } = await supabase.auth.getUser(token);
   if (!data.user) return false;
-  const { data: u } = await supabase.from('users').select('role').eq('auth_user_id', data.user.id).maybeSingle();
-  return !!u && ['admin', 'leader'].includes(u.role as string);
+  const { data: u } = await supabase.from('users').select('role, leader_of, status').eq('auth_user_id', data.user.id).maybeSingle();
+  // Pastor/Admin ou qualquer líder de área (v0.13); cadastro precisa estar ativo.
+  return !!u && (u.status ?? 'active') === 'active'
+    && (['admin', 'pastor', 'leader'].includes(u.role as string) || ((u.leader_of as string[] | null) ?? []).length > 0);
 }
 
 async function ensureGroup(): Promise<string> {

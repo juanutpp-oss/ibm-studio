@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { CalendarDays, Camera, Lightbulb, Radio, MonitorPlay, Settings, SlidersVertical } from 'lucide-react';
 import { canRead, type TabKey } from '@ibm/core';
 import { currentUser, useAuth, useStudio } from '@ibm/data';
-import { EmptyState, LoginScreen, LogoMark, Segmented, cn, tint } from '@ibm/ui';
+import { EmptyState, LoginScreen, LogoMark, PendingApproval, Segmented, cn, tint, useAccess } from '@ibm/ui';
 import { isTauri } from './lib/platform';
 import { StatusBar } from './components/StatusBar';
 import { NotificationBell } from './components/NotificationBell';
@@ -31,13 +31,14 @@ export function App() {
   const authStatus = useAuth((a) => a.status);
   // Todos os hooks ficam ANTES do return da tela de login (senão o React quebra com o erro #310 ao entrar).
   const recording = useBroadcast((x) => x.recording);
+  const access = useAccess();
+  const visibleRef = useRef<MainTab[]>([]);
   useEffect(() => startDmxRuntime(), []);
   // Ctrl+1…4 troca de módulo (registrado antes dos atalhos das abas, que não recebem esse evento).
   useEffect(() => {
-    const order: MainTab[] = ['escala', 'midia', 'iluminacao', 'som'];
     const h = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const i = Number(e.key) - 1;
+      const order = visibleRef.current, i = Number(e.key) - 1;
       if (i >= 0 && i < order.length) { e.preventDefault(); e.stopImmediatePropagation(); setTab(order[i]); }
     };
     window.addEventListener('keydown', h);
@@ -49,17 +50,26 @@ export function App() {
     return <div className="h-full overflow-y-auto"><LoginScreen showGoogle={!isTauri() && import.meta.env.VITE_AUTH_GOOGLE === '1'} /></div>;
   }
 
-  const allowed = (t: TabKey) => canRead(user.role, t);
-  const mediaAllowed = allowed('projecao') || allowed('fotografia');
+  if (authStatus === 'signed_in' && user.status === 'pending') return <PendingApproval name={user.name} />;
+  if (authStatus === 'signed_in' && user.status === 'inactive') {
+    return <div className="flex h-full items-center justify-center p-6"><EmptyState title="Sem acesso no momento" icon={<Settings size={32} />}>Seu acesso ao IBM Studio está desligado. Fale com o líder da sua área ou com o Pastor.</EmptyState></div>;
+  }
 
-  const tabs: { key: MainTab; label: string; title: string; icon: typeof CalendarDays; ok: boolean; color: string }[] = [
+  const allowed = (t: TabKey) => canRead(access, t);
+  const mediaSubs = (['projecao', 'transmissao', 'fotografia'] as MediaSub[]).filter((m) => allowed(m));
+  const sub: MediaSub = mediaSubs.includes(mediaSub) ? mediaSub : mediaSubs[0] ?? 'projecao';
+  const mediaAllowed = mediaSubs.length > 0;
+
+  const tabs = ([
     { key: 'escala', label: 'Escala', title: 'Escala e Cultos', icon: CalendarDays, ok: allowed('escala'), color: '#4f8cff' },
-    { key: 'midia', label: 'Mídia', title: { projecao: 'Projeção', transmissao: 'Transmissão', fotografia: 'Fotografia' }[mediaSub], icon: MonitorPlay, ok: mediaAllowed, color: '#8b5cf6' },
+    { key: 'midia', label: 'Mídia', title: mediaSubs.length === 1 ? { projecao: 'Projeção', transmissao: 'Transmissão', fotografia: 'Fotografia' }[sub] : 'Mídia', icon: MonitorPlay, ok: mediaAllowed, color: '#8b5cf6' },
     { key: 'iluminacao', label: 'Iluminação', title: 'Iluminação', icon: Lightbulb, ok: allowed('iluminacao'), color: '#f59e0b' },
     { key: 'som', label: 'Som', title: 'Som', icon: SlidersVertical, ok: allowed('som'), color: '#14b8a6' },
-  ];
+  ] as ModTab[]).filter((t) => t.ok); // cada pessoa vê só os módulos da sua área
   const adminTab = { key: 'admin' as const, label: 'Ajustes', title: 'Configurações', icon: Settings, ok: allowed('admin'), color: '#94a3b8' };
-  const current = tab === 'admin' ? adminTab : tabs.find((t) => t.key === tab)!;
+  visibleRef.current = tabs.map((t) => t.key);
+  const shown: MainTab = tab === 'admin' ? (adminTab.ok ? 'admin' : tabs[0]?.key ?? 'escala') : tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key ?? 'escala';
+  const current = shown === 'admin' ? adminTab : tabs.find((t) => t.key === shown) ?? tabs[0];
 
   const denied = (
     <EmptyState title="Sem permissão" icon={<Settings size={32} />}>
@@ -74,36 +84,36 @@ export function App() {
           <LogoMark size={30} />
           <div className="hidden leading-tight xl:block"><div className="text-sm font-bold">IBM Studio</div><div className="text-[10px] text-muted">Igreja Batista Memorial</div></div>
         </div>
-        <ModuleNav tabs={tabs} value={tab} onChange={setTab} />
-        {tab === 'midia' && (
-          <Segmented size="sm" className="anim-enter" value={mediaSub} onChange={setMediaSub} options={[
-            { value: 'projecao', label: <span className="flex items-center gap-1.5"><MonitorPlay size={13} />Projeção</span>, disabled: !allowed('projecao') },
-            { value: 'transmissao', label: <span className="flex items-center gap-1.5"><Radio size={13} className={recording ? 'animate-pulse text-danger' : ''} />Transmissão</span>, disabled: !allowed('projecao') },
-            { value: 'fotografia', label: <span className="flex items-center gap-1.5"><Camera size={13} />Fotografia</span>, disabled: !allowed('fotografia') },
-          ]} />
+        <ModuleNav tabs={tabs} value={shown} onChange={setTab} />
+        {shown === 'midia' && mediaSubs.length > 1 && (
+          <Segmented size="sm" className="anim-enter" value={sub} onChange={setMediaSub} options={[
+            { value: 'projecao' as MediaSub, label: <span className="flex items-center gap-1.5"><MonitorPlay size={13} />Projeção</span> },
+            { value: 'transmissao' as MediaSub, label: <span className="flex items-center gap-1.5"><Radio size={13} className={recording ? 'animate-pulse text-danger' : ''} />Transmissão</span> },
+            { value: 'fotografia' as MediaSub, label: <span className="flex items-center gap-1.5"><Camera size={13} />Fotografia</span> },
+          ].filter((o) => mediaSubs.includes(o.value))} />
         )}
         <div className="ml-auto flex items-center gap-2.5">
           <LiveClock />
           <StatusBar />
           <NotificationBell />
           {adminTab.ok && (
-            <button onClick={() => setTab('admin')} title="Configurações" aria-current={tab === 'admin' ? 'page' : undefined}
-              className={cn('pressable rounded-lg p-2 hover:bg-surface-2', tab === 'admin' ? 'text-fg' : 'text-muted hover:text-fg')} style={tab === 'admin' ? { background: tint(22, 'transparent') } : undefined}>
-              <Settings size={18} className={cn('transition-transform duration-500', tab === 'admin' && 'rotate-90')} />
+            <button onClick={() => setTab('admin')} title="Configurações" aria-current={shown === 'admin' ? 'page' : undefined}
+              className={cn('pressable rounded-lg p-2 hover:bg-surface-2', shown === 'admin' ? 'text-fg' : 'text-muted hover:text-fg')} style={shown === 'admin' ? { background: tint(22, 'transparent') } : undefined}>
+              <Settings size={18} className={cn('transition-transform duration-500', shown === 'admin' && 'rotate-90')} />
             </button>
           )}
           <UserMenu />
         </div>
         <span aria-hidden className="absolute inset-x-0 -bottom-px h-0.5 transition-colors duration-300" style={{ background: 'linear-gradient(90deg, transparent, var(--tab) 20%, var(--tab) 80%, transparent)', opacity: 0.55 }} />
       </header>
-      <main key={tab === 'midia' ? mediaSub : tab} className="anim-enter min-h-0 flex-1">
-        {tab === 'escala' && (allowed('escala') ? <EscalaTab /> : denied)}
-        {tab === 'midia' && mediaSub === 'projecao' && (allowed('projecao') ? <ProjecaoTab /> : denied)}
-        {tab === 'midia' && mediaSub === 'transmissao' && (allowed('projecao') ? <TransmissaoTab /> : denied)}
-        {tab === 'midia' && mediaSub === 'fotografia' && (allowed('fotografia') ? <FotografiaTab /> : denied)}
-        {tab === 'iluminacao' && (allowed('iluminacao') ? <IluminacaoTab /> : denied)}
-        {tab === 'som' && (allowed('som') ? <SomTab /> : denied)}
-        {tab === 'admin' && (allowed('admin') ? <ConfigTab /> : denied)}
+      <main key={shown === 'midia' ? sub : shown} className="anim-enter min-h-0 flex-1">
+        {shown === 'escala' && (allowed('escala') ? <EscalaTab /> : denied)}
+        {shown === 'midia' && sub === 'projecao' && (allowed('projecao') ? <ProjecaoTab /> : denied)}
+        {shown === 'midia' && sub === 'transmissao' && (allowed('transmissao') ? <TransmissaoTab /> : denied)}
+        {shown === 'midia' && sub === 'fotografia' && (allowed('fotografia') ? <FotografiaTab /> : denied)}
+        {shown === 'iluminacao' && (allowed('iluminacao') ? <IluminacaoTab /> : denied)}
+        {shown === 'som' && (allowed('som') ? <SomTab /> : denied)}
+        {shown === 'admin' && (allowed('admin') ? <ConfigTab /> : denied)}
       </main>
       <SongImportDropZone />
       <Toasts />

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { CalendarPlus, CalendarRange, CheckCircle2, CircleHelp, Clock, FileUp, XCircle, ListOrdered, MapPin, MessageCircle, Music, Play, Repeat, Square, Trash2, Users } from 'lucide-react';
-import { availabilitySummary, canWrite, classifyVolunteers, formatDateBR, formatDateLong, pollTitle } from '@ibm/core';
-import { currentUser, upcomingEvents, useStudio } from '@ibm/data';
-import { Badge, Button, Card, DateTile, EmptyState, MONTHS_FULL, NewEventDialog, ScheduleBuilder, Segmented, ServiceOrder, cn, daysUntil, relDay, tint, todayISO } from '@ibm/ui';
+import { availabilitySummary, canEditSongs, canWrite, classifyVolunteers, formatDateBR, formatDateLong, pollTitle } from '@ibm/core';
+import { upcomingEvents, useStudio } from '@ibm/data';
+import { Badge, Button, Card, DateTile, EmptyState, MONTHS_FULL, NewEventDialog, ScheduleBuilder, Segmented, ServiceOrder, cn, daysUntil, relDay, tint, todayISO, useAccess } from '@ibm/ui';
 import type { ChurchEvent } from '@ibm/core';
 import { WhatsAppSimulator } from './WhatsAppSimulator';
 import { SongLibrary } from './SongLibrary';
@@ -14,8 +14,8 @@ type View = 'escala' | 'ordem' | 'repertorio' | 'matriz';
 
 export function EscalaTab() {
   const s = useStudio((x) => x);
-  const user = currentUser(s);
-  const writable = canWrite(user.role, 'escala');
+  const access = useAccess();
+  const writable = canWrite(access, 'escala');
   const [view, setView] = useState<View>('escala');
   const [creating, setCreating] = useState(false);
   const [showWa, setShowWa] = useState(true);
@@ -121,7 +121,7 @@ export function EscalaTab() {
               <div key={view} className="anim-enter min-w-0 flex-1 overflow-y-auto pr-1">
                 {view === 'escala' && <ScheduleBuilder eventId={event.id} readOnly={!writable} />}
                 {view === 'ordem' && <ServiceOrder eventId={event.id} readOnly={!writable} liveIndex={live.live.eventId === event.id ? live.live.itemIndex : null} />}
-                {view === 'repertorio' && <SongLibrary writable={writable} />}
+                {view === 'repertorio' && <SongLibrary writable={canEditSongs(access)} />}
                 {view === 'matriz' && <ScheduleMatrix />}
               </div>
               {showWa && (view === 'escala' || view === 'ordem') && (

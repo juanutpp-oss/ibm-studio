@@ -4,7 +4,7 @@ import {
   buildArtDmxPacket, canSaveToCloud, classifyVolunteers, createEngine, detectConflicts, expandRecurrence, findPatchOverlaps,
   goScene, harmonicField, lookupVerses, normalizePhone, parseBibleRef, phonesMatch, pollTitle, renderUniverses, reorder,
   semitonesBetween, suggestFolderName, tapTempo, tickEngine, transposeChord, transposeChordSheet, voteToStatus, wouldConflict,
-  setFreeze, canWrite, formatDuration,
+  setFreeze, canWrite, canRead, computeAccess, canAssignPosition, canApprove, canEditSongs, formatDuration, SEED_POSITIONS,
 } from '../src';
 
 describe('escala / disponibilidade', () => {
@@ -38,10 +38,32 @@ describe('escala / disponibilidade', () => {
     expect(r.map((x) => x.order_index)).toEqual([0, 1, 2]);
   });
 
-  it('RBAC', () => {
-    expect(canWrite('lighting', 'iluminacao')).toBe(true);
-    expect(canWrite('lighting', 'som')).toBe(false);
-    expect(canWrite('volunteer', 'escala')).toBe(false);
+  it('RBAC: acesso afunilado por área', () => {
+    const P = SEED_POSITIONS;
+    const base = { id: 'x', name: 'X', email: '', whatsapp_phone: '', ministry_ids: [], created_at: '' };
+    const pastor = computeAccess({ ...base, role: 'pastor', position_ids: [] }, P);
+    expect(canWrite(pastor, 'iluminacao') && canWrite(pastor, 'admin') && canWrite(pastor, 'transmissao')).toBe(true);
+    // Músico + som (ex.: bateria e mesa de som), não líder: só Escala (ver) e Som
+    const musicoSom = computeAccess({ ...base, role: 'volunteer', position_ids: ['pos_bateria', 'pos_som'] }, P);
+    expect(canRead(musicoSom, 'escala') && !canWrite(musicoSom, 'escala')).toBe(true);
+    expect(canWrite(musicoSom, 'som')).toBe(true);
+    expect(canRead(musicoSom, 'projecao') || canRead(musicoSom, 'iluminacao') || canRead(musicoSom, 'admin')).toBe(false);
+    // Mídia: só Fotografia marcada → só Fotografia
+    const foto = computeAccess({ ...base, role: 'volunteer', position_ids: ['pos_foto'] }, P);
+    expect(canRead(foto, 'fotografia') && !canRead(foto, 'projecao') && !canRead(foto, 'transmissao')).toBe(true);
+    // Líder do louvor: escala só do louvor, edita repertório, aprova só quem é do louvor
+    const lider = computeAccess({ ...base, role: 'volunteer', position_ids: ['pos_ministro'], leader_of: ['min_louvor'] }, P);
+    expect(canWrite(lider, 'escala') && canEditSongs(lider)).toBe(true);
+    expect(canAssignPosition(lider, 'pos_violao', P)).toBe(true);
+    expect(canAssignPosition(lider, 'pos_som', P)).toBe(false);
+    expect(canApprove(lider, { ...base, role: 'volunteer', position_ids: ['pos_vocal'] }, P)).toBe(true);
+    expect(canApprove(lider, { ...base, role: 'volunteer', position_ids: ['pos_luz'] }, P)).toBe(false);
+    expect(canRead(lider, 'projecao')).toBe(false);
+    // Aguardando aprovação: nada
+    const pend = computeAccess({ ...base, role: 'volunteer', position_ids: ['pos_som'], status: 'pending' }, P);
+    expect(canRead(pend, 'escala') || canRead(pend, 'som')).toBe(false);
+    // Papéis antigos continuam
+    expect(canWrite(computeAccess({ ...base, role: 'lighting', position_ids: [] }, P), 'iluminacao')).toBe(true);
   });
 });
 

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Cloud, Lightbulb, MessageCircle, QrCode, RotateCcw, Users } from 'lucide-react';
-import { ROLE_LABELS, formatPhoneBR, normalizePhone, uid, type Role, type User } from '@ibm/core';
+import { ROLE_LABELS, normalizePhone, uid, type Role, type User } from '@ibm/core';
 import { useAuth, useStudio } from '@ibm/data';
-import { Avatar, Badge, Button, Card, Dialog, Field, Input, SectionTitle, Select } from '@ibm/ui';
+import { Badge, Button, Card, Dialog, Field, Input, SectionTitle, Select, TeamPanel, useAccess } from '@ibm/ui';
 import { isTauri } from '../../lib/platform';
 import { TeraboxCard } from './TeraboxCard';
 
@@ -12,11 +12,30 @@ export function ConfigTab() {
   const [editing, setEditing] = useState<User | null>(null);
   const [qr, setQr] = useState(false);
   const authStatus = useAuth((a) => a.status);
+  const access = useAccess();
   const wa = s.settings.whatsapp, dmx = s.settings.dmx, cloud = s.settings.cloud;
+  if (!access.supreme) { // líder: só a Equipe da área dele
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="mx-auto max-w-4xl space-y-4 p-6">
+          <div><h1 className="text-2xl font-bold">Equipe</h1><p className="text-sm text-muted">Aprove quem entrou na sua área e convide novas pessoas.</p></div>
+          <TeamPanel />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 p-6 lg:grid-cols-2">
-        <div className="col-span-full"><h1 className="text-2xl font-bold">Configurações</h1><p className="text-sm text-muted">Conexões do app, nuvem, iluminação e as pessoas da equipe. Só administradores veem esta tela.</p></div>
+        <div className="col-span-full"><h1 className="text-2xl font-bold">Configurações</h1><p className="text-sm text-muted">As pessoas da equipe, conexões do app, nuvem e iluminação. Só o Pastor e o Administrador veem esta tela inteira.</p></div>
+
+        <div className="col-span-full space-y-2">
+          <SectionTitle right={<Button size="sm" onClick={() => setEditing({ id: uid('usr'), name: '', email: '', whatsapp_phone: '55', role: 'volunteer', ministry_ids: [], position_ids: [], status: 'active', created_at: new Date().toISOString() })}>+ Cadastrar pessoa</Button>}>
+            <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "color-mix(in oklab, var(--tab) 18%, transparent)", color: "var(--tab)" }}><Users size={15} /></span>Equipe, líderes e acessos</span>
+          </SectionTitle>
+          <TeamPanel />
+        </div>
+
 
         <Card className="anim-enter space-y-3 p-5">
           <SectionTitle right={<Badge tone={wa.connection_status === 'connected' ? 'ok' : 'warn'}>{wa.connection_status === 'connected' ? 'Conectado' : 'Desconectado'}</Badge>}>
@@ -65,26 +84,6 @@ export function ConfigTab() {
           {!isTauri() && <p className="text-[11px] text-warn">No navegador não é possível enviar UDP: o Art-Net funciona apenas no IBM Studio Desktop.</p>}
         </Card>
 
-        <Card className="col-span-full space-y-3 p-4">
-          <SectionTitle right={<Button size="sm" onClick={() => setEditing({ id: uid('usr'), name: '', email: '', whatsapp_phone: '55', role: 'volunteer', ministry_ids: [], position_ids: [], created_at: new Date().toISOString() })}>+ Usuário</Button>}>
-            <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "color-mix(in oklab, var(--tab) 18%, transparent)", color: "var(--tab)" }}><Users size={15} /></span>Usuários e permissões</span>
-          </SectionTitle>
-          <table className="w-full text-sm">
-            <thead className="text-xs text-muted"><tr><th className="p-2 text-left">Nome</th><th className="text-left">WhatsApp</th><th className="text-left">Perfil</th><th className="text-left">Funções</th><th /></tr></thead>
-            <tbody>
-              {s.users.map((u) => (
-                <tr key={u.id} className="border-t border-line">
-                  <td className="p-2"><div className="flex items-center gap-2"><Avatar name={u.name} className="h-7 w-7" />{u.name}</div></td>
-                  <td className="font-mono text-xs">{formatPhoneBR(u.whatsapp_phone)}</td>
-                  <td><Badge tone={u.role === 'admin' ? 'accent' : 'neutral'}>{ROLE_LABELS[u.role]}</Badge></td>
-                  <td className="text-xs text-muted">{u.position_ids.map((p) => s.positions.find((x) => x.id === p)?.name).join(', ')}</td>
-                  <td><Button size="sm" variant="ghost" onClick={() => setEditing(u)}>Editar</Button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-
         {authStatus === 'demo' && <Card className="col-span-full flex items-center justify-between p-4">
           <div><div className="text-sm font-semibold">Restaurar dados de demonstração</div><div className="text-xs text-muted">Apaga as alterações locais deste computador.</div></div>
           <Button variant="danger" onClick={() => { if (confirm('Restaurar os dados de demonstração?')) s.resetDemo(); }}><RotateCcw size={14} /> Restaurar</Button>
@@ -115,7 +114,7 @@ function UserEditor({ user, onClose }: { user: User; onClose: () => void }) {
         <Field label="E-mail" hint="O mesmo e-mail com que a pessoa vai entrar (libera o acesso)"><Input type="email" value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} /></Field>
         <Field label="WhatsApp (com DDI/DDD)" hint="Obrigatório: vincula o voto da enquete à pessoa"><Input value={d.whatsapp_phone} onChange={(e) => setD({ ...d, whatsapp_phone: e.target.value })} placeholder="55 22 99999-0000" /></Field>
         <Field label="Perfil de permissão" className="col-span-2">
-          <Select value={d.role} onChange={(e) => setD({ ...d, role: e.target.value as Role })}>{Object.entries(ROLE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
+          <Select value={d.role} onChange={(e) => setD({ ...d, role: e.target.value as Role })}>{(['volunteer', 'pastor', 'admin'] as Role[]).map((k) => <option key={k} value={k}>{k === 'volunteer' ? 'Membro (por área)' : ROLE_LABELS[k]}</option>)}</Select>
         </Field>
         <Field label="Funções que exerce" className="col-span-2">
           <div className="flex flex-wrap gap-1.5">

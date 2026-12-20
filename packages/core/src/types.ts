@@ -3,12 +3,15 @@
 export type ID = string;
 
 export type Role =
-  | 'admin' // Administrador Geral (Pastores / Líderes de Mídia)
-  | 'leader' // Líder de Louvor / Escala
+  | 'admin' // Administrador Geral (dono do app) — acesso total
+  | 'pastor' // Pastor — autoridade máxima, acesso total
+  | 'leader' // (antigo) Líder de Louvor — hoje use leader_of
   | 'media' // Operador de Mídia (Projeção / Fotografia)
   | 'lighting' // Operador de Iluminação
   | 'audio' // Operador de Som (Sonoplasta)
-  | 'volunteer'; // Voluntário / Músico
+  | 'volunteer'; // Membro (áreas pelas funções)
+
+export type MemberStatus = 'pending' | 'active' | 'inactive';
 
 export interface User {
   id: ID;
@@ -20,6 +23,12 @@ export interface User {
   role: Role;
   ministry_ids: ID[];
   position_ids: ID[]; // funções que a pessoa sabe exercer
+  /** Áreas (ministérios) que a pessoa LIDERA — só Pastor/Admin definem. */
+  leader_of?: ID[];
+  /** Áreas em que a pessoa pediu para ser líder no cadastro (aguardando o Pastor/Admin). */
+  requested_leader_of?: ID[];
+  /** pending = aguardando aprovação; inactive = recusado/removido. Sem valor = ativo. */
+  status?: MemberStatus;
   created_at: string;
 }
 

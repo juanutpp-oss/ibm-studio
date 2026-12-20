@@ -1,7 +1,7 @@
 // Autenticação real (Supabase Auth) compartilhada entre Desktop e PWA.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { create } from 'zustand';
-import type { ID } from '@ibm/core';
+import type { ID, MemberStatus, Role, User } from '@ibm/core';
 import { studioStore } from './react';
 import { createSupabaseRemote, type SupabaseRemoteOptions } from './supabase';
 
@@ -166,13 +166,16 @@ async function run(fn: () => Promise<{ error: { message: string } | null }>, inf
   }
 }
 
-export interface JoinData { name: string; phone: string; code: string; positionIds: string[] }
+export interface JoinData { name: string; phone: string; code: string; positionIds: string[]; /** Áreas em que pediu para ser líder (o Pastor/Admin confirma). */ leaderOf?: string[] }
 export interface PublicPosition { id: string; name: string; ministry_id: string; ministry_name: string }
 
 /** Funções que a pessoa pode escolher na inscrição (lidas do banco; sem nuvem, as de exemplo). */
 export async function fetchPublicPositions(): Promise<PublicPosition[]> {
   const c = client; // funciona antes do login (tela de inscrição)
-  if (!c) return [];
+  if (!c) { // demonstração: as funções de exemplo
+    const st = studioStore.getState();
+    return st.positions.map((p) => ({ id: p.id, name: p.name, ministry_id: p.ministry_id, ministry_name: st.ministries.find((m) => m.id === p.ministry_id)?.name ?? '' }));
+  }
   const { data, error } = await c.rpc('public_positions');
   if (error) throw new Error(/public_positions|function/i.test(error.message) ? 'Lista de funções indisponível: falta rodar o SQL 0006 no Supabase.' : error.message);
   return (data ?? []) as PublicPosition[];
@@ -202,11 +205,11 @@ export const authActions = {
   signUp: (email: string, password: string, join?: JoinData) =>
     run(() => need().auth.signUp({
       email: email.trim(), password,
-      options: { emailRedirectTo: redirectUrl(), data: join ? { name: join.name.trim(), phone: join.phone, invite_code: join.code.trim().toUpperCase(), position_ids: join.positionIds } : undefined },
+      options: { emailRedirectTo: redirectUrl(), data: join ? { name: join.name.trim(), phone: join.phone, invite_code: join.code.trim().toUpperCase(), position_ids: join.positionIds, leader_of: join.leaderOf ?? [] } : undefined },
     }), 'Conta criada! Abra o link de confirmação que enviamos para o seu e-mail e depois entre aqui.'),
   /** Quem já entrou mas ainda não tem cadastro: entra na igreja com o código de convite. */
   joinWithCode: async (join: JoinData): Promise<string | null> => {
-    const { error } = await need().rpc('join_with_code', { p_code: join.code.trim().toUpperCase(), p_name: join.name.trim(), p_phone: join.phone, p_position_ids: join.positionIds });
+    const { error } = await need().rpc('join_with_code', { p_code: join.code.trim().toUpperCase(), p_name: join.name.trim(), p_phone: join.phone, p_position_ids: join.positionIds, p_leader_of: join.leaderOf ?? [] });
     if (error) return error.message;
     await authActions.retryProfile();
     return null;
@@ -242,3 +245,39 @@ export const authActions = {
   },
 };
 
+
+/* ---------------- Equipe: aprovação de entrada e acessos (v0.13) ---------------- */
+
+function patchUser(id: ID, patch: Partial<User>) {
+  const st = studioStore.getState();
+  const u = st.users.find((x) => x.id === id);
+  if (!u) return;
+  if (st.mode === 'cloud') studioStore.setState({ users: st.users.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  else st.upsert('users', { ...u, ...patch }); // demonstração: grava local
+}
+
+function rpcError(msg: string): Error {
+  return new Error(/function|approve_member|set_member_access/i.test(msg) && /exist|find/i.test(msg)
+    ? 'Falta rodar o SQL 0008 (acesso por área) no Supabase.' : msg);
+}
+
+/** Aprova ou recusa a entrada de alguém (Pastor/Admin: qualquer um; líder: só da área dele — o banco confere). */
+export async function approveMember(id: ID, approve: boolean): Promise<void> {
+  if (client && studioStore.getState().mode === 'cloud') {
+    const { error } = await client.rpc('approve_member', { p_user_id: id, p_approve: approve });
+    if (error) throw rpcError(error.message);
+  }
+  patchUser(id, { status: approve ? 'active' : 'inactive' });
+}
+
+/** Só Pastor/Admin: papel, liderança por área, funções e situação. */
+export async function setMemberAccess(id: ID, a: { role: Role; leader_of: ID[]; position_ids: ID[]; status: MemberStatus }): Promise<void> {
+  const positions = studioStore.getState().positions;
+  const ministry_ids = [...new Set([...a.position_ids.map((p) => positions.find((x) => x.id === p)?.ministry_id).filter(Boolean) as ID[], ...a.leader_of])];
+  if (client && studioStore.getState().mode === 'cloud') {
+    const { error } = await client.rpc('set_member_access', { p_user_id: id, p_role: a.role, p_leader_of: a.leader_of, p_position_ids: a.position_ids, p_status: a.status });
+    if (error) throw rpcError(error.message);
+  }
+  const prev = studioStore.getState().users.find((u) => u.id === id);
+  patchUser(id, { ...a, ministry_ids, requested_leader_of: (prev?.requested_leader_of ?? []).filter((m) => !a.leader_of.includes(m)) });
+}
