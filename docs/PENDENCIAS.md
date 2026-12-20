@@ -299,6 +299,13 @@ Pendente (próximas etapas):
 - Anúncios rotativos dedicados, cifras para músicos, MIDI e atalhos configuráveis.
 - Quando a gravação sai em .webm (depende do WebView2), converter para .mp4 exige ffmpeg.
 
+## v0.12.2 — Causa da tela escura corrigida (20/12/2026)
+
+A tela de diagnóstico da 0.12.1 mostrou "Minified React error #310" (mais hooks que no render anterior).
+Causa: `useBroadcast` em `App.tsx` estava DEPOIS do `return` da tela de login (entrou na v0.11). Quem já estava logado,
+ou acabava de entrar, quebrava; meus testes nunca faziam login real. Hook movido para antes do return; reproduzido e
+confirmado (antigo quebra, corrigido não). Dica: rodar `react-hooks/rules-of-hooks` (eslint) antes de publicar.
+
 ## v0.12.1 — Tela escura ao abrir em PC novo (20/12/2026)
 
 Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tela escura. Não consegui reproduzir aqui

@@ -29,6 +29,8 @@ export function App() {
   const [mediaSub, setMediaSub] = useState<MediaSub>('projecao');
 
   const authStatus = useAuth((a) => a.status);
+  // Todos os hooks ficam ANTES do return da tela de login (senão o React quebra com o erro #310 ao entrar).
+  const recording = useBroadcast((x) => x.recording);
   useEffect(() => startDmxRuntime(), []);
   // Ctrl+1…4 troca de módulo (registrado antes dos atalhos das abas, que não recebem esse evento).
   useEffect(() => {
@@ -49,7 +51,6 @@ export function App() {
 
   const allowed = (t: TabKey) => canRead(user.role, t);
   const mediaAllowed = allowed('projecao') || allowed('fotografia');
-  const recording = useBroadcast((x) => x.recording);
 
   const tabs: { key: MainTab; label: string; title: string; icon: typeof CalendarDays; ok: boolean; color: string }[] = [
     { key: 'escala', label: 'Escala', title: 'Escala e Cultos', icon: CalendarDays, ok: allowed('escala'), color: '#4f8cff' },
