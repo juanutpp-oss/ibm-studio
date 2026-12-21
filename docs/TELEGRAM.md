@@ -24,26 +24,32 @@ Com a chave, os arquivos abrem num visualizador dentro do app. Pelo botão **Pro
 ### 2.1 Criar o bot
 No Telegram, fale com **@BotFather**, mande `/newbot`, escolha nome e usuário e **guarde o token** com cuidado.
 
-### 2.2 Publicar a função `telegram` no Supabase
-O código está em `supabase/functions/telegram/`. Ela precisa ser publicada **sem** verificação automática de JWT.
-O Telegram não manda JWT; a função confere sozinha o secret do webhook e o login de quem usa o app.
+### 2.2 Publicar a função `telegram` no Supabase (pelo painel, sem instalar nada)
+1. No painel do Supabase, abra **Edge Functions** e crie uma função nova pelo editor (*Deploy a new function › Via Editor*; os nomes podem variar).
+2. O nome tem que ser exatamente **`telegram`**.
+3. Apague o exemplo e cole **todo** o conteúdo de `supabase/functions/telegram-painel.ts` (arquivo único, já testado). Publique (*Deploy*).
+4. Nas configurações da função, **desligue a verificação de JWT** ("Verify JWT" / "Enforce JWT verification").
+   O Telegram não manda JWT; a função confere sozinha o secret do webhook e o login de quem usa o app.
 
-Pela linha de comando (Supabase CLI, na pasta do repositório):
+Pela linha de comando (alternativa, Supabase CLI na pasta do repositório):
 
 ```bash
 supabase functions deploy telegram --no-verify-jwt --project-ref sycovumxafleazgyrhxj
 ```
 
-Se preferir o painel, crie a função `telegram` em *Edge Functions*, cole os dois arquivos (`index.ts` e `logic.ts`) e **desligue** "Enforce JWT verification".
-O nome exato da opção pode variar no painel.
-
 ### 2.3 Secrets
+Para gerar o `TELEGRAM_WEBHOOK_SECRET` sem que ele passe por chat, rode no **SQL Editor** do Supabase e copie o resultado:
+
+```sql
+select encode(gen_random_bytes(24), 'hex');
+```
+
 Em *Edge Functions › Secrets* (ou `supabase secrets set ...`), crie:
 
 | Nome | Valor |
 |---|---|
 | `TELEGRAM_BOT_TOKEN` | o token do @BotFather |
-| `TELEGRAM_WEBHOOK_SECRET` | uma senha aleatória longa, só com letras, números, `_` e `-` (ex.: 40 caracteres) |
+| `TELEGRAM_WEBHOOK_SECRET` | o código gerado acima |
 
 `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` já existem por padrão nas funções.
 
