@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CalendarPlus, CalendarRange, CheckCircle2, CircleHelp, Clock, FileUp, XCircle, ListOrdered, MapPin, MessageCircle, Music, Play, Repeat, Square, Trash2, Users } from 'lucide-react';
 import { availabilitySummary, canEditSongs, canWrite, classifyVolunteers, formatDateBR, formatDateLong, pollTitle } from '@ibm/core';
 import { upcomingEvents, useStudio } from '@ibm/data';
-import { Badge, Button, Card, DateTile, EmptyState, MONTHS_FULL, NewEventDialog, ScheduleBuilder, Segmented, ServiceOrder, cn, daysUntil, relDay, tint, todayISO, useAccess } from '@ibm/ui';
+import { Badge, Button, Card, DateTile, EmptyState, MONTHS_FULL, NewEventDialog, ScheduleBuilder, Segmented, ServiceOrder, TelegramPollButton, cn, daysUntil, relDay, tint, todayISO, useAccess } from '@ibm/ui';
 import type { ChurchEvent } from '@ibm/core';
 import { WhatsAppSimulator } from './WhatsAppSimulator';
 import { SongLibrary } from './SongLibrary';
@@ -102,6 +102,7 @@ export function EscalaTab() {
                 {live.live.eventId === event.id
                   ? <Button size="sm" variant="danger" onClick={live.stop}><Square size={13} /> Encerrar ao vivo</Button>
                   : <Button size="sm" variant="success" onClick={() => live.start(event.id)}><Play size={13} /> Iniciar culto ao vivo</Button>}
+                {writable && <TelegramPollButton eventId={event.id} sent={!!event.telegram_poll_id} />}
                 {writable && event.recurrence_rule && <Button size="sm" onClick={() => s.generateOccurrences(event.id, 4)}><Repeat size={13} /> Gerar próximas 4</Button>}
                 {writable && <Button size="sm" variant="ghost" onClick={() => { if (confirm(`Excluir "${event.title}"?`)) s.deleteEvent(event.id); }}><Trash2 size={14} /></Button>}
               </div>

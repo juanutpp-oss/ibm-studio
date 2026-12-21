@@ -413,7 +413,7 @@ export function ProjecaoTab() {
           </div>
           <div key={panel} className="anim-enter flex-1 overflow-y-auto px-2 pb-3">
             {panel === 'musicas' && (
-              <SongSearchPanel selectedId={source?.type === 'song' ? source.id : undefined} onPick={(id) => setSource({ type: 'song', id })} onAdd={addSong} />
+              <SongSearchPanel selectedId={source?.type === 'song' ? source.id : undefined} onPick={(id) => setSource({ type: 'song', id })} onAdd={addSong} onPdf={(f) => void onPdf(f)} />
             )}
             {panel === 'biblia' && (
               <BibleBrowser bibleId={bibleId} setBibleId={setBibleId} query={bibleQuery} setQuery={setBibleQuery} bible={bible}

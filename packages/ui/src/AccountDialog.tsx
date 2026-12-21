@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Copy, KeyRound, Loader2, LogOut, Share2, Ticket } from 'lucide-react';
 import { authActions, currentUser, fetchInviteCode, useAuth, useStudio } from '@ibm/data';
 import { useAccess } from './access';
+import { TelegramConnect } from './Integrations';
 
 /** Código de convite do dia (Pastor, Admin e líderes) — a pessoa usa ao criar a conta. */
 export function InviteCodeCard() {
@@ -57,6 +58,7 @@ export function AccountDialog({ open, onClose, name }: { open: boolean; onClose:
           <div className="text-xs text-muted">Conectado como {email ?? '—'}</div>
         </div>
         <InviteCodeCard />
+        <TelegramConnect />
         <div className="space-y-3 rounded-xl border border-line p-3">
           <div className="flex items-center gap-2 text-sm font-semibold"><KeyRound size={16} /> Trocar senha</div>
           <Field label="Nova senha" hint="Mínimo de 6 caracteres."><Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>

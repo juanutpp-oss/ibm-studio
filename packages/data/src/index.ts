@@ -9,3 +9,4 @@ export * from './bibles';
 export * from './terabox';
 export * from './chat';
 export * from './voice';
+export * from './integrations';

@@ -6,7 +6,7 @@ import { accessLabel, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, formatD
 import { currentUser, positionName, startChat, unreadCount, upcomingEvents, useAuth, useChat, useStudio, watchVoice } from '@ibm/data';
 import {
   AccountDialog, AvailabilityBadge, DriveCifras, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
-  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, TeamChat, TeamPanel, useAccess,
+  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, TeamChat, TeamPanel, TelegramPollButton, useAccess,
 } from '@ibm/ui';
 
 type Tab = 'minhas' | 'eventos' | 'repertorio' | 'chat' | 'notificacoes';
@@ -490,6 +490,7 @@ function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID, itemId?: ID) => 
             );
           })}
         </div>
+        {writable && <div className="mt-2 flex justify-end"><TelegramPollButton eventId={id} sent={!!ev.telegram_poll_id} /></div>}
       </div>
 
       <Segmented className="w-full [&>button]:flex-1" value={view} onChange={(v) => { setView(v); haptic(); }} options={[

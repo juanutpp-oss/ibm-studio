@@ -58,7 +58,7 @@ export function LyricsFixer({ song }: { song: Song }) {
 
 /** Painel "Músicas" da Projeção: repertório + pesquisa no Deezer (adiciona já com a letra, se achar). */
 /** Músicas na Projeção: repertório + Deezer, ou o Drive de Cifras com cadastro rápido. `onAdd` põe a música no roteiro do culto. */
-export function SongSearchPanel({ selectedId, onPick, onAdd }: { selectedId?: string; onPick: (id: string) => void; onAdd?: (id: string) => void }) {
+export function SongSearchPanel({ selectedId, onPick, onAdd, onPdf }: { selectedId?: string; onPick: (id: string) => void; onAdd?: (id: string) => void; onPdf?: (f: File) => void }) {
   const [view, setView] = useState<'rep' | 'drive'>('rep');
   return (
     <div className="space-y-2">
@@ -67,14 +67,14 @@ export function SongSearchPanel({ selectedId, onPick, onAdd }: { selectedId?: st
         { value: 'drive', label: <span className="flex items-center justify-center gap-1.5"><FolderOpen size={13} />Drive de Cifras</span> },
       ]} />
       <div key={view} className="anim-enter">
-        {view === 'rep' ? <SongSearch selectedId={selectedId} onPick={onPick} onAdd={onAdd} /> : <DriveQuickAdd onAdd={(id) => { onPick(id); onAdd?.(id); }} />}
+        {view === 'rep' ? <SongSearch selectedId={selectedId} onPick={onPick} onAdd={onAdd} /> : <DriveQuickAdd onPdf={onPdf} onAdd={(id) => { onPick(id); onAdd?.(id); }} />}
       </div>
     </div>
   );
 }
 
-/** O Google Drive não deixa ler a lista de arquivos de dentro do app sem uma chave da API. Então: abre a pasta, e a pessoa cadastra a música achada lá. */
-function DriveQuickAdd({ onAdd }: { onAdd: (id: string) => void }) {
+/** Pasta do Drive dentro do app (PDF vai direto para a Projeção) + cadastrar a música achada lá colando a letra/cifra. */
+function DriveQuickAdd({ onAdd, onPdf }: { onAdd: (id: string) => void; onPdf?: (f: File) => void }) {
   const upsert = useStudio((s) => s.upsert);
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
@@ -90,7 +90,7 @@ function DriveQuickAdd({ onAdd }: { onAdd: (id: string) => void }) {
   };
   return (
     <div className="space-y-3">
-      <DriveCifras className="h-[38vh]" />
+      <DriveCifras className="h-[44vh] shrink-0" onProjectPdf={onPdf} />
       <Card className="space-y-2 p-3">
         <div className="text-sm font-semibold">Achou a música no Drive?</div>
         <p className="text-[11px] text-muted">Abra o arquivo, copie a letra ou a cifra e cole aqui. Ela entra no repertório e no roteiro do culto.</p>

@@ -18,3 +18,4 @@ export * from './access';
 export * from './TeamPanel';
 export * from './PastorPanel';
 export * from './TeamChat';
+export * from './Integrations';

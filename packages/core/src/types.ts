@@ -29,6 +29,9 @@ export interface User {
   requested_leader_of?: ID[];
   /** pending = aguardando aprovação; inactive = recusado/removido. Sem valor = ativo. */
   status?: MemberStatus;
+  /** Conta do Telegram ligada pelo bot (só leitura no app). */
+  telegram_id?: number | null;
+  telegram_username?: string | null;
   created_at: string;
 }
 
@@ -56,6 +59,7 @@ export interface ChurchEvent {
   location?: string;
   whatsapp_poll_id?: string;
   whatsapp_group_jid?: string;
+  telegram_poll_id?: string | null;
   required_position_ids: ID[];
 }
 

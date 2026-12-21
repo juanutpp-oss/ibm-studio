@@ -299,7 +299,15 @@ Pendente (próximas etapas):
 - Anúncios rotativos dedicados, cifras para músicos, MIDI e atalhos configuráveis.
 - Quando a gravação sai em .webm (depende do WebView2), converter para .mp4 exige ffmpeg.
 
-## ▶ Próxima sessão: seguir `docs/ANALISE-2026-12-20.md` — feito: acesso por área (v0.13). Próximo: "culto seguro".
+## ▶ Próxima sessão: plano da `docs/ANALISE-2026-12-20.md` concluído até Drive + Telegram (v0.16). Próximo: testar o bot no grupo real, depois o backlog abaixo (importar backup do Holyrics, extras do louvor e do chat).
+
+## v0.16.0 — Drive de Cifras dentro do app e bot do Telegram (21/12/2026)
+- [x] SQL 0011: `app_config` (configurações da igreja na nuvem), `users.telegram_id/telegram_username` (protegidos por gatilho; desligar só pela RPC `telegram_unlink`), `telegram_link_tokens`, `telegram_polls`, `events.telegram_poll_id`, origem `telegram_poll` na disponibilidade. Testado no Postgres local (RLS e gatilho).
+- [x] Drive: com chave do Google (Ajustes), lista a pasta pela Drive API v3 — pastas, busca, breadcrumbs, visualizador dentro do app e botão **Projetar** (PDF/Docs/Slides viram slides). Sem chave: visão incorporada do Google.
+- [x] Edge Function `supabase/functions/telegram` (Deno): webhook com secret, `/start <token>` liga a conta, `/vincular` define o grupo (só Pastor/Admin), enquete não anônima "Vou estar / Não posso ir" → disponibilidade no app. Lógica pura em `logic.ts` com testes.
+- [x] App: "Conectar/Desligar Telegram" em Minha conta; "Enquete no Telegram" na escala (desktop e celular, para quem edita a escala); cartões Drive e Telegram em Configurações. Guia: `docs/TELEGRAM.md`.
+- [ ] **Não testado de verdade**: Telegram ponta a ponta (api.telegram.org bloqueado no ambiente de desenvolvimento); Drive com chave real (testado com respostas simuladas); download por `alt=media` pode esbarrar em CORS.
+- [ ] Usuário: rodar SQL 0011, criar bot no @BotFather, publicar a função e salvar os secrets, criar a chave do Google (restrita à Drive API).
 
 ## v0.15.0 — Chat da equipe com chamada de voz e /música (21/12/2026)
 

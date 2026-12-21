@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Cloud, Lightbulb, MessageCircle, QrCode, RotateCcw, Users } from 'lucide-react';
 import { ROLE_LABELS, normalizePhone, uid, type Role, type User } from '@ibm/core';
 import { useAuth, useStudio } from '@ibm/data';
-import { Badge, Button, Card, Dialog, Field, Input, PastorPanel, SectionTitle, Select, TeamPanel, useAccess } from '@ibm/ui';
+import { Badge, Button, Card, Dialog, Field, Input, IntegrationsSettings, PastorPanel, SectionTitle, Select, TeamPanel, useAccess } from '@ibm/ui';
 import { isTauri } from '../../lib/platform';
 import { TeraboxCard } from './TeraboxCard';
 
@@ -35,6 +35,8 @@ export function ConfigTab() {
           </SectionTitle>
           <PastorPanel />
         </div>
+
+        <IntegrationsSettings />
 
 
         <Card className="anim-enter space-y-3 p-5">
