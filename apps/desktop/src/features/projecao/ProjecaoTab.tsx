@@ -3,11 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MonitorPlay, CheckCircle2, GripVertical, ListPlus, Plus, Wrench,
   AlertTriangle, BookOpen, Palette, Eraser, Film, Image as ImageIcon, Lightbulb, ListMusic, Monitor, MonitorOff, Music, Radio, Search,
-  EyeOff, FileText, Loader2, Snowflake, Timer, Trash2, Tv, Upload, X,
+  Copy, EyeOff, FileText, Pencil, Loader2, Snowflake, Timer, Trash2, Tv, Upload, X,
 } from 'lucide-react';
-import { projectionSlides, formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
+import { applySlideOp, canEditSongs, editableSlides, slideSourceIndex, syncLegacyFields, type SlideOp, projectionSlides, formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
 import { itemsOfEvent, studioStore, useStudio } from '@ibm/data';
-import { Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON } from '@ibm/ui';
+import { Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON, useAccess, useContextMenu } from '@ibm/ui';
+import { SlideEditDialog } from './SlideEdit';
 import { Stage } from './Stage';
 import { BUILTIN_BACKGROUNDS, helloBus, useProjection, type BackgroundLayer, type MediaLayer, type TextLayer } from './state';
 import { listMonitors, openOutputWindow } from '../../lib/platform';
@@ -55,6 +56,7 @@ export function ProjecaoTab() {
   const [played, setPlayed] = useSticky<HistoryEntry[]>('proj.played', []);
   const [media, setMedia] = useSticky<MediaLayer[]>('proj.media', []);
   const [alertText, setAlertText] = useSticky('proj.alertText', '');
+  const [alertTo, setAlertTo] = useSticky<'telao' | 'retorno'>('proj.alertTo', 'telao');
   const [autoLight, setAutoLight] = useSticky('proj.autoLight', true);
   const [autoDim, setAutoDim] = useSticky('proj.autoDim', true);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -123,6 +125,16 @@ export function ProjecaoTab() {
   const sourceKey = source ? JSON.stringify(source) : '';
   const sourceItem = source?.type === 'item' ? items.find((i) => i.id === source.id) : undefined;
   const sourceSongId = source?.type === 'song' ? source.id : sourceItem?.song_id;
+  const access = useAccess();
+  const slideMenu = useContextMenu();
+  const [slideEdit, setSlideEdit] = useState<{ idx: number; mode: 'edit' | 'insert' } | null>(null);
+  const editSong = sourceSongId && canEditSongs(access) ? s.songs.find((x) => x.id === sourceSongId) : undefined;
+  const slideSrc = (i: number, label: string) => {
+    if (!editSong || label === 'Título') return -1;
+    const offset = prefs.titleSlide && projectionSlides(editSong).length ? 1 : 0;
+    return slideSourceIndex(editSong, i - offset);
+  };
+  const slideOp = (op: SlideOp) => { if (editSong) s.upsert('songs', syncLegacyFields({ ...editSong, ...applySlideOp(editSong, op) })); };
 
   function selectItem(it: ServiceItem) {
     setSource({ type: 'item', id: it.id });
@@ -329,7 +341,7 @@ export function ProjecaoTab() {
                 {eventId ? 'O roteiro está vazio. Adicione músicas e leituras pela coluna da direita, ou escreva uma mensagem abaixo.' : 'Escolha um culto na aba Escala.'}
               </div>
             )}
-            <HistoryList entries={played} onOpen={(k) => setSource(JSON.parse(k) as Source)} />
+            <HistoryList entries={played} onOpen={(k) => setSource(JSON.parse(k) as Source)} onChange={setPlayed} />
           </div>
           <form className="space-y-1.5 border-t border-line p-2" onSubmit={(e) => { e.preventDefault(); const t = quickText.trim(); if (t) { addToRoteiro({ type: 'note', title: quickKind === 'msg' ? `Mensagem: ${t}` : t, duration_sec: quickKind === 'msg' ? 1800 : 180 }); setQuickText(''); } }}>
             <Segmented size="sm" className="w-full [&>button]:flex-1" value={quickKind} onChange={setQuickKind} options={[{ value: 'msg', label: 'Mensagem' }, { value: 'aviso', label: 'Aviso' }]} />
@@ -371,7 +383,17 @@ export function ProjecaoTab() {
             {slides.map((sl, i) => {
               const isLive = liveKey === sourceKey && liveIdx === i;
               return (
-                <div key={i} className="group relative">
+                <div key={i} className="group relative" onContextMenu={(e) => {
+                  const k = slideSrc(i, sl.label);
+                  if (k < 0) return;
+                  slideMenu.open(e, [
+                    { label: 'Projetar este slide', icon: <Radio size={14} />, onClick: () => goSlide(i) },
+                    { label: 'Editar texto do slide', icon: <Pencil size={14} />, onClick: () => setSlideEdit({ idx: k, mode: 'edit' }) },
+                    { label: 'Duplicar slide', icon: <Copy size={14} />, onClick: () => slideOp({ type: 'duplicate', idx: k }) },
+                    { label: 'Novo slide depois deste', icon: <Plus size={14} />, onClick: () => setSlideEdit({ idx: k, mode: 'insert' }) },
+                    { label: 'Apagar slide', icon: <Trash2 size={14} />, danger: true, onClick: () => { if (confirm(`Apagar o slide "${sl.label}" da música?`)) slideOp({ type: 'delete', idx: k }); } },
+                  ]);
+                }}>
                   <button onClick={() => goSlide(i)} className={cn('pressable flex w-full flex-col overflow-hidden rounded-xl border text-left transition-[border-color,box-shadow,transform] hover:-translate-y-0.5', isLive ? 'border-danger shadow-[0_0_0_2px_var(--danger),0_10px_30px_-10px_var(--danger)]' : 'border-line hover:border-[color-mix(in_oklab,var(--tab)_60%,var(--line))] hover:shadow-[0_10px_24px_-14px_var(--tab)]')}>
                     <div className={cn('flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold', isLive ? 'bg-danger/15 text-danger' : 'bg-surface-2 text-muted')}>
                       <span className="flex items-center gap-1.5"><span className="tabular flex h-4 min-w-4 items-center justify-center rounded bg-black/20 px-1 text-[10px]">{i + 1}</span>{sl.label}</span>{isLive && (outputs.main
@@ -380,6 +402,10 @@ export function ProjecaoTab() {
                     </div>
                     {sl.image ? <img src={sl.image} alt={sl.label} className="aspect-video w-full bg-black object-contain" /> : <div className="flex aspect-[16/7] items-center justify-center bg-[radial-gradient(ellipse_at_top,#173a6e,#0b1d3a_70%)] p-3 text-center text-sm leading-snug font-semibold whitespace-pre-line text-white [text-shadow:0_1px_3px_rgba(0,0,0,.5)]">{sl.text}</div>}
                   </button>
+                  {slideSrc(i, sl.label) >= 0 && (
+                    <button className="absolute top-1 right-1 rounded-md bg-surface/90 p-1 text-muted opacity-0 shadow group-hover:opacity-100 hover:text-fg" title="Editar slide (ou clique com o botão direito)" aria-label={`Editar slide ${i + 1}`}
+                      onClick={() => setSlideEdit({ idx: slideSrc(i, sl.label), mode: 'edit' })}><Pencil size={13} /></button>
+                  )}
                   {sl.kind === 'bible' && sl.reference && (
                     <button className="absolute top-1 right-1 rounded-md bg-surface/90 p-1 text-muted opacity-0 shadow group-hover:opacity-100 hover:text-fg" title="Pôr este versículo no roteiro" aria-label={`Pôr ${sl.reference} no roteiro`}
                       onClick={() => addBible(sl.reference!.replace(/\s*\([^)]*\)$/, ''))}><ListPlus size={14} /></button>
@@ -387,6 +413,13 @@ export function ProjecaoTab() {
                 </div>
               );
             })}
+            {slideMenu.node}
+            {slideEdit && editSong && (
+              <SlideEditDialog title={slideEdit.mode === 'edit' ? 'Editar slide' : 'Novo slide'}
+                initial={slideEdit.mode === 'edit' ? editableSlides(editSong)[slideEdit.idx] ?? { label: '', text: '' } : { label: 'Verso', text: '' }}
+                onClose={() => setSlideEdit(null)}
+                onSave={(sl) => { slideOp(slideEdit.mode === 'edit' ? { type: 'edit', idx: slideEdit.idx, slide: sl } : { type: 'insertAfter', idx: slideEdit.idx, slide: sl }); setSlideEdit(null); }} />
+            )}
             {source && slides.length === 0 && sourceSongId && s.songs.find((x) => x.id === sourceSongId) && <LyricsFixer song={s.songs.find((x) => x.id === sourceSongId)!} />}
             {source && slides.length === 0 && !sourceSongId && <p className="col-span-full p-6 text-center text-sm text-muted">Nada para projetar neste item (verifique a referência ou a letra cadastrada).</p>}
             {sourceItem?.type === 'media' && !sourceItem.media_url?.startsWith('pdf:') && (
@@ -460,16 +493,22 @@ export function ProjecaoTab() {
             {panel === 'ferramentas' && (
               <div className="space-y-3">
                 <Card className="space-y-2 p-3">
-                  <SectionTitle>Alerta rápido no telão</SectionTitle>
+                  <SectionTitle>Alerta rápido</SectionTitle>
+                  <Segmented size="sm" className="w-full [&>button]:flex-1" value={alertTo} onChange={setAlertTo} options={[
+                    { value: 'telao', label: 'No telão (igreja vê)' }, { value: 'retorno', label: 'Só no retorno (equipe)' },
+                  ]} />
                   <div className="flex gap-1.5">
-                    <Input value={alertText} onChange={(e) => setAlertText(e.target.value)} placeholder="Ex: Placa ABC-1234, favor comparecer" />
-                    <Button variant="danger" onClick={() => alertText && proj.update({ alert: alertText })} title="Mostrar alerta"><AlertTriangle size={14} /></Button>
+                    <Input value={alertText} onChange={(e) => setAlertText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && alertText) proj.update(alertTo === 'telao' ? { alert: alertText } : { stageMessage: alertText }); }}
+                      placeholder={alertTo === 'telao' ? 'Ex: Placa ABC-1234, favor comparecer' : 'Ex: Pastor, mais 5 minutos'} />
+                    <Button variant={alertTo === 'telao' ? 'danger' : 'primary'} onClick={() => alertText && proj.update(alertTo === 'telao' ? { alert: alertText } : { stageMessage: alertText })} title={alertTo === 'telao' ? 'Mostrar no telão' : 'Mostrar só no retorno de palco'}><AlertTriangle size={14} /></Button>
                   </div>
+                  <p className="text-[11px] text-muted">{alertTo === 'telao' ? 'Aparece na tela principal, para toda a igreja.' : 'Aparece só na tela de retorno (louvor e pastor). A igreja não vê.'}</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {['Pais do(a) ____ ao berçário', 'Veículo bloqueando a garagem', 'Silencie o celular'].map((a) => (
+                    {(alertTo === 'telao' ? ['Pais do(a) ____ ao berçário', 'Veículo bloqueando a garagem', 'Silencie o celular'] : ['Mais um refrão', 'Encerrar', '5 minutos', 'Subir o tom']).map((a) => (
                       <button key={a} className="pressable rounded-full border border-line px-2 py-0.5 text-[11px] text-muted hover:text-fg" onClick={() => setAlertText(a)}>{a}</button>
                     ))}
-                    {proj.alert && <Button size="sm" variant="ghost" onClick={() => proj.update({ alert: null })}>Remover alerta</Button>}
+                    {proj.alert && <Button size="sm" variant="ghost" onClick={() => proj.update({ alert: null })}>Tirar do telão</Button>}
+                    {proj.stageMessage && <Button size="sm" variant="ghost" onClick={() => proj.update({ stageMessage: null })}>Tirar do retorno</Button>}
                   </div>
                 </Card>
                 <Card className="space-y-2 p-3">
@@ -515,6 +554,7 @@ export function ProjecaoTab() {
               ['Mídia', proj.media?.name, clearMedia],
               ['Texto', proj.text ? proj.text.text.split('\n')[0] : undefined, () => proj.update({ text: null, nextText: null })],
               ['Alerta', proj.alert ?? undefined, () => proj.update({ alert: null })],
+              ['Retorno', proj.stageMessage ?? undefined, () => proj.update({ stageMessage: null })],
             ] as const).filter(([, v]) => v).map(([k, v, clear]) => (
               <span key={k} className="anim-enter inline-flex max-w-[220px] items-center gap-1 rounded-full border border-line bg-surface py-0.5 pr-1 pl-2">
                 <b className="text-muted">{k}:</b><span className="truncate">{v}</span>

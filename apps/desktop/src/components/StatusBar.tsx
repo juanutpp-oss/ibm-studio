@@ -1,5 +1,5 @@
-import { Cloud, CloudOff, HardDriveUpload, Lightbulb, MessageCircle, Monitor, SlidersVertical } from 'lucide-react';
-import { useShallow, useStudio } from '@ibm/data';
+import { Cloud, CloudOff, HardDriveUpload, Lightbulb, Monitor, Send, SlidersVertical } from 'lucide-react';
+import { useAppConfig, useShallow, useStudio } from '@ibm/data';
 import { cn } from '@ibm/ui';
 import { useHardware } from '../lib/status';
 
@@ -13,15 +13,16 @@ function Dot({ ok, warn, icon: Icon, label, detail }: { ok: boolean; warn?: bool
 }
 
 export function StatusBar() {
-  const s = useStudio(useShallow((x) => ({ online: x.online, outbox: x.outbox.length, last: x.lastSyncAt, wa: x.settings.whatsapp.connection_status, tb: x.settings.terabox.connected, dmx: x.settings.dmx.output, cloudUrl: x.settings.cloud.supabase_url })));
+  const s = useStudio(useShallow((x) => ({ online: x.online, outbox: x.outbox.length, last: x.lastSyncAt, tb: x.settings.terabox.connected, dmx: x.settings.dmx.output })));
   const hw = useHardware();
+  const tg = useAppConfig((c) => c.values);
   const outputs = Object.values(hw.outputsOpen).filter(Boolean).length;
-  const cloudConfigured = !!s.cloudUrl || !!import.meta.env.VITE_SUPABASE_URL;
+  const cloudConfigured = !!import.meta.env.VITE_SUPABASE_URL;
   return (
     <div className="flex items-center gap-3 rounded-lg border border-line px-3 py-1.5">
       <Dot ok={cloudConfigured && s.online && s.outbox === 0} warn={!cloudConfigured || s.outbox > 0} icon={s.online ? Cloud : CloudOff} label="Nuvem"
         detail={!cloudConfigured ? `Modo local — ${s.outbox} alterações aguardando sincronização` : s.outbox ? `${s.outbox} alterações pendentes` : 'Sincronizado'} />
-      <Dot ok={s.wa === 'connected'} icon={MessageCircle} label="WhatsApp Bot" detail={s.wa === 'connected' ? 'Conectado ao grupo Escala IBM' : 'Desconectado'} />
+      <Dot ok={!!tg.telegram_group_chat_id} warn={!tg.telegram_group_chat_id} icon={Send} label="Bot do Telegram" detail={tg.telegram_group_chat_id ? `Ligado ao grupo ${tg.telegram_group_title ?? ''}` : tg.telegram_bot_username ? 'Bot ativo, falta /vincular no grupo' : 'Não ativado'} />
       <Dot ok={s.tb} icon={HardDriveUpload} label="TeraBox" detail={s.tb ? 'Conta autenticada' : 'Não autenticado'} />
       <Dot ok={hw.dmxSending} warn={s.dmx === 'none'} icon={Lightbulb} label="DMX" detail={hw.dmxSending ? `Art-Net enviando a ${hw.dmxFps} fps` : s.dmx === 'none' ? 'Saída desativada (somente preview)' : 'Sem envio'} />
       <Dot ok={hw.axios === 'connected'} icon={SlidersVertical} label="Axios 24" detail={hw.axios === 'connected' ? `Conectada (${hw.axiosLatency} ms)` : 'Desconectada'} />

@@ -10,12 +10,14 @@ import {
 } from '@ibm/core';
 import {
   coverFromFile, emptySong, removeSongFile, searchLyrics, searchTracks, songFromHit, trackBpm, uploadSongFile, useStudio, type TrackHit,
+  studioStore,
 } from '@ibm/data';
 import { Badge, Button, Dialog, Field, Input, Segmented, Select, Textarea } from './primitives';
 import { cn } from './cn';
 import { openExternal } from './external';
 import { ChordSheet } from './SongStudy';
 import { lyricsToSlides, slidesToLyrics } from './SongEditor';
+import { useContextMenu } from './ContextMenu';
 import { AttachmentButton, REF_META, RefIcons, SongCover } from './songBits';
 
 const KEYS = ALL_KEYS.flatMap((k) => [k, `${k}m`]);
@@ -46,6 +48,8 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
   const [filter, setFilter] = useState<{ kind: 'folder' | 'artist'; value: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<Song | null>(null);
+  const [edit, setEdit] = useState<Song | null>(null);
+  const menu = useContextMenu();
 
   const sorted = useMemo(() => [...songs].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR')), [songs]);
   const folders = useMemo(() => {
@@ -100,6 +104,11 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
           const tags = [...new Set(vs.flatMap((v) => v.tags))];
           return (
             <button key={s.id} onClick={() => onOpen(s.id)}
+              onContextMenu={writable ? (e) => menu.open(e, [
+                { label: 'Abrir', icon: <Search size={14} />, onClick: () => onOpen(s.id) },
+                { label: 'Editar música', icon: <Pencil size={14} />, onClick: () => setEdit(s) },
+                { label: 'Excluir do repertório', icon: <Trash2 size={14} />, danger: true, onClick: () => { deleteSongConfirm(s); } },
+              ]) : undefined}
               className={cn('flex w-full items-center gap-3 rounded-xl p-2 text-left transition', selectedId === s.id ? 'bg-accent/10 ring-1 ring-accent' : 'hover:bg-surface-2')}>
               <SongCover url={s.cover_url} size={44} />
               <div className="min-w-0 flex-1">
@@ -131,6 +140,8 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
 
       <AddSongDialog open={adding} onClose={() => setAdding(false)} onPick={(s) => { setAdding(false); setDraft(s); }} />
       {draft && <SongForm song={draft} isNew onClose={() => setDraft(null)} onSaved={(id) => { setDraft(null); onOpen(id); }} />}
+      {edit && <SongForm song={edit} onClose={() => setEdit(null)} />}
+      {menu.node}
     </div>
   );
 }
@@ -249,11 +260,18 @@ export function AddSongDialog({ open, onClose, onPick }: { open: boolean; onClos
 
 // =====================================================================================
 // Nova música / Editar música
+/** Exclui a música do repertório (com confirmação) e apaga os anexos dela. */
+export function deleteSongConfirm(song: Song): boolean {
+  if (!confirm(`Excluir "${song.title}" do repertório? Isso não tem volta.`)) return false;
+  songVersions(song).flatMap((v) => v.attachments).forEach((a) => void removeSongFile(a));
+  studioStore.getState().remove('songs', song.id);
+  return true;
+}
+
 // =====================================================================================
 
 export function SongForm({ song, isNew, onClose, onSaved }: { song: Song; isNew?: boolean; onClose: () => void; onSaved?: (id: string) => void }) {
   const upsert = useStudio((x) => x.upsert);
-  const remove = useStudio((x) => x.remove);
   const scenes = useStudio((x) => x.scenes);
   const songs = useStudio((x) => x.songs);
   const [d, setD] = useState<Song>(() => ({ ...song, notes: song.notes ?? '', versions: songVersions(song).map((v) => ({ ...v })) }));
@@ -275,12 +293,7 @@ export function SongForm({ song, isNew, onClose, onSaved }: { song: Song; isNew?
     onSaved?.(final.id);
     onClose();
   };
-  const del = () => {
-    if (!confirm(`Excluir "${song.title}" do repertório?`)) return;
-    songVersions(song).flatMap((v) => v.attachments).forEach((a) => void removeSongFile(a));
-    remove('songs', song.id);
-    onClose();
-  };
+  const del = () => { if (deleteSongConfirm(song)) onClose(); };
   const putVersion = (v: SongVersion) => set({ versions: versions.some((x) => x.id === v.id) ? versions.map((x) => (x.id === v.id ? v : x)) : [...versions, v] });
   const onCover = async (f?: File) => {
     if (!f) return;

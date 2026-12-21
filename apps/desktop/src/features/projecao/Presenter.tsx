@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, History, ListOrdered, Pause, Play, RotateCcw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, History, ListOrdered, Pause, Play, RotateCcw, Trash2, X } from 'lucide-react';
 import { syncLegacyFields, type Song } from '@ibm/core';
 import { useStudio } from '@ibm/data';
-import { Button, Dialog, SectionTitle, cn } from '@ibm/ui';
+import { Button, Dialog, SectionTitle, cn, useContextMenu } from '@ibm/ui';
 
 // ---------------------------------------------------------------------------
 // Preferências da apresentação (por computador)
@@ -93,17 +93,30 @@ export const ArrangeButton = ({ onClick }: { onClick: () => void }) => (
 // Histórico do que foi projetado nesta sessão
 // ---------------------------------------------------------------------------
 export interface HistoryEntry { key: string; title: string; at: number }
-export function HistoryList({ entries, onOpen }: { entries: HistoryEntry[]; onOpen: (key: string) => void }) {
+export function HistoryList({ entries, onOpen, onChange }: { entries: HistoryEntry[]; onOpen: (key: string) => void; onChange?: (next: HistoryEntry[]) => void }) {
+  const menu = useContextMenu();
   if (!entries.length) return null;
+  const drop = (h: HistoryEntry) => onChange?.(entries.filter((x) => !(x.key === h.key && x.at === h.at)));
+  const clear = () => { if (confirm('Apagar todo o histórico de hoje?')) onChange?.([]); };
   return (
     <div className="mt-3">
-      <SectionTitle><span className="flex items-center gap-1"><History size={12} /> Histórico de hoje</span></SectionTitle>
+      <SectionTitle right={onChange && <button className="text-[11px] text-muted hover:text-danger" onClick={clear} title="Apagar todo o histórico">Limpar</button>}><span className="flex items-center gap-1"><History size={12} /> Histórico de hoje</span></SectionTitle>
       {entries.slice().reverse().map((h) => (
-        <button key={h.key + h.at} onClick={() => onOpen(h.key)} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-surface-2">
+        <button key={h.key + h.at} onClick={() => onOpen(h.key)}
+          onContextMenu={(e) => menu.open(e, [
+            { label: 'Abrir', icon: <History size={14} />, onClick: () => onOpen(h.key) },
+            ...(onChange ? [
+              { label: 'Excluir do histórico', icon: <Trash2 size={14} />, danger: true, onClick: () => drop(h) },
+              { label: 'Limpar todo o histórico', icon: <Trash2 size={14} />, danger: true, onClick: clear },
+            ] : []),
+          ])}
+          className="group flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-surface-2">
           <span className="text-[10px] text-muted tabular-nums">{new Date(h.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
           <span className="flex-1 truncate">{h.title}</span>
+          {onChange && <span role="button" tabIndex={-1} title="Excluir do histórico" onClick={(e) => { e.stopPropagation(); drop(h); }} className="hidden rounded p-0.5 text-muted group-hover:inline-flex hover:text-danger"><X size={12} /></span>}
         </button>
       ))}
+      {menu.node}
     </div>
   );
 }

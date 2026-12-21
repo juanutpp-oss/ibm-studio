@@ -1,23 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight, ExternalLink, File, FileText, Folder, FolderOpen, Image as ImageIcon, Loader2, MonitorPlay, Music, Pencil, RefreshCw, Search } from 'lucide-react';
-import {
-  DRIVE_FOLDER, downloadDriveFile, driveFolderId, driveOpenUrl, drivePreviewUrl, listDriveFolder, loadAppConfig, setAppConfig, useAppConfig, type DriveFile,
-} from '@ibm/data';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ExternalLink, FileText, FolderOpen, Link2, Loader2, MonitorPlay, Pencil, X } from 'lucide-react';
+import { driveFileFromUrl, driveFolderId, driveOpenUrl, drivePreviewUrl, loadAppConfig, setAppConfig, useAppConfig, type DriveFile } from '@ibm/data';
 import { Button, Input } from './primitives';
 import { openExternal } from './external';
 import { useAccess } from './access';
 import { cn } from './cn';
 
-const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-function iconOf(f: DriveFile) {
-  if (f.mimeType === DRIVE_FOLDER) return <Folder size={16} className="text-amber-400" />;
-  if (f.mimeType === 'application/pdf') return <FileText size={16} className="text-red-400" />;
-  if (f.mimeType.startsWith('image/')) return <ImageIcon size={16} className="text-emerald-400" />;
-  if (f.mimeType.startsWith('audio/')) return <Music size={16} className="text-fuchsia-400" />;
-  if (/document|word|text/.test(f.mimeType)) return <FileText size={16} className="text-sky-400" />;
-  return <File size={16} className="text-muted" />;
-}
-const canProject = (f: DriveFile) => f.mimeType === 'application/pdf' || f.mimeType === 'application/vnd.google-apps.document' || f.mimeType === 'application/vnd.google-apps.presentation';
+type Recent = { id: string; mimeType: string; name: string };
+const RECENT_KEY = 'ibm-drive-recent';
+const loadRecent = (): Recent[] => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as Recent[]; } catch { return []; } };
 
 /** Formulário do link da pasta (Pastor/Admin; no modo demonstração, qualquer um). */
 function FolderForm({ onDone }: { onDone: () => void }) {
@@ -43,118 +34,73 @@ function FolderForm({ onDone }: { onDone: () => void }) {
 }
 
 /**
- * "Drive de Cifras": navega na pasta compartilhada e abre PDF, Word, Docs e imagens DENTRO do app.
- * Precisa da chave do Google (Ajustes › Drive de Cifras); sem ela, mostra a lista simples do Google.
- * `onProjectPdf`: no desktop, manda o PDF (ou Docs convertido) direto para a Projeção.
+ * "Drive de Cifras" SEM a API do Google (nada pago, nenhuma chave):
+ * - a lista da pasta vem da visualização pública do próprio Drive (embeddedfolderview);
+ * - para ver um arquivo dentro do app, cola-se o link dele ("Copiar link" no Drive);
+ * - para projetar, escolhe-se o PDF baixado do Drive (no desktop vai direto para a Projeção).
  */
 export function DriveCifras({ className, onProjectPdf }: { className?: string; onProjectPdf?: (file: globalThis.File) => void }) {
   const cfg = useAppConfig((c) => c);
   const access = useAccess();
-  const url = cfg.values.drive_folder_url ?? '';
-  const apiKey = cfg.values.google_api_key ?? '';
-  const rootId = driveFolderId(url);
+  const rootId = driveFolderId(cfg.values.drive_folder_url ?? '');
   const canEdit = access.supreme;
   const [editing, setEditing] = useState(false);
-  const [path, setPath] = useState<{ id: string; name: string }[]>([]);
-  const [files, setFiles] = useState<DriveFile[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState<DriveFile | null>(null);
-  const [projecting, setProjecting] = useState(false);
-  const [reload, setReload] = useState(0);
+  const [link, setLink] = useState('');
+  const [open, setOpen] = useState<Recent | null>(null);
+  const [recent, setRecent] = useState<Recent[]>(loadRecent);
+  const pick = useRef<HTMLInputElement>(null);
 
   useEffect(() => { if (!cfg.loaded) void loadAppConfig(); }, [cfg.loaded]);
-  useEffect(() => { setPath(rootId ? [{ id: rootId, name: 'Drive de Cifras' }] : []); setOpen(null); }, [rootId]);
-  const folderId = path.at(-1)?.id;
-  useEffect(() => {
-    if (!folderId || !apiKey) return;
-    let alive = true;
-    setBusy(true); setErr(null);
-    listDriveFolder(folderId, apiKey).then((f) => { if (alive) setFiles(f); }).catch((e) => { if (alive) { setErr((e as Error).message); setFiles([]); } }).finally(() => alive && setBusy(false));
-    return () => { alive = false; };
-  }, [folderId, apiKey, reload]);
-  const shown = useMemo(() => (q ? files.filter((f) => norm(f.name).includes(norm(q))) : files), [files, q]);
 
   if (!cfg.loaded) return <div className={cn('flex items-center justify-center text-sm text-muted', className)}><Loader2 size={16} className="mr-2 animate-spin" /> Carregando…</div>;
   if (editing || !rootId) {
-    if (!canEdit) return <div className={cn('rounded-xl border border-line p-4 text-sm text-muted', className)}><FolderOpen size={16} className="mr-1 inline" /> O Drive de Cifras ainda não foi configurado. Peça ao Pastor ou ao Administrador (Ajustes › Drive de Cifras).</div>;
+    if (!canEdit) return <div className={cn('rounded-xl border border-line p-4 text-sm text-muted', className)}><FolderOpen size={16} className="mr-1 inline" /> O Drive de Cifras ainda não foi configurado. Peça ao Pastor ou ao Administrador (Configurações › Conexões).</div>;
     return <div className={className}><FolderForm onDone={() => setEditing(false)} /></div>;
   }
 
-  const header = (
-    <div className="flex flex-wrap items-center gap-2">
-      <FolderOpen size={15} className="text-accent" /><span className="text-sm font-semibold">Drive de Cifras</span>
-      <Button size="sm" className="ml-auto" onClick={() => openExternal(open ? driveOpenUrl(open) : `https://drive.google.com/drive/folders/${folderId ?? rootId}`)}><ExternalLink size={13} /> Abrir no Google Drive</Button>
-      {canEdit && <Button size="sm" variant="ghost" onClick={() => setEditing(true)} title="Trocar a pasta"><Pencil size={13} /></Button>}
-    </div>
-  );
-
-  // Sem chave do Google: lista simples do próprio Google (os arquivos abrem fora do app).
-  if (!apiKey) {
-    return (
-      <div className={cn('flex h-full flex-col gap-2', className)}>
-        {header}
-        <iframe title="Drive de Cifras" src={`https://drive.google.com/embeddedfolderview?id=${rootId}#list`} className="min-h-0 w-full flex-1 rounded-xl border border-line bg-white" />
-        <p className="text-[10px] text-muted">Para abrir os arquivos aqui dentro do app, o Pastor/Admin precisa colocar a chave do Google em Ajustes › Drive de Cifras.</p>
-      </div>
-    );
-  }
-
-  const project = async (f: DriveFile) => {
-    if (!onProjectPdf) return;
-    setProjecting(true); setErr(null);
-    try {
-      const blob = await downloadDriveFile(f, apiKey);
-      const name = f.mimeType === 'application/pdf' ? f.name : `${f.name}.pdf`;
-      onProjectPdf(new globalThis.File([blob], name, { type: 'application/pdf' }));
-    } catch (e) { setErr((e as Error).message); }
-    setProjecting(false);
+  const parsed = driveFileFromUrl(link);
+  const remember = (r: Recent) => { const next = [r, ...recent.filter((x) => x.id !== r.id)].slice(0, 8); setRecent(next); localStorage.setItem(RECENT_KEY, JSON.stringify(next)); };
+  const openLink = () => {
+    if (!parsed) return;
+    const name = window.prompt('Nome para lembrar deste arquivo (opcional):', '')?.trim() || `Arquivo ${parsed.id.slice(0, 6)}`;
+    const r = { ...parsed, name }; remember(r); setOpen(r); setLink('');
   };
+  const forget = (id: string) => { const next = recent.filter((x) => x.id !== id); setRecent(next); localStorage.setItem(RECENT_KEY, JSON.stringify(next)); };
 
   return (
     <div className={cn('flex h-full min-h-0 flex-col gap-2', className)}>
-      {header}
-      {open ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setOpen(null)}><ArrowLeft size={14} /> Voltar</Button>
-            <span className="min-w-0 flex-1 truncate text-sm font-medium">{open.name}</span>
-            {onProjectPdf && canProject(open) && <Button size="sm" variant="primary" disabled={projecting} onClick={() => void project(open)}><MonitorPlay size={13} /> {projecting ? 'Baixando…' : 'Projetar'}</Button>}
+      <div className="flex flex-wrap items-center gap-2">
+        {open ? <Button size="sm" variant="ghost" onClick={() => setOpen(null)}><ArrowLeft size={14} /> Pasta</Button> : <FolderOpen size={15} className="text-accent" />}
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{open ? open.name : 'Drive de Cifras'}</span>
+        {onProjectPdf && <Button size="sm" variant="primary" onClick={() => pick.current?.click()} title="Escolha o PDF que você baixou do Drive"><MonitorPlay size={13} /> Projetar PDF</Button>}
+        <Button size="sm" onClick={() => openExternal(open ? driveOpenUrl(open) : `https://drive.google.com/drive/folders/${rootId}`)}><ExternalLink size={13} /> Abrir no Drive</Button>
+        {canEdit && !open && <Button size="sm" variant="ghost" onClick={() => setEditing(true)} title="Trocar a pasta"><Pencil size={13} /></Button>}
+        <input ref={pick} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f && onProjectPdf) onProjectPdf(f); e.target.value = ''; }} />
+      </div>
+
+      {open
+        ? <iframe key={open.id} title={open.name} src={drivePreviewUrl(open as Pick<DriveFile, 'id' | 'mimeType'>)} className="min-h-0 w-full flex-1 rounded-xl border border-line bg-white" allow="autoplay" />
+        : <iframe title="Pasta do Drive de Cifras" src={`https://drive.google.com/embeddedfolderview?id=${rootId}#list`} className="min-h-0 w-full flex-1 rounded-xl border border-line bg-white" />}
+
+      {!open && (
+        <div className="space-y-1.5">
+          <div className="flex gap-2">
+            <Input value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') openLink(); }} placeholder="Cole aqui o link de um arquivo para ver dentro do app" aria-label="Link do arquivo do Drive" />
+            <Button disabled={!parsed} onClick={openLink}><Link2 size={13} /> Ver</Button>
           </div>
-          <iframe key={open.id} title={open.name} src={drivePreviewUrl(open)} className="min-h-0 w-full flex-1 rounded-xl border border-line bg-white" allow="autoplay" />
-        </div>
-      ) : (
-        <>
-          <div className="flex items-center gap-2">
-            <nav className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-xs" aria-label="Pastas">
-              {path.map((p, i) => (
-                <span key={p.id} className="flex shrink-0 items-center">
-                  {i > 0 && <ChevronRight size={12} className="text-muted" />}
-                  <button className={cn('rounded px-1.5 py-0.5 hover:bg-surface-2', i === path.length - 1 ? 'font-semibold text-fg' : 'text-muted')} onClick={() => setPath(path.slice(0, i + 1))}>{p.name}</button>
+          {link && !parsed && <p className="text-[11px] text-danger">Não parece um link de arquivo do Google Drive ou Docs.</p>}
+          {recent.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {recent.map((r) => (
+                <span key={r.id} className="inline-flex items-center gap-1 rounded-full border border-line py-0.5 pr-1 pl-2 text-xs">
+                  <button className="inline-flex items-center gap-1 hover:text-accent" onClick={() => setOpen(r)}><FileText size={12} />{r.name}</button>
+                  <button className="rounded-full p-0.5 text-muted hover:text-danger" title="Tirar da lista" onClick={() => forget(r.id)}><X size={11} /></button>
                 </span>
               ))}
-            </nav>
-            <div className="relative w-40 shrink-0">
-              <Search size={13} className="absolute top-1/2 left-2 -translate-y-1/2 text-muted" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar nesta pasta" className="h-8 pl-7 text-xs" aria-label="Buscar arquivo" />
             </div>
-            <Button size="icon" variant="ghost" onClick={() => setReload((r) => r + 1)} aria-label="Atualizar"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /></Button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-line">
-            {err && <p className="p-4 text-sm text-danger">{err}</p>}
-            {!err && busy && files.length === 0 && <p className="p-4 text-sm text-muted"><Loader2 size={14} className="mr-1 inline animate-spin" /> Abrindo a pasta…</p>}
-            {!err && !busy && shown.length === 0 && <p className="p-4 text-sm text-muted">{q ? 'Nada com esse nome nesta pasta.' : 'Pasta vazia.'}</p>}
-            {shown.map((f) => (
-              <button key={f.id} className="flex w-full items-center gap-2.5 border-b border-line px-3 py-2 text-left text-sm last:border-0 hover:bg-surface-2"
-                onClick={() => { if (f.mimeType === DRIVE_FOLDER) { setPath([...path, { id: f.id, name: f.name }]); setQ(''); } else setOpen(f); }}>
-                {iconOf(f)}
-                <span className="min-w-0 flex-1 truncate">{f.name}</span>
-                {f.mimeType === DRIVE_FOLDER && <ChevronRight size={14} className="text-muted" />}
-              </button>
-            ))}
-          </div>
-        </>
+          )}
+          <p className="text-[10px] text-muted">Na lista, clique no arquivo para abrir no navegador. Para ver aqui dentro: no Drive, botão direito no arquivo › Compartilhar › Copiar link, e cole acima.{onProjectPdf ? ' Para projetar: baixe o PDF (⋮ › Fazer download) e use “Projetar PDF”.' : ''}</p>
+        </div>
       )}
     </div>
   );

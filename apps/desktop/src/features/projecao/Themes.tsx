@@ -5,6 +5,7 @@ import { useStudio } from '@ibm/data';
 import { Button, Dialog, Field, Input, SectionTitle, Select, Slider, cn } from '@ibm/ui';
 import { Stage } from './Stage';
 import { useProjection, type ProjectionState } from './state';
+import { GOOGLE_FONTS, ensureGoogleFont, googleFontFamily } from '../../lib/googleFonts';
 
 export const THEME_FONTS: { label: string; value: string }[] = [
   { label: 'Inter', value: "'Inter Variable', Inter, sans-serif" },
@@ -84,7 +85,7 @@ export function ThemesPanel({ lyricTheme, bibleTheme, setLyric, setBible }: {
 }
 
 const SAMPLE: ProjectionState = {
-  background: null, media: null, text: { text: 'Tu és fiel, Senhor\nTua graça nunca falha', label: 'Refrão', kind: 'lyric', footer: 'Tu És Fiel — Exemplo' }, nextText: null,
+  background: null, media: null, text: { text: '--Refrão--\nTu és fiel, Senhor\nTua graça nunca falha', label: 'Refrão', kind: 'lyric', footer: 'Tu És Fiel — Exemplo' }, nextText: null,
   logo: false, alert: null, countdownTo: null, blackout: false, stageTimer: null, stageMessage: null, theme: null, rev: 0,
 };
 
@@ -118,53 +119,153 @@ function ThemeEditor({ theme, onClose }: { theme: ProjectionTheme; onClose: () =
     onClose();
   };
 
+  const [tab, setTab] = useState<'fonte' | 'efeito' | 'caixa' | 'margem' | 'comentario' | 'fundo'>('fonte');
+  const m = st.margin ?? { top: 80, right: 140, bottom: 80, left: 140 };
+  const color = (label: string, value: string, on: (v: string) => void) => (
+    <Field label={label}><input type="color" value={value} onChange={(e) => on(e.target.value)} className="h-8 w-full rounded border border-line bg-bg" /></Field>
+  );
+  const fontOptions = [...THEME_FONTS, ...GOOGLE_FONTS.filter((g) => !THEME_FONTS.some((f) => f.value === googleFontFamily(g))).map((g) => ({ label: `${g} (Google Fonts)`, value: googleFontFamily(g) }))];
+  const pickFont = (value: string) => {
+    const g = GOOGLE_FONTS.find((x) => googleFontFamily(x) === value);
+    if (g) void ensureGoogleFont(g);
+    setT((x) => ({ ...x, font_family: value, style: { ...(x.style ?? {}), google_font: g } }));
+  };
+  const [custom, setCustom] = useState('');
+  const [fontMsg, setFontMsg] = useState('');
+  const applyCustom = async () => {
+    const name = custom.trim(); if (!name) return;
+    setFontMsg('Procurando no Google Fonts…');
+    const ok = await ensureGoogleFont(name);
+    if (!ok) { setFontMsg(`Não achei "${name}" no Google Fonts (confira o nome exato em fonts.google.com).`); return; }
+    setT((x) => ({ ...x, font_family: googleFontFamily(name), style: { ...(x.style ?? {}), google_font: name } }));
+    setFontMsg(`Fonte "${name}" aplicada.`);
+  };
+  const boxOn = !!st.box;
+  const boxRgb = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(st.box ?? '') ?? ['', '0', '0', '0', '0.45'];
+  const boxHex = '#' + [boxRgb[1], boxRgb[2], boxRgb[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('');
+  const boxAlpha = Number(boxRgb[4] ?? 1);
+  const setBox = (hex: string, alpha: number) => {
+    const n = parseInt(hex.slice(1), 16);
+    setS({ box: `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha.toFixed(2)})` });
+  };
+
   return (
-    <Dialog open onClose={onClose} title={theme.name === 'Novo tema' ? 'Novo tema' : `Editar tema · ${theme.name}`} className="max-w-4xl"
+    <Dialog open onClose={onClose} title={theme.name === 'Novo tema' ? 'Novo tema' : `Editar tema · ${theme.name}`} className="max-w-5xl"
       footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" onClick={save}>Salvar tema</Button></>}>
-      <div className="grid gap-4 md:grid-cols-[1fr_320px]">
+      <div className="grid gap-4 md:grid-cols-[1fr_340px]">
         <div className="space-y-2">
           <ThemePreview theme={t} className="aspect-video w-full rounded-lg" />
           <ThemePreview theme={t} bible className="aspect-video w-full rounded-lg" />
         </div>
-        <div className="space-y-2.5 text-sm">
-          <Field label="Nome"><Input value={t.name} onChange={(e) => set({ name: e.target.value })} maxLength={40} /></Field>
-          <Field label="Fonte">
-            <Select value={t.font_family} onChange={(e) => set({ font_family: e.target.value })} className="w-full">
-              {THEME_FONTS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-            </Select>
-          </Field>
-          <Slider label="Tamanho do texto" value={t.font_size} min={32} max={120} onChange={(v) => set({ font_size: v })} />
-          <Slider label="Peso (negrito)" value={st.weight ?? 700} min={300} max={900} step={100} onChange={(v) => setS({ weight: v })} />
-          <Slider label="Espaço entre linhas" value={st.line_height ?? 1.25} min={1} max={1.8} step={0.05} onChange={(v) => setS({ line_height: v })} format={(v) => v.toFixed(2)} />
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="Cor do texto"><input type="color" value={t.text_color} onChange={(e) => set({ text_color: e.target.value })} className="h-8 w-full rounded border border-line bg-bg" /></Field>
-            <Field label="Cor de fundo"><input type="color" value={t.bg_color === 'transparent' ? '#000000' : t.bg_color} onChange={(e) => set({ bg_color: e.target.value })} className="h-8 w-full rounded border border-line bg-bg" /></Field>
+        <div className="space-y-3 text-sm">
+          <Field label="Nome do tema"><Input value={t.name} onChange={(e) => set({ name: e.target.value })} maxLength={40} /></Field>
+          <div className="flex flex-wrap gap-1">
+            {([['fonte', 'Fonte'], ['efeito', 'Efeito'], ['caixa', 'Cor de fundo'], ['margem', 'Margem'], ['comentario', 'Comentário'], ['fundo', 'Plano de fundo']] as const).map(([k, l]) => (
+              <button key={k} onClick={() => setTab(k)} className={cn('rounded-md border px-2 py-1 text-xs', tab === k ? 'border-accent bg-accent/15 font-semibold' : 'border-line text-muted hover:text-fg')}>{l}</button>
+            ))}
           </div>
-          <Field label="Imagem de fundo">
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ bg_media_url: await imageToDataUrl(f) }); e.target.value = ''; }} />
-            <div className="flex gap-1.5">
-              <Button size="sm" onClick={() => fileRef.current?.click()}><ImagePlus size={13} /> {t.bg_media_url ? 'Trocar' : 'Escolher'}</Button>
-              {t.bg_media_url && <Button size="sm" variant="ghost" onClick={() => set({ bg_media_url: undefined })}><X size={13} /> Tirar</Button>}
+
+          {tab === 'fonte' && (
+            <div className="space-y-2.5">
+              <Field label="Fonte">
+                <Select value={t.font_family} onChange={(e) => pickFont(e.target.value)} className="w-full">
+                  {!fontOptions.some((f) => f.value === t.font_family) && <option value={t.font_family}>{st.google_font ?? t.font_family}</option>}
+                  {fontOptions.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                </Select>
+              </Field>
+              <Field label="Outra fonte do Google Fonts" hint="Digite o nome exato que aparece em fonts.google.com (grátis). Precisa de internet na primeira vez.">
+                <div className="flex gap-1.5"><Input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Ex.: Sora" onKeyDown={(e) => { if (e.key === 'Enter') void applyCustom(); }} /><Button size="sm" onClick={() => void applyCustom()}>Usar</Button></div>
+              </Field>
+              {fontMsg && <p className="text-[11px] text-muted">{fontMsg}</p>}
+              <Slider label="Tamanho do texto" value={t.font_size} min={24} max={140} onChange={(v) => set({ font_size: v })} />
+              <Slider label="Peso (negrito)" value={st.weight ?? 700} min={300} max={900} step={100} onChange={(v) => setS({ weight: v })} />
+              <Slider label="Espaço entre linhas" value={st.line_height ?? 1.25} min={0.9} max={1.8} step={0.05} onChange={(v) => setS({ line_height: v })} format={(v) => v.toFixed(2)} />
+              <Slider label="Espaço entre letras" value={st.letter_spacing ?? 0} min={-4} max={12} onChange={(v) => setS({ letter_spacing: v })} format={(v) => `${v}px`} />
+              <div className="grid grid-cols-2 gap-2">
+                {color('Cor do texto', t.text_color, (v) => set({ text_color: v }))}
+                <Field label="Alinhamento">
+                  <Select value={st.text_align ?? 'center'} onChange={(e) => setS({ text_align: e.target.value as ThemeStyle['text_align'] })} className="w-full">
+                    <option value="left">Esquerda</option><option value="center">Centro</option><option value="right">Direita</option>
+                  </Select>
+                </Field>
+                <Field label="Posição">
+                  <Select value={t.alignment} onChange={(e) => set({ alignment: e.target.value as ProjectionTheme['alignment'] })} className="w-full">
+                    <option value="top">Em cima</option><option value="center">No meio</option><option value="bottom">Embaixo</option>
+                  </Select>
+                </Field>
+              </div>
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!st.italic} onChange={(e) => setS({ italic: e.target.checked })} /> Itálico</label>
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!st.uppercase} onChange={(e) => setS({ uppercase: e.target.checked })} /> TUDO EM MAIÚSCULAS</label>
+              <Slider label="Tamanho da referência (Bíblia)" value={Math.round((st.ref_scale ?? 0.55) * 100)} min={30} max={100} onChange={(v) => setS({ ref_scale: v / 100 })} format={(v) => `${v}%`} />
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!st.footer} onChange={(e) => setS({ footer: e.target.checked })} /> Rodapé com título e artista (músicas)</label>
             </div>
-          </Field>
-          {t.bg_media_url && <Slider label="Escurecer imagem" value={Math.round((st.bg_dim ?? 0) * 100)} min={0} max={80} onChange={(v) => setS({ bg_dim: v / 100 })} format={(v) => `${v}%`} />}
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="Posição">
-              <Select value={t.alignment} onChange={(e) => set({ alignment: e.target.value as ProjectionTheme['alignment'] })} className="w-full">
-                <option value="top">Em cima</option><option value="center">No meio</option><option value="bottom">Embaixo</option>
-              </Select>
-            </Field>
-            <Field label="Alinhamento">
-              <Select value={st.text_align ?? 'center'} onChange={(e) => setS({ text_align: e.target.value as ThemeStyle['text_align'] })} className="w-full">
-                <option value="left">Esquerda</option><option value="center">Centro</option><option value="right">Direita</option>
-              </Select>
-            </Field>
-          </div>
-          <Slider label="Tamanho da referência (Bíblia)" value={Math.round((st.ref_scale ?? 0.55) * 100)} min={30} max={100} onChange={(v) => setS({ ref_scale: v / 100 })} format={(v) => `${v}%`} />
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!st.uppercase} onChange={(e) => setS({ uppercase: e.target.checked })} /> TUDO EM MAIÚSCULAS</label>
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={st.shadow !== false} onChange={(e) => setS({ shadow: e.target.checked })} /> Sombra no texto</label>
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!st.footer} onChange={(e) => setS({ footer: e.target.checked })} /> Rodapé com título e artista (músicas)</label>
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!st.box} onChange={(e) => setS({ box: e.target.checked ? 'rgba(0,0,0,.45)' : undefined })} /> Caixa escura atrás do texto</label>
+          )}
+
+          {tab === 'efeito' && (
+            <div className="space-y-2.5">
+              <Slider label="Contorno" value={st.outline_width ?? 0} min={0} max={12} onChange={(v) => setS({ outline_width: v })} format={(v) => (v ? `${v}px` : 'sem')} />
+              {(st.outline_width ?? 0) > 0 && color('Cor do contorno', st.outline_color ?? '#000000', (v) => setS({ outline_color: v }))}
+              <Slider label="Brilho" value={st.glow_size ?? 0} min={0} max={60} onChange={(v) => setS({ glow_size: v })} format={(v) => (v ? `${v}px` : 'sem')} />
+              {(st.glow_size ?? 0) > 0 && color('Cor do brilho', st.glow_color ?? '#ffffff', (v) => setS({ glow_color: v }))}
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={st.shadow !== false} onChange={(e) => setS({ shadow: e.target.checked })} /> Sombra</label>
+              {st.shadow !== false && (
+                <>
+                  {color('Cor da sombra', (st.shadow_color ?? '#000000').startsWith('#') ? (st.shadow_color ?? '#000000') : '#000000', (v) => setS({ shadow_color: v }))}
+                  <Slider label="Desfoque da sombra" value={st.shadow_blur ?? 24} min={0} max={60} onChange={(v) => setS({ shadow_blur: v })} format={(v) => `${v}px`} />
+                  <Slider label="Distância da sombra" value={st.shadow_offset ?? 4} min={0} max={20} onChange={(v) => setS({ shadow_offset: v })} format={(v) => `${v}px`} />
+                </>
+              )}
+            </div>
+          )}
+
+          {tab === 'caixa' && (
+            <div className="space-y-2.5">
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={boxOn} onChange={(e) => setS({ box: e.target.checked ? 'rgba(0,0,0,0.45)' : undefined })} /> Caixa atrás do texto</label>
+              {boxOn && (
+                <>
+                  {color('Cor da caixa', boxHex, (v) => setBox(v, boxAlpha))}
+                  <Slider label="Opacidade" value={Math.round(boxAlpha * 100)} min={5} max={100} onChange={(v) => setBox(boxHex, v / 100)} format={(v) => `${v}%`} />
+                  <Slider label="Cantos arredondados" value={st.box_radius ?? 18} min={0} max={60} onChange={(v) => setS({ box_radius: v })} format={(v) => `${v}px`} />
+                  <Slider label="Espaço interno" value={st.box_padding ?? 28} min={0} max={80} onChange={(v) => setS({ box_padding: v })} format={(v) => `${v}px`} />
+                </>
+              )}
+            </div>
+          )}
+
+          {tab === 'margem' && (
+            <div className="space-y-2.5">
+              <p className="text-[11px] text-muted">Área onde o texto pode ficar (medidas num telão Full HD 1920×1080).</p>
+              {(['top', 'bottom', 'left', 'right'] as const).map((k) => (
+                <Slider key={k} label={{ top: 'Em cima', bottom: 'Embaixo', left: 'Esquerda', right: 'Direita' }[k]} value={m[k]} min={0} max={k === 'top' || k === 'bottom' ? 400 : 600}
+                  onChange={(v) => setS({ margin: { ...m, [k]: v } })} format={(v) => `${v}px`} />
+              ))}
+              <Button size="sm" variant="ghost" onClick={() => setS({ margin: undefined })}>Voltar ao padrão</Button>
+            </div>
+          )}
+
+          {tab === 'comentario' && (
+            <div className="space-y-2.5">
+              <p className="text-[11px] text-muted">Na letra, uma linha escrita entre traços vira comentário. Exemplo: <code>--Só voz--</code>.</p>
+              {color('Cor do comentário', st.comment_color ?? '#facc15', (v) => setS({ comment_color: v }))}
+              <Slider label="Tamanho" value={Math.round((st.comment_scale ?? 0.7) * 100)} min={40} max={100} onChange={(v) => setS({ comment_scale: v / 100 })} format={(v) => `${v}%`} />
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={st.comment_bold !== false} onChange={(e) => setS({ comment_bold: e.target.checked })} /> Negrito</label>
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={st.comment_italic !== false} onChange={(e) => setS({ comment_italic: e.target.checked })} /> Itálico</label>
+            </div>
+          )}
+
+          {tab === 'fundo' && (
+            <div className="space-y-2.5">
+              {color('Cor de fundo', t.bg_color === 'transparent' ? '#000000' : t.bg_color, (v) => set({ bg_color: v }))}
+              <Field label="Imagem de fundo">
+                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ bg_media_url: await imageToDataUrl(f) }); e.target.value = ''; }} />
+                <div className="flex gap-1.5">
+                  <Button size="sm" onClick={() => fileRef.current?.click()}><ImagePlus size={13} /> {t.bg_media_url ? 'Trocar' : 'Escolher'}</Button>
+                  {t.bg_media_url && <Button size="sm" variant="ghost" onClick={() => set({ bg_media_url: undefined })}><X size={13} /> Tirar</Button>}
+                </div>
+              </Field>
+              {t.bg_media_url && <Slider label="Escurecer imagem" value={Math.round((st.bg_dim ?? 0) * 100)} min={0} max={80} onChange={(v) => setS({ bg_dim: v / 100 })} format={(v) => `${v}%`} />}
+            </div>
+          )}
         </div>
       </div>
     </Dialog>

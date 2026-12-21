@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { formatDuration, type ProjectionTheme } from '@ibm/core';
+import { formatDuration, type ProjectionTheme, type ThemeStyle } from '@ibm/core';
 import { LogoMark } from '@ibm/ui';
 import type { ProjectionState } from './state';
+import { ensureGoogleFont } from '../../lib/googleFonts';
 
 export type StageKind = 'main' | 'stage' | 'lower';
 
@@ -55,6 +56,8 @@ function MainOutput({ state, theme: themeProp, silent }: { state: ProjectionStat
   const font = theme?.font_family ?? 'Inter Variable, Inter, sans-serif';
   const size = theme?.font_size ?? 64;
   const align = st.text_align ?? 'center';
+  const m = st.margin ?? { top: 80, right: 140, bottom: 80, left: 140 };
+  useEffect(() => { if (st.google_font) void ensureGoogleFont(st.google_font); }, [st.google_font]);
   const vertical = theme?.alignment === 'top' ? 'flex-start' : theme?.alignment === 'bottom' ? 'flex-end' : 'center';
   const themeBg = !bg && theme && (theme.bg_media_url || (theme.bg_color && theme.bg_color !== 'transparent'));
   return (
@@ -75,13 +78,14 @@ function MainOutput({ state, theme: themeProp, silent }: { state: ProjectionStat
         : <img src={state.media.url} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />)}
       {/* Camada 3 — Texto */}
       {state.text && (
-        <div style={{ ...fill, display: 'flex', alignItems: vertical, justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center', padding: '80px 140px' }}>
-          <FadeText k={state.text.text} style={{ textAlign: align, background: st.box, padding: st.box ? '28px 44px' : 0, borderRadius: 18 }}>
+        <div style={{ ...fill, display: 'flex', alignItems: vertical, justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center', padding: `${m.top}px ${m.right}px ${m.bottom}px ${m.left}px` }}>
+          <FadeText k={state.text.text} style={{ textAlign: align, background: st.box, padding: st.box ? `${st.box_padding ?? 28}px ${Math.round((st.box_padding ?? 28) * 1.55)}px` : 0, borderRadius: st.box_radius ?? 18 }}>
             <div style={{
-              fontSize: state.text.kind === 'bible' ? size * 0.85 : size, fontWeight: st.weight ?? 700, lineHeight: st.line_height ?? 1.25, whiteSpace: 'pre-line',
-              textTransform: st.uppercase ? 'uppercase' : 'none', textShadow: st.shadow === false ? 'none' : '0 4px 24px rgba(0,0,0,.65)',
-            }}>{state.text.text}</div>
-            {state.text.reference && <div style={{ marginTop: 36, fontSize: size * (st.ref_scale ?? 0.55), fontWeight: 500, opacity: 0.85 }}>{state.text.reference}</div>}
+              fontSize: state.text.kind === 'bible' ? size * 0.85 : size, fontWeight: st.weight ?? 700, lineHeight: st.line_height ?? 1.25,
+              fontStyle: st.italic ? 'italic' : 'normal', letterSpacing: st.letter_spacing ?? 0,
+              textTransform: st.uppercase ? 'uppercase' : 'none', textShadow: textShadow(st),
+            }}>{renderLines(state.text.text, st, size)}</div>
+            {state.text.reference && <div style={{ marginTop: 36, fontSize: size * (st.ref_scale ?? 0.55), fontWeight: 500, opacity: 0.85, textShadow: textShadow(st) }}>{state.text.reference}</div>}
           </FadeText>
         </div>
       )}
@@ -157,4 +161,34 @@ function LowerThirdOutput({ state }: { state: ProjectionState }) {
       )}
     </div>
   );
+}
+
+/** Contorno (várias sombras finas em volta), brilho e sombra do tema, juntos num text-shadow só. */
+export function textShadow(st: ThemeStyle): string {
+  const parts: string[] = [];
+  const w = st.outline_width ?? 0;
+  if (w > 0) {
+    const c = st.outline_color ?? '#000000';
+    for (let a = 0; a < 16; a++) {
+      const r = (a / 16) * Math.PI * 2;
+      parts.push(`${(Math.cos(r) * w).toFixed(1)}px ${(Math.sin(r) * w).toFixed(1)}px 0 ${c}`);
+    }
+  }
+  if ((st.glow_size ?? 0) > 0) parts.push(`0 0 ${st.glow_size}px ${st.glow_color ?? '#ffffff'}`);
+  if (st.shadow !== false) parts.push(`0 ${st.shadow_offset ?? 4}px ${st.shadow_blur ?? 24}px ${st.shadow_color ?? 'rgba(0,0,0,.65)'}`);
+  return parts.length ? parts.join(', ') : 'none';
+}
+
+const COMMENT_RE = /^\s*--(.*?)--\s*$/;
+/** Linhas normais e comentários ("--Só voz--") com o estilo de comentário do tema. */
+function renderLines(text: string, st: ThemeStyle, size: number) {
+  return text.split('\n').map((line, i) => {
+    const c = COMMENT_RE.exec(line);
+    if (!c) return <div key={i} style={{ minHeight: '0.6em' }}>{line}</div>;
+    return (
+      <div key={i} style={{ color: st.comment_color ?? '#facc15', fontSize: size * (st.comment_scale ?? 0.7), fontStyle: st.comment_italic === false ? 'normal' : 'italic', fontWeight: st.comment_bold === false ? 500 : 800 }}>
+        --{c[1]}--
+      </div>
+    );
+  });
 }

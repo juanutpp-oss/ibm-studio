@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { CalendarDays, Camera, Lightbulb, Radio, MonitorPlay, Settings, SlidersVertical } from 'lucide-react';
 import { canRead, type TabKey } from '@ibm/core';
 import { currentUser, useAuth, useStudio } from '@ibm/data';
-import { EmptyState, LoginScreen, LogoMark, PendingApproval, Segmented, cn, tint, useAccess } from '@ibm/ui';
+import { EmptyState, LoginScreen, blockNativeContextMenu, LogoMark, PendingApproval, Segmented, cn, tint, useAccess } from '@ibm/ui';
 import { isTauri, outputWindowsOpen } from './lib/platform';
 import { useHardware } from './lib/status';
 import { StatusBar } from './components/StatusBar';
@@ -27,6 +27,7 @@ type MainTab = 'escala' | 'midia' | 'iluminacao' | 'som' | 'admin';
 type MediaSub = 'projecao' | 'transmissao' | 'fotografia';
 
 export function App() {
+  useEffect(() => blockNativeContextMenu(), []);
   const user = useStudio(currentUser);
   const [tab, setTab] = useState<MainTab>('escala');
   const [mediaSub, setMediaSub] = useState<MediaSub>('projecao');

@@ -213,28 +213,6 @@ importers:
         specifier: ^5.9.0
         version: 5.9.3
 
-  services/whatsapp-bot:
-    dependencies:
-      '@ibm/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@supabase/supabase-js':
-        specifier: ^2.50.0
-        version: 2.120.1
-      tsx:
-        specifier: ^4.20.0
-        version: 4.23.16
-    devDependencies:
-      '@types/node':
-        specifier: ^22.0.0
-        version: 22.20.8
-      typescript:
-        specifier: ^5.9.0
-        version: 5.9.3
-      vitest:
-        specifier: ^3.2.0
-        version: 3.2.7(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16)
-
 packages:
 
   '@apideck/better-ajv-errors@0.3.7':
@@ -3851,6 +3829,7 @@ snapshots:
   '@types/node@22.20.8':
     dependencies:
       undici-types: 6.21.0
+    optional: true
 
   '@types/react-dom@19.3.0(@types/react@19.3.4)':
     dependencies:
@@ -4966,6 +4945,7 @@ snapshots:
       esbuild: 0.28.2
     optionalDependencies:
       fsevents: 2.3.3
+    optional: true
 
   type-fest@0.16.0: {}
 
@@ -5010,7 +4990,8 @@ snapshots:
       has-symbols: 1.1.0
       which-boxed-primitive: 1.1.1
 
-  undici-types@6.21.0: {}
+  undici-types@6.21.0:
+    optional: true
 
   unicode-canonical-property-names-ecmascript@2.0.1: {}
 

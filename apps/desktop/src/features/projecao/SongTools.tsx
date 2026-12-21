@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ExternalLink, FolderOpen, ListPlus, Loader2, Music, Plus, Search, Sparkles } from 'lucide-react';
-import { isChordLine, isSameSong, lyricsFromChords, lyricsTextToSlides, suggestReferences, syncLegacyFields, type Song } from '@ibm/core';
+import { ExternalLink, FolderOpen, ListPlus, Loader2, Music, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { canEditSongs, isChordLine, isSameSong, lyricsFromChords, lyricsTextToSlides, suggestReferences, syncLegacyFields, type Song } from '@ibm/core';
 import { emptySong, searchLyrics, searchTracks, songFromHit, useStudio, type LyricsHit, type TrackHit } from '@ibm/data';
-import { Button, Card, DriveCifras, Input, SectionTitle, Segmented, Textarea, cn, openExternal } from '@ibm/ui';
+import { Button, Card, DriveCifras, Input, SectionTitle, Segmented, SongForm, Textarea, cn, deleteSongConfirm, openExternal, useAccess, useContextMenu } from '@ibm/ui';
 
 /** Busca a letra no LRCLIB e devolve a melhor correspondência (ou null). */
 export async function autoLyrics(song: Pick<Song, 'title' | 'artist'>): Promise<LyricsHit | null> {
@@ -109,6 +109,10 @@ function DriveQuickAdd({ onAdd, onPdf }: { onAdd: (id: string) => void; onPdf?: 
 function SongSearch({ selectedId, onPick, onAdd }: { selectedId?: string; onPick: (id: string) => void; onAdd?: (id: string) => void }) {
   const songs = useStudio((s) => s.songs);
   const upsert = useStudio((s) => s.upsert);
+  const access = useAccess();
+  const canEdit = canEditSongs(access);
+  const menu = useContextMenu();
+  const [editing, setEditing] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<TrackHit[] | null>(null);
   const [busy, setBusy] = useState('');
@@ -147,7 +151,14 @@ function SongSearch({ selectedId, onPick, onAdd }: { selectedId?: string; onPick
       {local.map((x) => {
         const n = x.lyrics_slides.length;
         return (
-          <div key={x.id} className={cn('group mb-1 flex items-center gap-1 rounded-lg border pr-1', selectedId === x.id ? 'border-[color-mix(in_oklab,var(--tab)_55%,var(--line))] bg-[color-mix(in_oklab,var(--tab)_12%,var(--surface))]' : 'border-transparent hover:bg-surface-2')}>
+          <div key={x.id} onContextMenu={(e) => menu.open(e, [
+            { label: 'Abrir', icon: <Music size={14} />, onClick: () => onPick(x.id) },
+            ...(onAdd ? [{ label: 'Pôr no roteiro do culto', icon: <ListPlus size={14} />, onClick: () => onAdd(x.id) }] : []),
+            ...(canEdit ? [
+              { label: 'Editar música', icon: <Pencil size={14} />, onClick: () => setEditing(x.id) },
+              { label: 'Excluir do repertório', icon: <Trash2 size={14} />, danger: true, onClick: () => { deleteSongConfirm(x); } },
+            ] : []),
+          ])} className={cn('group mb-1 flex items-center gap-1 rounded-lg border pr-1', selectedId === x.id ? 'border-[color-mix(in_oklab,var(--tab)_55%,var(--line))] bg-[color-mix(in_oklab,var(--tab)_12%,var(--surface))]' : 'border-transparent hover:bg-surface-2')}>
             <button onClick={() => onPick(x.id)} className="min-w-0 flex-1 px-2.5 py-2 text-left text-sm">
               <div className="truncate">{x.title}</div><div className="truncate text-[11px] text-muted">{n ? `${n} slides` : 'sem letra'} · {x.artist}</div>
             </button>
@@ -155,6 +166,8 @@ function SongSearch({ selectedId, onPick, onAdd }: { selectedId?: string; onPick
           </div>
         );
       })}
+      {editing && songs.find((x) => x.id === editing) && <SongForm song={songs.find((x) => x.id === editing)!} onClose={() => setEditing(null)} />}
+      {menu.node}
       {q.trim() && hits === null && <p className="px-1 py-2 text-[11px] text-muted">Não achou? Aperte <b>Enter</b> para buscar no Deezer.</p>}
       {err && <p className="px-1 text-[11px] text-warn">{err}</p>}
       {hits && (

@@ -5,19 +5,14 @@ Ele cria `app_config`, os campos `telegram_*` em `users`, as tabelas de link/enq
 
 > Segredos: o **token do bot** vai **só** nos *secrets* das Edge Functions do Supabase.
 > Nunca no app, no chat, no GitHub ou no grupo.
-> A chave do Google é diferente: é uma chave de navegador, colada em Ajustes. Restrinja-a à Drive API.
 
-## 1. Drive de Cifras dentro do app
+## 1. Drive de Cifras (sem API do Google, sem custo)
 
 1. Deixe a pasta do Drive como **"Qualquer pessoa com o link — Leitor"**.
-2. No Google Cloud Console, crie (ou use) um projeto e ative a **Google Drive API**.
-3. Em *APIs e serviços › Credenciais*, crie uma **chave de API**.
-   - Em *Restrições de API*, marque só **Google Drive API**.
-   - Opcional: restrinja por site (`https://juanutpp-oss.github.io/*`). Isso pode bloquear o app de desktop, então teste antes.
-4. No app, abra **Configurações › Drive de Cifras** (Pastor/Admin). Cole o link da pasta e a chave e clique em **Salvar**.
-
-Sem a chave, o app mostra a visão incorporada do Google. Ela pode não abrir os arquivos para todo mundo.
-Com a chave, os arquivos abrem num visualizador dentro do app. Pelo botão **Projetar**, PDFs, Docs e Slides vão para a Projeção como slides.
+2. No app: **Configurações › Conexões › Drive de Cifras**. Cole o link da pasta e clique em **Salvar**.
+3. A lista da pasta aparece dentro do app; clicar num arquivo abre no navegador.
+4. Para ver um arquivo dentro do app: no Drive, botão direito › Compartilhar › **Copiar link** e cole no campo "Cole aqui o link de um arquivo".
+5. Para projetar: baixe o PDF do Drive e use **Projetar PDF** (no desktop, na Projeção).
 
 ## 2. Bot do Telegram (enquete de escala)
 
@@ -54,7 +49,7 @@ Em *Edge Functions › Secrets* (ou `supabase secrets set ...`), crie:
 `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` já existem por padrão nas funções.
 
 ### 2.4 Ativar e vincular o grupo
-1. No app: **Configurações › Bot do Telegram › Ativar bot**.
+1. No app: **Configurações › Conexões › Bot do Telegram › Ativar bot**.
    - Isso registra o webhook com o secret e salva o @ do bot.
 2. Abra o seu nome (canto superior) › **Conectar Telegram** e toque em *Iniciar* na conversa com o bot.
 3. Adicione o bot ao grupo das escalas e mande **`/vincular`** no grupo.
@@ -70,4 +65,3 @@ Cada voto de quem está conectado vira a disponibilidade da pessoa no app. Tirar
 ## Limites conhecidos
 - A função não foi testada contra o Telegram real a partir do ambiente de desenvolvimento, porque o acesso ao api.telegram.org estava bloqueado. Faça o primeiro teste num grupo pequeno.
 - O link "Conectar Telegram" vale 30 minutos e funciona uma vez.
-- O download de arquivos do Drive pela chave pode ser bloqueado pelo navegador (CORS) em alguns tipos de arquivo. Nesse caso use "Abrir no Drive".

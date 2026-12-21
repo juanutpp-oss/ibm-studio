@@ -189,3 +189,44 @@ export function parseSongTxt(fileName: string, text: string): { title: string; a
   if (lines.length > 1 && simple(lines[0]) && [simple(title), simple(fromName)].includes(simple(lines[0])) && !lines[1].trim()) lines = lines.slice(1);
   return { title, artist, slides: lyricsTextToSlides(lines.join('\n')) };
 }
+
+export type SlideOp =
+  | { type: 'edit'; idx: number; slide: LyricSlide }
+  | { type: 'delete'; idx: number }
+  | { type: 'duplicate'; idx: number }
+  | { type: 'insertAfter'; idx: number; slide: LyricSlide };
+
+/** Slides "de verdade" da música (se ela só tem cifra, gera a partir dela para poder editar). */
+export function editableSlides(song: Song): LyricSlide[] {
+  if (song.lyrics_slides.length) return song.lyrics_slides;
+  const chords = songVersions(song).map((v) => v.chords_text ?? '').find((c) => c.trim()) || song.chords_text;
+  return chords?.trim() ? lyricsTextToSlides(lyricsFromChords(chords)) : [];
+}
+
+/**
+ * Edita, apaga, duplica ou insere um slide da letra, mantendo a ordem de apresentação
+ * (arrangement) coerente: índices depois do slide mexido andam junto.
+ */
+export function applySlideOp(song: Song, op: SlideOp): Pick<Song, 'lyrics_slides' | 'arrangement'> {
+  const slides = [...editableSlides(song)];
+  let arr = [...(song.arrangement ?? [])];
+  if (op.idx < 0 || op.idx >= slides.length) return { lyrics_slides: slides, arrangement: arr };
+  if (op.type === 'edit') slides[op.idx] = op.slide;
+  else if (op.type === 'delete') {
+    slides.splice(op.idx, 1);
+    arr = arr.filter((i) => i !== op.idx).map((i) => (i > op.idx ? i - 1 : i));
+  } else {
+    const ins = op.type === 'duplicate' ? { ...slides[op.idx] } : op.slide;
+    slides.splice(op.idx + 1, 0, ins);
+    arr = arr.map((i) => (i > op.idx ? i + 1 : i));
+    if (op.type === 'insertAfter' && arr.length) { const pos = arr.lastIndexOf(op.idx); arr.splice(pos + 1, 0, op.idx + 1); }
+  }
+  return { lyrics_slides: slides, arrangement: arr };
+}
+
+/** Qual slide de `lyrics_slides` aparece na posição `visible` da apresentação (sem contar o slide de título). */
+export function slideSourceIndex(song: Song, visible: number): number {
+  const n = editableSlides(song).length;
+  const order = (song.arrangement ?? []).filter((i) => Number.isInteger(i) && i >= 0 && i < n);
+  return order.length ? (order[visible] ?? -1) : visible < n ? visible : -1;
+}

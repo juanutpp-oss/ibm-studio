@@ -299,7 +299,20 @@ Pendente (próximas etapas):
 - Anúncios rotativos dedicados, cifras para músicos, MIDI e atalhos configuráveis.
 - Quando a gravação sai em .webm (depende do WebView2), converter para .mp4 exige ffmpeg.
 
-## ▶ Próxima sessão: plano da `docs/ANALISE-2026-12-20.md` concluído até Drive + Telegram (v0.16). Próximo: testar o bot no grupo real, depois o backlog abaixo (importar backup do Holyrics, extras do louvor e do chat).
+## ▶ Próxima sessão: TeraBox "código 2" (precisa da mensagem completa do erro) e importar backup .hbac do Holyrics (precisa de um arquivo de exemplo). Bot do Telegram: falta adicionar ao grupo e mandar /vincular.
+
+## v0.17.0 — Pedidos do Juan após o primeiro uso (21/12/2026)
+- [x] WhatsApp removido (card, painel na Escala, indicador e o serviço `services/whatsapp-bot`). Indicador agora é do bot do Telegram.
+- [x] Card "Nuvem (Supabase) e serviço do bot" removido: a nuvem vem embutida no build e não pode mais ser trocada pelo app (era um risco).
+- [x] Configurações: cada aba mostra só o seu conteúdo. Abas novas "Conexões" (Drive, Telegram, TeraBox) e "Aparelhos" (DMX, nuvem). Músicas, Escalas e Participação com números em destaque e rankings.
+- [x] Drive de Cifras sem API do Google: lista pública da pasta + colar link de arquivo para ver no app + "Projetar PDF" com o arquivo baixado.
+- [x] Alerta rápido: "No telão (igreja vê)" ou "Só no retorno (equipe)".
+- [x] Menu do botão direito próprio: excluir item/limpar histórico; editar/excluir música no repertório (Projeção e Escala). O menu do navegador (Voltar/Atualizar/Imprimir) foi desligado, menos nos campos de texto.
+- [x] Slides: editar texto, duplicar, inserir e apagar slide (botão direito ou lápis), mantendo a ordem de apresentação.
+- [x] Tema estilo Holyrics: Google Fonts (lista + qualquer nome), itálico, espaçamento, contorno, brilho, sombra (cor/desfoque/distância), caixa (cor/opacidade/cantos/espaço), margens, comentários `--assim--` com estilo próprio.
+- [ ] Fontes do Google precisam de internet na primeira vez em cada computador (não testado offline).
+- [ ] TeraBox código 2 — aguardando a mensagem completa.
+- [ ] Importar `.hbac` do Holyrics — aguardando um arquivo de exemplo (formato não documentado publicamente, até onde sei).
 
 ## v0.16.0 — Drive de Cifras dentro do app e bot do Telegram (21/12/2026)
 - [x] SQL 0011: `app_config` (configurações da igreja na nuvem), `users.telegram_id/telegram_username` (protegidos por gatilho; desligar só pela RPC `telegram_unlink`), `telegram_link_tokens`, `telegram_polls`, `events.telegram_poll_id`, origem `telegram_poll` na disponibilidade. Testado no Postgres local (RLS e gatilho).

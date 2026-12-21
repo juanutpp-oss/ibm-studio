@@ -8,7 +8,8 @@ import { Badge, Card, SectionTitle, Segmented } from './primitives';
 import { TeamPanel } from './TeamPanel';
 import { cn } from './cn';
 
-type View = 'geral' | 'musicas' | 'escalas' | 'pessoas' | 'equipe';
+type View = string;
+export interface PanelTab { value: string; label: string; content: ReactNode }
 type Range = '30' | '90' | '365' | 'all';
 const RANGE_LABEL: Record<Range, string> = { '30': '30 dias', '90': '3 meses', '365': '12 meses', all: 'Tudo' };
 
@@ -40,7 +41,7 @@ function BarRow({ label, sub, value, max, title }: { label: ReactNode; sub?: Rea
 }
 
 /** Painel do Pastor: visão geral, relatório de músicas, panorama de escalas, participação e equipe. */
-export function PastorPanel({ compact = false }: { compact?: boolean }) {
+export function PastorPanel({ compact = false, extraTabs = [] }: { compact?: boolean; extraTabs?: PanelTab[] }) {
   const s = useStudio((x) => x);
   const [view, setView] = useState<View>('geral');
   const [range, setRange] = useState<Range>('90');
@@ -62,6 +63,20 @@ export function PastorPanel({ compact = false }: { compact?: boolean }) {
   const waiting = pano.reduce((n, p) => n + p.pending, 0);
   const declined = pano.reduce((n, p) => n + p.declined, 0);
   const unused = s.songs.filter((x) => !songs.some((r) => r.song_id === x.id));
+  const songEvents = new Set(songs.flatMap((r) => r.events.map((e) => e.id)));
+  const plays = songs.reduce((n, r) => n + r.count, 0);
+  const keyOf = (songId: string) => {
+    const ks = s.serviceItems.filter((i) => i.song_id === songId && i.song_key && songs.find((r) => r.song_id === songId)?.events.some((e) => e.id === i.event_id)).map((i) => i.song_key as string);
+    const c = new Map<string, number>(); ks.forEach((k) => c.set(k, (c.get(k) ?? 0) + 1));
+    return [...c.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  };
+  const artists = [...songs.reduce((m, r) => m.set(r.artist || 'Sem artista', (m.get(r.artist || 'Sem artista') ?? 0) + r.count), new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const recent = songs.filter((r) => r.last && r.last >= lastDays(21).from!).sort((a, b) => (b.last ?? '').localeCompare(a.last ?? ''));
+  const required = pano.reduce((n, p) => n + p.required, 0), filled = pano.reduce((n, p) => n + p.filled, 0);
+  const missingByRole = [...pano.flatMap((p) => p.missing.map((m) => m.name)).reduce((m, n) => m.set(n, (m.get(n) ?? 0) + 1), new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1]);
+  const tot = people.reduce((a, p) => ({ sch: a.sch + p.scheduled, ok: a.ok + p.confirmed, no: a.no + p.declined, wait: a.wait + p.pending }), { sch: 0, ok: 0, no: 0, wait: 0 });
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+  const extra = extraTabs.find((t) => t.value === view);
 
   const rangePicker = <Segmented size="sm" value={range} onChange={setRange} options={(Object.keys(RANGE_LABEL) as Range[]).map((r) => ({ value: r, label: RANGE_LABEL[r] }))} />;
 
@@ -71,6 +86,7 @@ export function PastorPanel({ compact = false }: { compact?: boolean }) {
         <Segmented size="sm" value={view} onChange={setView} className={compact ? 'w-full' : ''} options={[
           { value: 'geral', label: 'Visão geral' }, { value: 'musicas', label: 'Músicas' }, { value: 'escalas', label: 'Escalas' },
           { value: 'pessoas', label: 'Participação' }, { value: 'equipe', label: 'Equipe' },
+          ...extraTabs.map((t) => ({ value: t.value, label: t.label })),
         ]} />
         {(view === 'musicas' || view === 'pessoas') && rangePicker}
       </div>
@@ -104,25 +120,61 @@ export function PastorPanel({ compact = false }: { compact?: boolean }) {
       )}
 
       {view === 'musicas' && (
-        <Card className="p-3">
-          <SectionTitle>Quantas vezes cada música foi tocada · {RANGE_LABEL[range]}</SectionTitle>
-          {songs.length === 0
-            ? <p className="py-6 text-center text-sm text-muted">Nenhuma música nos roteiros desse período.</p>
-            : <div className="mt-1">{songs.map((r) => (
-                <BarRow key={r.song_id} label={r.title} value={r.count} max={songs[0].count}
-                  sub={`${r.artist ? r.artist + ' · ' : ''}última: ${r.last ? formatDateBR(r.last) : '—'}`}
-                  title={`${r.title}\n${r.events.map((e) => `${formatDateBR(e.date)} — ${e.title}`).join('\n')}`} />
-              ))}</div>}
+        <>
+          <div className={cn('grid gap-2', compact ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-4')}>
+            <Stat icon={<CalendarDays size={12} />} label="Cultos com músicas" value={songEvents.size} hint={RANGE_LABEL[range]} />
+            <Stat icon={<Music size={12} />} label="Músicas diferentes" value={songs.length} hint={`${plays} vez(es) no total`} />
+            <Stat icon={<Music size={12} />} label="Média por culto" value={songEvents.size ? (plays / songEvents.size).toFixed(1) : '—'} />
+            <Stat icon={<AlertTriangle size={12} />} label="Nunca tocadas" value={unused.length} hint={`de ${s.songs.length} no repertório`} tone={unused.length ? 'warn' : undefined} />
+          </div>
+          <div className={cn('grid gap-3', !compact && 'lg:grid-cols-3')}>
+            <Card className={cn('p-3', !compact && 'lg:col-span-2')}>
+              <SectionTitle>Quantas vezes cada música foi tocada · {RANGE_LABEL[range]}</SectionTitle>
+              {songs.length === 0
+                ? <p className="py-6 text-center text-sm text-muted">Nenhuma música nos roteiros desse período.</p>
+                : <div className="mt-1">{songs.map((r) => { const k = keyOf(r.song_id); return (
+                    <BarRow key={r.song_id} label={r.title} value={r.count} max={songs[0].count}
+                      sub={`${r.artist ? r.artist + ' · ' : ''}${k ? `tom ${k} · ` : ''}última: ${r.last ? formatDateBR(r.last) : '—'}`}
+                      title={`${r.title}\n${r.events.map((e) => `${formatDateBR(e.date)} — ${e.title}`).join('\n')}`} />
+                  ); })}</div>}
+            </Card>
+            <div className="flex flex-col gap-3">
+              <Card className="p-3">
+                <SectionTitle>Tocadas nas últimas 3 semanas</SectionTitle>
+                {recent.length === 0 ? <p className="py-3 text-xs text-muted">Nenhuma.</p> : (
+                  <ul className="mt-1 space-y-1 text-sm">{recent.map((r) => <li key={r.song_id} className="flex justify-between gap-2"><span className="truncate">{r.title}</span><span className="shrink-0 text-xs text-muted tabular">{formatDateBR(r.last!)}</span></li>)}</ul>
+                )}
+                <p className="mt-2 text-[11px] text-muted">Ajuda a não repetir a mesma música em cultos seguidos.</p>
+              </Card>
+              <Card className="p-3">
+                <SectionTitle>Artistas mais tocados</SectionTitle>
+                {artists.length === 0 ? <p className="py-3 text-xs text-muted">—</p> : <div className="mt-1">{artists.map(([a, n]) => <BarRow key={a} label={a} value={n} max={artists[0][1]} title={`${a}: ${n}`} />)}</div>}
+              </Card>
+            </div>
+          </div>
           {unused.length > 0 && (
-            <p className="mt-3 border-t border-line pt-2 text-[11px] text-muted">
-              Não tocadas no período ({unused.length}): {unused.slice(0, 12).map((x) => x.title).join(', ')}{unused.length > 12 ? '…' : ''}
-            </p>
+            <Card className="p-3">
+              <SectionTitle>Não tocadas no período ({unused.length})</SectionTitle>
+              <div className="mt-2 flex flex-wrap gap-1.5">{unused.map((x) => <Badge key={x.id}>{x.title}{x.artist ? ` · ${x.artist}` : ''}</Badge>)}</div>
+            </Card>
           )}
-        </Card>
+        </>
       )}
 
       {view === 'escalas' && (
         <div className="flex flex-col gap-2">
+          <div className={cn('grid gap-2', compact ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-4')}>
+            <Stat icon={<CalendarDays size={12} />} label="Próximos cultos" value={pano.length} />
+            <Stat icon={<CheckCircle2 size={12} />} label="Funções preenchidas" value={pct(filled, required)} hint={`${filled} de ${required}`} />
+            <Stat icon={<AlertTriangle size={12} />} label="Funções sem ninguém" value={holes} tone={holes ? 'danger' : undefined} />
+            <Stat icon={<Clock size={12} />} label="Sem resposta" value={waiting} hint={declined ? `${declined} recusa(s)` : 'nenhuma recusa'} tone={waiting ? 'warn' : undefined} />
+          </div>
+          {missingByRole.length > 0 && (
+            <Card className="p-3">
+              <SectionTitle>Funções que mais ficam vazias</SectionTitle>
+              <div className="mt-1">{missingByRole.slice(0, 8).map(([n, c]) => <BarRow key={n} label={n} value={c} max={missingByRole[0][1]} title={`${n}: vazia em ${c} culto(s)`} />)}</div>
+            </Card>
+          )}
           {pano.length === 0 && <p className="py-6 text-center text-sm text-muted">Nenhum culto marcado daqui para frente.</p>}
           {pano.map((p) => (
             <Card key={p.event.id} className="p-3">
@@ -145,6 +197,20 @@ export function PastorPanel({ compact = false }: { compact?: boolean }) {
       )}
 
       {view === 'pessoas' && (
+        <div className={cn('grid gap-2', compact ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-4')}>
+          <Stat icon={<Users size={12} />} label="Pessoas escaladas" value={people.length} hint={RANGE_LABEL[range]} />
+          <Stat icon={<CalendarDays size={12} />} label="Escalas no período" value={tot.sch} />
+          <Stat icon={<CheckCircle2 size={12} />} label="Confirmaram" value={pct(tot.ok, tot.sch)} hint={`${tot.ok} de ${tot.sch}`} />
+          <Stat icon={<XCircle size={12} />} label="Recusas" value={tot.no} hint={tot.wait ? `${tot.wait} sem resposta` : undefined} tone={tot.no ? 'warn' : undefined} />
+        </div>
+      )}
+      {view === 'pessoas' && people.length > 0 && (
+        <Card className="p-3">
+          <SectionTitle>Quem mais serviu</SectionTitle>
+          <div className="mt-1">{people.slice().sort((a, b) => b.scheduled - a.scheduled).slice(0, 10).map((p) => <BarRow key={p.user_id} label={p.name} sub={`${pct(p.confirmed, p.scheduled)} confirmou`} value={p.scheduled} max={Math.max(...people.map((x) => x.scheduled))} title={`${p.name}: ${p.scheduled} escala(s)`} />)}</div>
+        </Card>
+      )}
+      {view === 'pessoas' && (
         <Card className="overflow-x-auto p-3">
           <SectionTitle>Participação · {RANGE_LABEL[range]}</SectionTitle>
           {people.length === 0 ? <p className="py-6 text-center text-sm text-muted">Ninguém escalado nesse período.</p> : (
@@ -166,7 +232,8 @@ export function PastorPanel({ compact = false }: { compact?: boolean }) {
       )}
 
       {view === 'equipe' && <TeamPanel compact={compact} />}
-      <p className="flex items-center gap-1 text-[11px] text-muted"><Music size={11} /> Os números vêm dos roteiros e escalas salvos no app.</p>
+      {extra?.content}
+      {!extra && <p className="flex items-center gap-1 text-[11px] text-muted"><Music size={11} /> Os números vêm dos roteiros e escalas salvos no app.</p>}
     </div>
   );
 }

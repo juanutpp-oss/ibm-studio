@@ -7,7 +7,6 @@
   "scripts": {
     "dev:desktop": "pnpm --filter @ibm/desktop dev",
     "dev:mobile": "pnpm --filter @ibm/web-mobile dev",
-    "dev:bot": "pnpm --filter @ibm/whatsapp-bot dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",

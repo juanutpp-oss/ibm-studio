@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { CalendarPlus, CalendarRange, CheckCircle2, CircleHelp, Clock, FileUp, XCircle, ListOrdered, MapPin, MessageCircle, Music, Play, Repeat, Square, Trash2, Users } from 'lucide-react';
-import { availabilitySummary, canEditSongs, canWrite, classifyVolunteers, formatDateBR, formatDateLong, pollTitle } from '@ibm/core';
+import { CalendarPlus, CalendarRange, CheckCircle2, CircleHelp, Clock, FileUp, XCircle, ListOrdered, MapPin, Music, Send, Play, Repeat, Square, Trash2, Users } from 'lucide-react';
+import { availabilitySummary, canEditSongs, canWrite, classifyVolunteers, formatDateBR, formatDateLong } from '@ibm/core';
 import { upcomingEvents, useStudio } from '@ibm/data';
 import { Badge, Button, Card, DateTile, EmptyState, MONTHS_FULL, NewEventDialog, ScheduleBuilder, Segmented, ServiceOrder, TelegramPollButton, cn, daysUntil, relDay, tint, todayISO, useAccess } from '@ibm/ui';
 import type { ChurchEvent } from '@ibm/core';
-import { WhatsAppSimulator } from './WhatsAppSimulator';
 import { SongLibrary } from './SongLibrary';
 import { ScheduleMatrix } from './ScheduleMatrix';
 import { useLiturgyLive } from '../../components/LiveClock';
@@ -18,7 +17,6 @@ export function EscalaTab() {
   const writable = canWrite(access, 'escala');
   const [view, setView] = useState<View>('escala');
   const [creating, setCreating] = useState(false);
-  const [showWa, setShowWa] = useState(true);
   const events = upcomingEvents(s, todayISO());
   const groups = new Map<string, ChurchEvent[]>();
   for (const e of events) { const k = e.date_time.slice(0, 7); groups.set(k, [...(groups.get(k) ?? []), e]); }
@@ -93,8 +91,8 @@ export function EscalaTab() {
                   <span>{formatDateLong(event.date_time)}</span>
                   {event.location && <span className="inline-flex items-center gap-1"><MapPin size={12} />{event.location}</span>}
                   {event.recurrence_rule && <span className="inline-flex items-center gap-1"><Repeat size={12} />Semanal</span>}
-                  {event.whatsapp_poll_id
-                    ? <Badge tone="ok"><MessageCircle size={11} /> Enquete “{pollTitle(event)}” enviada</Badge>
+                  {event.telegram_poll_id
+                    ? <Badge tone="ok"><Send size={11} /> Enquete enviada no Telegram</Badge>
                     : <Badge tone="warn">Enquete não enviada</Badge>}
                 </div>
               </div>
@@ -114,9 +112,6 @@ export function EscalaTab() {
                 { value: 'repertorio', label: <span className="flex items-center gap-1.5"><Music size={14} /> Repertório</span> },
                 { value: 'matriz', label: <span className="flex items-center gap-1.5"><CalendarRange size={14} /> Matriz Mensal</span> },
               ]} />
-              <label className="ml-auto flex items-center gap-2 text-xs text-muted">
-                <input type="checkbox" className="accent-[var(--tab)]" checked={showWa} onChange={(e) => setShowWa(e.target.checked)} /> Painel do grupo WhatsApp
-              </label>
             </div>
             <div className="flex min-h-0 flex-1 gap-4 p-5">
               <div key={view} className="anim-enter min-w-0 flex-1 overflow-y-auto pr-1">
@@ -125,9 +120,6 @@ export function EscalaTab() {
                 {view === 'repertorio' && <SongLibrary writable={canEditSongs(access)} />}
                 {view === 'matriz' && <ScheduleMatrix />}
               </div>
-              {showWa && (view === 'escala' || view === 'ordem') && (
-                <Card className="flex w-80 shrink-0 flex-col overflow-hidden"><WhatsAppSimulator eventId={event.id} /></Card>
-              )}
             </div>
           </>
         )}

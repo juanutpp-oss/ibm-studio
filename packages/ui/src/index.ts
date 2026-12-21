@@ -19,3 +19,4 @@ export * from './TeamPanel';
 export * from './PastorPanel';
 export * from './TeamChat';
 export * from './Integrations';
+export * from './ContextMenu';

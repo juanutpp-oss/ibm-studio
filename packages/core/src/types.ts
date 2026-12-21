@@ -204,6 +204,30 @@ export interface ThemeStyle {
   box?: string;
   /** Rodapé com "Título — Artista" nas letras. */
   footer?: boolean;
+  /** Fonte do Google Fonts (nome da família); carregada sob demanda. */
+  google_font?: string;
+  italic?: boolean;
+  letter_spacing?: number; // px no telão 1920×1080
+  /** Contorno das letras. */
+  outline_width?: number; // 0–12 px
+  outline_color?: string;
+  /** Sombra (cor, desfoque e deslocamento). */
+  shadow_color?: string;
+  shadow_blur?: number;
+  shadow_offset?: number;
+  /** Brilho em volta das letras. */
+  glow_color?: string;
+  glow_size?: number;
+  /** Margens da área do texto (px no telão 1920×1080). */
+  margin?: { top: number; right: number; bottom: number; left: number };
+  /** Caixa de fundo atrás do texto. */
+  box_radius?: number;
+  box_padding?: number;
+  /** Estilo dos comentários (linhas "--assim--" na letra). */
+  comment_color?: string;
+  comment_scale?: number; // 0.4–1
+  comment_italic?: boolean;
+  comment_bold?: boolean;
 }
 
 export interface PhotoAdjustments {

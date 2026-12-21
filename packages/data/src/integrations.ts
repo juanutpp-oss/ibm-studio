@@ -6,7 +6,7 @@ import { studioStore } from './react';
 import { currentUser } from './selectors';
 
 /* ---------------------------------------------------------------- configuração compartilhada */
-export type ConfigKey = 'drive_folder_url' | 'google_api_key' | 'telegram_bot_username' | 'telegram_group_chat_id' | 'telegram_group_title';
+export type ConfigKey = 'drive_folder_url' | 'telegram_bot_username' | 'telegram_group_chat_id' | 'telegram_group_title';
 interface ConfigState { values: Partial<Record<ConfigKey, string>>; loaded: boolean; error: string | null }
 export const useAppConfig = create<ConfigState>(() => ({ values: {}, loaded: false, error: null }));
 
@@ -60,32 +60,13 @@ export function driveFolderId(url: string): string | null {
   return m ? m[1] : null;
 }
 
-/** Lista uma pasta pública ("qualquer pessoa com o link") pela Drive API v3 com chave de API. */
-export async function listDriveFolder(folderId: string, apiKey: string, fetchFn: typeof fetch = fetch): Promise<DriveFile[]> {
-  const out: DriveFile[] = [];
-  let pageToken = '';
-  for (let page = 0; page < 10; page++) {
-    const q = new URLSearchParams({
-      q: `'${folderId}' in parents and trashed = false`,
-      fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime,thumbnailLink)',
-      orderBy: 'folder,name', pageSize: '200', key: apiKey,
-      supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
-      ...(pageToken ? { pageToken } : {}),
-    });
-    const r = await fetchFn(`https://www.googleapis.com/drive/v3/files?${q}`);
-    const j = await r.json().catch(() => ({})) as { files?: DriveFile[]; nextPageToken?: string; error?: { message?: string; status?: string } };
-    if (!r.ok) {
-      const msg = j.error?.message ?? `erro ${r.status}`;
-      if (r.status === 400 && /API key/i.test(msg)) throw new Error('A chave do Google é inválida. Confira em Ajustes › Drive de Cifras.');
-      if (r.status === 403) throw new Error(`O Google recusou (${msg}). Confira se a "Google Drive API" está ativada para esta chave e se a chave permite este app.`);
-      if (r.status === 404) throw new Error('Pasta não encontrada. Ela precisa estar compartilhada como "qualquer pessoa com o link".');
-      throw new Error(msg);
-    }
-    out.push(...(j.files ?? []));
-    if (!j.nextPageToken) break;
-    pageToken = j.nextPageToken;
-  }
-  return out;
+/** Lê um link de ARQUIVO do Drive/Docs (o "copiar link" do Google) e descobre id e tipo. Sem API, sem chave. */
+export function driveFileFromUrl(url: string): Pick<DriveFile, 'id' | 'mimeType'> | null {
+  const t = url.trim();
+  const g = /docs\.google\.com\/(document|spreadsheets|presentation)\/d\/([A-Za-z0-9_-]{10,})/.exec(t);
+  if (g) return { id: g[2], mimeType: `application/vnd.google-apps.${g[1] === 'spreadsheets' ? 'spreadsheet' : g[1]}` };
+  const f = /\/file\/d\/([A-Za-z0-9_-]{10,})/.exec(t) ?? /drive\.google\.com\/(?:open|uc)\?(?:.*&)?id=([A-Za-z0-9_-]{10,})/.exec(t);
+  return f ? { id: f[1], mimeType: 'application/octet-stream' } : null;
 }
 
 /** Endereço para ver o arquivo DENTRO do app (visualização do próprio Google, sem sair da tela). */
@@ -96,16 +77,6 @@ export function drivePreviewUrl(f: Pick<DriveFile, 'id' | 'mimeType'>): string {
   return `https://drive.google.com/file/d/${f.id}/preview`;
 }
 export const driveOpenUrl = (f: Pick<DriveFile, 'id'>) => `https://drive.google.com/file/d/${f.id}/view`;
-
-/** Baixa o arquivo (PDF) para projetar. Documentos do Google viram PDF. */
-export async function downloadDriveFile(f: Pick<DriveFile, 'id' | 'mimeType'>, apiKey: string): Promise<Blob> {
-  const url = f.mimeType.startsWith('application/vnd.google-apps.')
-    ? `https://www.googleapis.com/drive/v3/files/${f.id}/export?mimeType=application/pdf&key=${encodeURIComponent(apiKey)}`
-    : `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(apiKey)}`;
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`Não consegui baixar do Drive (erro ${r.status}).`);
-  return r.blob();
-}
 
 /* ---------------------------------------------------------------- Telegram */
 function randomToken(): string {

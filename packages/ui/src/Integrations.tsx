@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, FolderOpen, KeyRound, Send } from 'lucide-react';
+import { CheckCircle2, FolderOpen, KeyRound, Send } from 'lucide-react';
 import {
   currentUser, driveFolderId, loadAppConfig, sendTelegramPoll, setAppConfig, setupTelegramBot, telegramConnectLink, telegramUnlink,
   useAppConfig, useAuth, useStudio,
@@ -83,15 +83,14 @@ export function IntegrationsSettings() {
   const cfg = useAppConfig((c) => c);
   const demo = useAuth((a) => a.status) === 'demo';
   const [folder, setFolder] = useState('');
-  const [key, setKey] = useState('');
   const [msg, setMsg] = useState<{ drive?: string; tg?: string }>({});
   const [busy, setBusy] = useState(false);
   useEffect(() => { setFolder(cfg.values.drive_folder_url ?? ''); }, [cfg.values.drive_folder_url]);
   const saveDrive = async () => {
     try {
       await setAppConfig('drive_folder_url', folder.trim());
-      if (key.trim()) await setAppConfig('google_api_key', key.trim());
-      setKey(''); setMsg({ drive: 'Salvo.' });
+      localStorage.setItem('ibm.cifras.drive', folder.trim());
+      setMsg({ drive: 'Salvo.' });
     } catch (e) { setMsg({ drive: (e as Error).message }); }
   };
   const setup = async () => {
@@ -103,22 +102,18 @@ export function IntegrationsSettings() {
   return (
     <>
       <Card className="anim-enter space-y-3 p-5">
-        <SectionTitle right={<Badge tone={v.google_api_key && driveFolderId(v.drive_folder_url ?? '') ? 'ok' : 'warn'}>{v.google_api_key ? 'Abre dentro do app' : 'Sem chave do Google'}</Badge>}>
+        <SectionTitle right={<Badge tone={driveFolderId(v.drive_folder_url ?? '') ? 'ok' : 'warn'}>{driveFolderId(v.drive_folder_url ?? '') ? 'Pasta definida' : 'Sem pasta'}</Badge>}>
           <span className="flex items-center gap-2 text-sm font-bold">{iconBox(<FolderOpen size={15} />)}Drive de Cifras</span>
         </SectionTitle>
         {cfg.error && <p className="text-xs text-warn">{cfg.error}</p>}
         <Field label="Link da pasta (qualquer pessoa com o link)"><Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="https://drive.google.com/drive/folders/..." /></Field>
-        <Field label={v.google_api_key ? 'Chave do Google (já salva — preencha só para trocar)' : 'Chave do Google (API key)'}>
-          <Input value={key} onChange={(e) => setKey(e.target.value)} placeholder={v.google_api_key ? '••••••••' + v.google_api_key.slice(-4) : 'AIza...'} autoComplete="off" />
-        </Field>
         <ol className="list-decimal space-y-0.5 pl-4 text-[11px] text-muted">
-          <li>No Google Cloud Console, crie um projeto e ative a <b>Google Drive API</b>.</li>
-          <li>Em Credenciais, crie uma <b>chave de API</b> e restrinja: só “Google Drive API”.</li>
-          <li>Cole a chave aqui. Ela fica salva na nuvem da igreja e só membros aprovados a recebem.</li>
+          <li>No Google Drive, clique com o botão direito na pasta › Compartilhar › “Qualquer pessoa com o link” (Leitor).</li>
+          <li>Copie o link e cole aqui. Todos os aparelhos passam a ver a mesma pasta.</li>
+          <li>Não usa a API do Google nem chave paga: a lista vem do próprio Drive.</li>
         </ol>
         <div className="flex items-center gap-2">
           <Button variant="primary" disabled={!!folder && !driveFolderId(folder)} onClick={() => void saveDrive()}>Salvar</Button>
-          <Button variant="ghost" onClick={() => openExternal('https://console.cloud.google.com/apis/library/drive.googleapis.com')}><ExternalLink size={13} /> Abrir o Console</Button>
           {msg.drive && <span className="text-xs text-muted">{msg.drive}</span>}
         </div>
       </Card>
