@@ -8,7 +8,8 @@
   --surface: #151922;
   --surface-2: #1b2130;
   --surface-3: #232a3b;
-  --line: #232a3b;
+  --line: #2f3850;
+  --line-strong: #4a5470; /* borda de campos: contraste ≥ 3:1 (WCAG 1.4.11) */
   --fg: #e6e9f0;
   --muted: #8b93a7;
   --accent: #4f8cff;
@@ -27,7 +28,8 @@
   --surface: #ffffff;
   --surface-2: #f0f2f7;
   --surface-3: #e5e8f0;
-  --line: #e2e6ef;
+  --line: #d5dae4;
+  --line-strong: #8e97a8;
   --fg: #101522;
   --muted: #5f6878;
   --accent: #2563eb;
@@ -44,6 +46,7 @@
   --color-surface-2: var(--surface-2);
   --color-surface-3: var(--surface-3);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-accent: var(--accent);

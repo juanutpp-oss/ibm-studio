@@ -47,7 +47,15 @@ const STORAGE_KEY = 'ibm-projection-live';
 function load(): ProjectionState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...initial, ...JSON.parse(raw) };
+    if (raw) {
+      const saved = JSON.parse(raw) as ProjectionState & { savedAt?: number };
+      // Recupera o telão se o app reabrir no meio do culto; se passou muito tempo, não traz de volta
+      // alerta, texto e recados (senão o alerta de um culto aparece no seguinte).
+      if (!saved.savedAt || Date.now() - saved.savedAt > 3 * 3600_000) {
+        return { ...initial, ...saved, text: null, nextText: null, alert: null, stageMessage: null, media: null, blackout: false, countdownTo: null, stageTimer: null };
+      }
+      return { ...initial, ...saved };
+    }
   } catch { /* noop */ }
   return initial;
 }
@@ -62,7 +70,7 @@ export const useProjection = create<Store>((set, get) => ({
   update(p) {
     set({ ...p, rev: get().rev + 1 });
     const { update: _u, replace: _r, ...state } = get();
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* noop */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, savedAt: Date.now() })); } catch { /* noop */ }
     void projectionBus.publish(state);
   },
   replace(s) { set(s); },

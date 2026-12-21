@@ -28,6 +28,6 @@ export interface Remote {
   remove(table: TableName, id: string): Promise<void>;
   pullAll(): Promise<Partial<Record<TableName, Record<string, unknown>[]>>>;
   subscribe(onChange: (c: RemoteChange) => void): () => void;
-  /** Pede ao serviço do bot que envie a enquete do evento (em produção, também pode ser um Database Webhook). */
-  requestPoll?(eventId: string): Promise<void>;
+  /** Pede ao bot do Telegram que envie a enquete do evento ao grupo. */
+  requestPoll?(eventId: string): Promise<{ ok: boolean; message: string }>;
 }

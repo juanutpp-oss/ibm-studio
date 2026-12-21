@@ -14,9 +14,10 @@ export function ChatButton() {
   // Começa a ouvir o chat e a chamada logo ao entrar (contador de não lidas e "x na chamada").
   useEffect(() => { void startChat(); void watchVoice(); }, [status, me.id]);
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && open) setOpen(false); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
+    // Captura: roda antes dos atalhos do telão e marca a tecla como usada (o Esc só fecha o chat).
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && open && !document.querySelector('[role="dialog"]')) { e.preventDefault(); setOpen(false); } };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
   }, [open]);
   return (
     <>
@@ -27,7 +28,7 @@ export function ChatButton() {
         {(inCall || callers > 0) && <span className={cn('absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full', inCall ? 'bg-ok-solid' : 'bg-surface-3')}><Phone size={8} className="text-white" /></span>}
       </button>
       {open && (
-        <aside className="anim-enter fixed top-14 right-0 bottom-7 z-40 flex w-[420px] max-w-[100vw] flex-col border-l border-line bg-surface shadow-2xl" aria-label="Chat da equipe">
+        <aside data-overlay className="anim-enter fixed top-14 right-0 bottom-7 z-40 flex w-[420px] max-w-[100vw] flex-col border-l border-line bg-surface shadow-2xl" aria-label="Chat da equipe">
           <div className="flex items-center justify-between border-b border-line px-3 py-2">
             <span className="flex items-center gap-2 text-sm font-bold"><MessagesSquare size={16} /> Chat da equipe</span>
             <button className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg" onClick={() => setOpen(false)} aria-label="Fechar chat"><X size={16} /></button>

@@ -8,7 +8,7 @@ export const TOKEN_TTL_MIN = 30;
 export interface TgUser { id: number; first_name?: string; username?: string }
 export interface TgChat { id: number; type: 'private' | 'group' | 'supergroup' | 'channel'; title?: string }
 export interface TgUpdate {
-  message?: { message_id: number; from?: TgUser; chat: TgChat; text?: string };
+  message?: { message_id: number; from?: TgUser; chat: TgChat; text?: string; migrate_to_chat_id?: number };
   poll_answer?: { poll_id: string; user?: TgUser; option_ids: number[] };
 }
 
@@ -67,6 +67,11 @@ export async function handleUpdate(u: TgUpdate, d: Deps): Promise<void> {
     return;
   }
   const m = u.message;
+  // Grupo virou supergrupo (o Telegram troca o id): segue mandando as enquetes para o grupo novo.
+  if (m?.migrate_to_chat_id) {
+    if ((await d.getConfig('telegram_group_chat_id')) === String(m.chat.id)) await d.setConfig('telegram_group_chat_id', String(m.migrate_to_chat_id));
+    return;
+  }
   if (!m?.text || !m.from) return;
   const [cmdRaw, arg] = m.text.trim().split(/\s+/, 2);
   const cmd = cmdRaw.replace(/@\w+$/, '').toLowerCase(); // "/vincular@IBMBot" → "/vincular"
@@ -110,6 +115,7 @@ export async function sendEventPoll(userId: string, eventId: string, d: Deps): P
   if (!chat) return { ok: false, message: 'Nenhum grupo definido. No grupo do Telegram, o Pastor/Admin manda /vincular.' };
   const ev = await d.eventById(eventId);
   if (!ev) return { ok: false, message: 'Culto não encontrado.' };
+  if (ev.status === 'cancelled' || ev.status === 'draft') return { ok: false, message: 'Este culto está cancelado ou em rascunho: enquete não enviada.' };
   const sent = await d.sendPoll(Number(chat), pollQuestion(ev), [POLL_YES, POLL_NO]);
   await d.savePoll({ poll_id: sent.poll_id, event_id: ev.id, chat_id: Number(chat), message_id: sent.message_id, sent_by: user.id });
   return { ok: true, message: `Enquete "${pollQuestion(ev)}" enviada ao grupo.` };

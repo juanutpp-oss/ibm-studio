@@ -228,6 +228,8 @@ export interface ThemeStyle {
   comment_scale?: number; // 0.4–1
   comment_italic?: boolean;
   comment_bold?: boolean;
+  /** Comentários ("--Só voz--") também no telão da igreja. Padrão: só no retorno de palco. */
+  comment_on_main?: boolean;
 }
 
 export interface PhotoAdjustments {

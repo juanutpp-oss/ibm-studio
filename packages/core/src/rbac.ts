@@ -103,6 +103,9 @@ export function canAssignPosition(a: AccessProfile, positionId: ID, positions: P
 /** Pode editar o repertório (músicas, versões, cifras)? */
 export function canEditSongs(a: AccessProfile): boolean { return a.supreme || a.leads.includes(MIN_LOUVOR); }
 
+/** Pode corrigir a LETRA (slides) de uma música: quem edita o repertório ou quem opera a Projeção. */
+export function canEditSlides(a: AccessProfile): boolean { return canEditSongs(a) || a.tabs.projecao === 'write'; }
+
 /** Pode aprovar / recusar a entrada desta pessoa? Pastor e Admin: qualquer um. Líder: só quem é da área dele. */
 export function canApprove(a: AccessProfile, target: User, positions: Position[]): boolean {
   if (a.supreme) return true;
@@ -121,6 +124,11 @@ export function accessLabel(user: Pick<User, 'role' | 'status'>, a: AccessProfil
   if (user.status === 'pending') return 'Aguardando aprovação';
   if (a.leads.length) return `Líder · ${a.leads.map((m) => AREA_LABELS[m] ?? m).join(', ')}`;
   return a.areas.map((m) => AREA_LABELS[m] ?? m).join(' · ') || 'Membro';
+}
+
+/** Pode excluir um culto inteiro (com escala e roteiro): Pastor/Admin ou líder do Louvor — espelha a RLS events_delete (0012). */
+export function canDeleteEvent(a: AccessProfile): boolean {
+  return a.supreme || a.leads.includes('min_louvor');
 }
 
 /** Pode colocar música direto no roteiro do culto (Pastor/Admin ou qualquer líder — espelha a RLS items_write). */

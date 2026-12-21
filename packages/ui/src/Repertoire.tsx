@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, Copy, ExternalLink, FileUp, Folder, Hand, ImagePlus, Loader2, Paperclip, Pencil, Plus, Search, Trash2, User, X, Zap,
+  MoreVertical,
 } from 'lucide-react';
 import {
   ALL_KEYS, NOTES_MAX, SONG_TAGS, isSameSong, VERSION_NAME_MAX, formatClock, newVersion, parseImportLines, songVersions, suggestReferences,
@@ -22,7 +23,7 @@ import { AttachmentButton, REF_META, RefIcons, SongCover } from './songBits';
 
 const KEYS = ALL_KEYS.flatMap((k) => [k, `${k}m`]);
 const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const withScheme = (u: string) => { const t = u.trim(); return !t || /^[a-z]+:/i.test(t) ? t : `https://${t}`; };
+const withScheme = (u: string) => { const t = u.trim(); return !t || /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^[a-z][a-z0-9+.-]*:\/*/i, '')}`; };
 
 function Counter({ value, max }: { value: string; max: number }) {
   return <span className={cn('self-end text-[10px]', value.length >= max ? 'text-warn' : 'text-muted')}>{value.length}/{max}</span>;
@@ -50,6 +51,11 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
   const [draft, setDraft] = useState<Song | null>(null);
   const [edit, setEdit] = useState<Song | null>(null);
   const menu = useContextMenu();
+  const songMenu = (x: Song) => [
+    { label: 'Abrir', icon: <Search size={14} />, onClick: () => onOpen(x.id) },
+    { label: 'Editar música', icon: <Pencil size={14} />, onClick: () => setEdit(x) },
+    { label: 'Excluir do repertório', icon: <Trash2 size={14} />, danger: true, onClick: () => { deleteSongConfirm(x); } },
+  ];
 
   const sorted = useMemo(() => [...songs].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR')), [songs]);
   const folders = useMemo(() => {
@@ -103,23 +109,25 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
           const vs = songVersions(s);
           const tags = [...new Set(vs.flatMap((v) => v.tags))];
           return (
-            <button key={s.id} onClick={() => onOpen(s.id)}
-              onContextMenu={writable ? (e) => menu.open(e, [
-                { label: 'Abrir', icon: <Search size={14} />, onClick: () => onOpen(s.id) },
-                { label: 'Editar música', icon: <Pencil size={14} />, onClick: () => setEdit(s) },
-                { label: 'Excluir do repertório', icon: <Trash2 size={14} />, danger: true, onClick: () => { deleteSongConfirm(s); } },
-              ]) : undefined}
-              className={cn('flex w-full items-center gap-3 rounded-xl p-2 text-left transition', selectedId === s.id ? 'bg-accent/10 ring-1 ring-accent' : 'hover:bg-surface-2')}>
-              <SongCover url={s.cover_url} size={44} />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-semibold">{s.title}</div>
-                <div className="truncate text-xs text-muted">{[s.artist, tags.join(', ')].filter(Boolean).join(' · ')}</div>
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-1">
-                <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-bold">{vs[0].key}</span>
-                <RefIcons song={s} />
-              </div>
-            </button>
+            <div key={s.id} className={cn('group flex w-full items-center rounded-xl transition', selectedId === s.id ? 'bg-accent/10 ring-1 ring-accent' : 'hover:bg-surface-2')}
+              onContextMenu={writable ? (e) => menu.open(e, songMenu(s)) : undefined}>
+              <button onClick={() => onOpen(s.id)} className="flex min-w-0 flex-1 items-center gap-3 p-2 text-left">
+                <SongCover url={s.cover_url} size={44} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{s.title}</div>
+                  <div className="truncate text-xs text-muted">{[s.artist, tags.join(', ')].filter(Boolean).join(' · ')}</div>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-bold">{vs[0].key}</span>
+                  <RefIcons song={s} />
+                </div>
+              </button>
+              {writable && (
+                <button className="mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-3 hover:text-fg"
+                  aria-label={`Opções de ${s.title}`} title="Editar ou excluir"
+                  onClick={(e) => menu.open(e, songMenu(s))}><MoreVertical size={18} /></button>
+              )}
+            </div>
           );
         })}
         {tab === 'musicas' && !visible.length && (

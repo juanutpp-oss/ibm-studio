@@ -44,7 +44,7 @@ export function TransmissaoTab() {
 
   const preview = b.scenes.find((s) => s.id === b.previewId);
   const src = preview?.sources.find((s) => s.id === selSrc);
-  const fail = (e: unknown) => setErr((e as Error).message || String(e));
+  const fail = (e: unknown) => setErr(friendlyMediaError(e));
 
   // liga as câmeras usadas nas cenas de prévia e programa
   useEffect(() => {
@@ -298,3 +298,16 @@ function LiveCard() {
     </Card>
   );
 }
+
+/** Erros do navegador (câmera, microfone, tela) em português, com o que fazer. */
+export function friendlyMediaError(e: unknown): string {
+  const name = (e as { name?: string })?.name ?? '';
+  const msg = (e as Error)?.message || String(e);
+  if (name === 'NotFoundError' || /device not found/i.test(msg)) return 'Nenhuma câmera ou microfone encontrado. Confira se está ligado no computador e tente de novo.';
+  if (name === 'NotAllowedError' || /permission denied/i.test(msg)) return 'O acesso foi negado. Libere a câmera, o microfone ou a tela nas permissões do sistema e tente de novo.';
+  if (name === 'NotReadableError' || /could not start|in use/i.test(msg)) return 'O aparelho está sendo usado por outro programa (ex.: OBS, Zoom). Feche-o e tente de novo.';
+  if (name === 'OverconstrainedError') return 'Este aparelho não aceita a resolução pedida. Escolha outra qualidade.';
+  if (name === 'AbortError') return 'A captura foi cancelada.';
+  return `Não foi possível iniciar: ${msg}`;
+}
+

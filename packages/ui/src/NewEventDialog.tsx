@@ -11,12 +11,13 @@ const TEMPLATES: { label: string; title: string; time: string; positions: ID[] }
   { label: 'Evento Especial', title: '', time: '19:00', positions: ['pos_projecao', 'pos_som'] },
 ];
 
-/** Cria culto/evento — ao salvar, o bot dispara a enquete nativa no grupo "Escala IBM". */
+/** Cria culto/evento — ao salvar, o bot do Telegram envia a enquete ao grupo. */
 export function NewEventDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated?: (e: ChurchEvent) => void }) {
   const s = useStudio((x) => x);
   const [tpl, setTpl] = useState(0);
   const [title, setTitle] = useState(TEMPLATES[0].title);
-  const [date, setDate] = useState('2026-12-27');
+  // Próximo domingo (ou hoje, se já for domingo) como sugestão.
+  const [date, setDate] = useState(() => { const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
   const [time, setTime] = useState(TEMPLATES[0].time);
   const [duration, setDuration] = useState(120);
   const [location, setLocation] = useState('');
@@ -84,18 +85,18 @@ export function NewEventDialog({ open, onClose, onCreated }: { open: boolean; on
           </Field>
         </div>
         <div>
-          <div className="mb-1.5 text-xs font-medium text-muted">Prévia da enquete no grupo “{s.settings.whatsapp.group_name}”</div>
-          <Card className="rounded-2xl border-0 bg-[#0b3d2e] p-3 text-white">
+          <div className="mb-1.5 text-xs font-medium text-muted">Prévia da enquete no grupo do Telegram</div>
+          <Card className="rounded-2xl border-0 bg-[#17212b] p-3 text-white">
             <div className="mb-2 text-sm font-semibold">{valid ? pollTitle({ title, date_time: dateTime }) : 'Título (dd/mm)'}</div>
-            <div className="mb-2 text-[11px] opacity-70">Selecione uma opção</div>
+            <div className="mb-2 text-[11px] opacity-70">Enquete · votos visíveis</div>
             {POLL_OPTIONS.map((o) => (
               <div key={o} className="mb-1.5 flex items-center gap-2 text-sm">
                 <span className="h-4 w-4 rounded-full border-2 border-white/60" /> {o}
               </div>
             ))}
-            <div className="mt-2 text-right text-[10px] opacity-60">ChatBot IBM Studio</div>
+            <div className="mt-2 text-right text-[10px] opacity-60">Bot do IBM Studio</div>
           </Card>
-          <p className="mt-2 text-[11px] text-muted">As respostas chegam em tempo real no painel de montagem da escala.</p>
+          <p className="mt-2 text-[11px] text-muted">As respostas chegam em tempo real no painel de montagem da escala. Na nuvem, a enquete só vai se o grupo estiver vinculado (/vincular); se não for, use “Enviar enquete no Telegram” na escala.</p>
         </div>
       </div>
     </Dialog>

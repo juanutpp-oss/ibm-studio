@@ -136,7 +136,7 @@ type StepKey = 'code' | 'name' | 'phone' | 'areas' | 'roles' | 'account' | 'revi
 const STEP_META: Record<StepKey, { icon: typeof Ticket; title: (j: JoinData) => string; hint: string }> = {
   code: { icon: Ticket, title: () => 'Você recebeu um convite?', hint: 'Digite o código de 6 letras e números. Ele muda todo dia — peça o de hoje ao Pastor ou ao Líder.' },
   name: { icon: User, title: () => 'Como podemos te chamar?', hint: 'Seu nome e sobrenome, do jeito que a equipe te conhece.' },
-  phone: { icon: Phone, title: (j) => `Prazer, ${j.name.trim().split(' ')[0] || 'irmão(ã)'}! Qual é o seu WhatsApp?`, hint: 'É por ele que chegam os avisos de escala e as enquetes do grupo.' },
+  phone: { icon: Phone, title: (j) => `Prazer, ${j.name.trim().split(' ')[0] || 'irmão(ã)'}! Qual é o seu telefone?`, hint: 'Opcional: ajuda a liderança a falar com você. Os avisos de escala chegam pelo app e pelo Telegram.' },
   areas: { icon: Users, title: () => 'Em qual área você atua?', hint: 'Pode marcar mais de uma. Você só vai ver no app as áreas que escolher.' },
   roles: { icon: Music, title: () => 'E o que você faz em cada área?', hint: 'Escolha suas funções. Se for líder, toque em "Sou líder".' },
   account: { icon: Mail, title: () => 'Agora, seu acesso', hint: 'Com este e-mail e senha você entra no app e no site.' },
@@ -162,7 +162,7 @@ function SignUpWizard({ withAccount, onCancel, onFinished }: { withAccount: bool
   const valid: Record<StepKey, boolean> = {
     code: join.code.length === 6,
     name: join.name.trim().split(/\s+/).length >= 2 || join.name.trim().length >= 3,
-    phone: digits(join.phone).length >= 10,
+    phone: !digits(join.phone) || digits(join.phone).length >= 10,
     areas: areas.length > 0,
     roles: areas.length > 0 && areas.every((a) => (join.leaderOf ?? []).includes(a) || join.positionIds.some((p) => pub.positions?.find((x) => x.id === p)?.ministry_id === a)),
     account: /\S+@\S+\.\S+/.test(email) && password.length >= 6,
@@ -262,7 +262,7 @@ function SignUpWizard({ withAccount, onCancel, onFinished }: { withAccount: bool
             {step === 'review' && (
               <div className="divide-y divide-line rounded-xl border border-line">
                 {([
-                  ['Código', join.code, 0], ['Nome', join.name, 1], ['WhatsApp', join.phone, 2],
+                  ['Código', join.code, 0], ['Nome', join.name, 1], ['Telefone', join.phone, 2],
                   ['Áreas', areas.map((a) => areaLabel(a, a)).join(', '), 3],
                   ['Funções', [...join.positionIds.map((p) => pub.positions?.find((x) => x.id === p)?.name ?? p), ...(join.leaderOf ?? []).map((a) => `Líder de ${areaLabel(a, a)}`)].join(', '), 4],
                   ...(withAccount ? [['E-mail', email, 5] as const] : []),

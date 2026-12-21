@@ -5,9 +5,9 @@ import {
   AlertTriangle, BookOpen, Palette, Eraser, Film, Image as ImageIcon, Lightbulb, ListMusic, Monitor, MonitorOff, Music, Radio, Search,
   Copy, EyeOff, FileText, Pencil, Loader2, Snowflake, Timer, Trash2, Tv, Upload, X,
 } from 'lucide-react';
-import { applySlideOp, canEditSongs, editableSlides, slideSourceIndex, syncLegacyFields, type SlideOp, projectionSlides, formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
-import { itemsOfEvent, studioStore, useStudio } from '@ibm/data';
-import { Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON, useAccess, useContextMenu } from '@ibm/ui';
+import { applySlideOp, canAddToService, canEditSlides, canEditSongs, editableSlides, isRepeatedInOrder, slideSourceIndex, syncLegacyFields, type SlideOp, projectionSlides, formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
+import { editSongSlides, itemsOfEvent, studioStore, upcomingEvents, useStudio } from '@ibm/data';
+import { Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON, todayISO, useAccess, useContextMenu } from '@ibm/ui';
 import { SlideEditDialog } from './SlideEdit';
 import { Stage } from './Stage';
 import { BUILTIN_BACKGROUNDS, helloBus, useProjection, type BackgroundLayer, type MediaLayer, type TextLayer } from './state';
@@ -64,7 +64,8 @@ export function ProjecaoTab() {
   const [decks, setDecks] = useState<PdfDeck[]>([]);
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
   useEffect(() => { listDecks().then(setDecks).catch(() => {}); }, []);
-  const eventId = s.activeEventId;
+  // Sem culto escolhido na Escala: usa o próximo culto (igual à aba Escala).
+  const eventId = s.activeEventId ?? upcomingEvents(s, todayISO())[0]?.id ?? null;
   const items = itemsOfEvent(s, eventId);
   const [lyricTheme, setLyricTheme] = useActiveTheme('lyric');
   const [bibleTheme, setBibleTheme] = useActiveTheme('bible');
@@ -126,15 +127,25 @@ export function ProjecaoTab() {
   const sourceItem = source?.type === 'item' ? items.find((i) => i.id === source.id) : undefined;
   const sourceSongId = source?.type === 'song' ? source.id : sourceItem?.song_id;
   const access = useAccess();
+  const roteiroEditable = canAddToService(access);
   const slideMenu = useContextMenu();
-  const [slideEdit, setSlideEdit] = useState<{ idx: number; mode: 'edit' | 'insert' } | null>(null);
-  const editSong = sourceSongId && canEditSongs(access) ? s.songs.find((x) => x.id === sourceSongId) : undefined;
-  const slideSrc = (i: number, label: string) => {
-    if (!editSong || label === 'Título') return -1;
-    const offset = prefs.titleSlide && projectionSlides(editSong).length ? 1 : 0;
-    return slideSourceIndex(editSong, i - offset);
+  const [slideEdit, setSlideEdit] = useState<{ idx: number; pos: number; mode: 'edit' | 'insert' } | null>(null);
+  const editSong = sourceSongId && canEditSlides(access) ? s.songs.find((x) => x.id === sourceSongId) : undefined;
+  const titleOffset = editSong && prefs.titleSlide && projectionSlides(editSong).length ? 1 : 0;
+  const slideSrc = (i: number, label: string) => (!editSong || label === 'Título' ? -1 : slideSourceIndex(editSong, i - titleOffset));
+  const slideOp = (op: SlideOp) => {
+    if (!editSong) return;
+    if (canEditSongs(access)) s.upsert('songs', syncLegacyFields({ ...editSong, ...applySlideOp(editSong, op) }));
+    else void editSongSlides(editSong.id, applySlideOp(editSong, op)); // operador da Projeção: só a letra
+    // Se esta música está no ar, atualiza o telão e mantém o slide atual no lugar certo.
+    if (liveKey === sourceKey && liveIdx >= 0) {
+      const pos = op.type === 'edit' || op.pos === undefined ? -1 : op.pos + titleOffset;
+      let idx = liveIdx;
+      if (op.type === 'delete' && pos >= 0 && pos < liveIdx) idx--;
+      else if (op.type !== 'edit' && op.type !== 'delete' && pos >= 0 && pos < liveIdx) idx++;
+      refreshLive.current = idx; // aplicado quando a lista de slides recalcular (efeito abaixo)
+    }
   };
-  const slideOp = (op: SlideOp) => { if (editSong) s.upsert('songs', syncLegacyFields({ ...editSong, ...applySlideOp(editSong, op) })); };
 
   function selectItem(it: ServiceItem) {
     setSource({ type: 'item', id: it.id });
@@ -145,6 +156,13 @@ export function ProjecaoTab() {
     const sl = slides[i];
     putOnAir(sourceKey, slides, i);
   }
+  const refreshLive = useRef<number | null>(null);
+  useEffect(() => {
+    const idx = refreshLive.current;
+    if (idx === null) return;
+    refreshLive.current = null;
+    if (slides.length && liveKey === sourceKey) putOnAir(sourceKey, slides, Math.max(0, Math.min(idx, slides.length - 1)));
+  }, [slides]); // eslint-disable-line react-hooks/exhaustive-deps
   function putOnAir(key: string, list: Slide[], i: number) {
     const sl = list[i];
     // Luz: só dispara quando o 1º slide da música entra NO AR (não ao clicar no item).
@@ -276,6 +294,7 @@ export function ProjecaoTab() {
   // ---- Roteiro do culto: adicionar na hora (música, leitura, mensagem, aviso, mídia) ----
   const addToRoteiro = (item: Partial<ServiceItem> & Pick<ServiceItem, 'title' | 'type'>) => {
     if (!eventId) { setFlash('Escolha um culto na aba Escala para montar o roteiro.'); return; }
+    if (!canAddToService(access)) { setFlash('Só líderes e o Pastor/Admin mudam o roteiro do culto.'); return; }
     s.addServiceItem(eventId, { duration_sec: 300, ...item });
     const added = itemsOfEvent(studioStore.getState(), eventId).at(-1);
     if (added) { setJustAdded(added.id); setSource({ type: 'item', id: added.id }); }
@@ -315,7 +334,7 @@ export function ProjecaoTab() {
               const isLive = live.live.eventId === eventId && live.live.itemIndex === idx;
               const selected = source?.type === 'item' && source.id === it.id;
               return (
-                <div key={it.id} data-item={it.id} draggable onDragStart={() => setDragIdx(idx)} onDragEnd={() => { setDragIdx(null); setOverIdx(null); }}
+                <div key={it.id} data-item={it.id} draggable={roteiroEditable} onDragStart={() => setDragIdx(idx)} onDragEnd={() => { setDragIdx(null); setOverIdx(null); }}
                   onDragOver={(e) => { e.preventDefault(); setOverIdx(idx); }}
                   onDrop={(e) => { e.preventDefault(); if (eventId && dragIdx !== null && dragIdx !== idx) s.moveServiceItem(eventId, dragIdx, idx); setDragIdx(null); setOverIdx(null); }}
                   className={cn('group relative mb-1 flex items-center rounded-lg border transition-[background-color,border-color,opacity]', dragIdx === idx && 'opacity-40',
@@ -331,8 +350,8 @@ export function ProjecaoTab() {
                     ? <Badge tone="danger" className="mr-1"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-danger" />NO AR</Badge>
                     : <Badge tone="warn" className="mr-1" title="O telão está fechado: o público não está vendo">Telão fechado</Badge>)}
                   {it.song_id && s.songs.find((x) => x.id === it.song_id)?.default_light_scene_id && <Lightbulb size={12} className="mr-1 text-amber-400" />}
-                  <button className="mr-1 rounded p-1 text-muted opacity-0 group-hover:opacity-100 hover:text-danger" title="Tirar do roteiro" aria-label={`Tirar ${it.title} do roteiro`}
-                    onClick={() => { if (confirm(`Tirar “${it.title}” do roteiro?`)) { s.removeServiceItem(it.id); if (selected) setSource(null); } }}><X size={13} /></button>
+                  {roteiroEditable && <button className="mr-1 rounded p-1 text-muted opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-danger" title="Tirar do roteiro" aria-label={`Tirar ${it.title} do roteiro`}
+                    onClick={() => { if (confirm(`Tirar “${it.title}” do roteiro?`)) { s.removeServiceItem(it.id); if (selected) setSource(null); } }}><X size={13} /></button>}
                 </div>
               );
             })}
@@ -385,13 +404,17 @@ export function ProjecaoTab() {
               return (
                 <div key={i} className="group relative" onContextMenu={(e) => {
                   const k = slideSrc(i, sl.label);
-                  if (k < 0) return;
+                  if (k < 0 || !editSong) return;
+                  const pos = i - titleOffset;
+                  const repeated = isRepeatedInOrder(editSong, k);
                   slideMenu.open(e, [
                     { label: 'Projetar este slide', icon: <Radio size={14} />, onClick: () => goSlide(i) },
-                    { label: 'Editar texto do slide', icon: <Pencil size={14} />, onClick: () => setSlideEdit({ idx: k, mode: 'edit' }) },
-                    { label: 'Duplicar slide', icon: <Copy size={14} />, onClick: () => slideOp({ type: 'duplicate', idx: k }) },
-                    { label: 'Novo slide depois deste', icon: <Plus size={14} />, onClick: () => setSlideEdit({ idx: k, mode: 'insert' }) },
-                    { label: 'Apagar slide', icon: <Trash2 size={14} />, danger: true, onClick: () => { if (confirm(`Apagar o slide "${sl.label}" da música?`)) slideOp({ type: 'delete', idx: k }); } },
+                    { label: 'Editar texto do slide', icon: <Pencil size={14} />, onClick: () => setSlideEdit({ idx: k, pos, mode: 'edit' }) },
+                    { label: 'Duplicar slide', icon: <Copy size={14} />, onClick: () => slideOp({ type: 'duplicate', idx: k, pos }) },
+                    { label: 'Novo slide depois deste', icon: <Plus size={14} />, onClick: () => setSlideEdit({ idx: k, pos, mode: 'insert' }) },
+                    repeated
+                      ? { label: 'Tirar esta repetição', icon: <Trash2 size={14} />, danger: true, onClick: () => slideOp({ type: 'delete', idx: k, pos }) }
+                      : { label: 'Apagar slide', icon: <Trash2 size={14} />, danger: true, onClick: () => { if (confirm(`Apagar o slide "${sl.label}" da música?`)) slideOp({ type: 'delete', idx: k, pos }); } },
                   ]);
                 }}>
                   <button onClick={() => goSlide(i)} className={cn('pressable flex w-full flex-col overflow-hidden rounded-xl border text-left transition-[border-color,box-shadow,transform] hover:-translate-y-0.5', isLive ? 'border-danger shadow-[0_0_0_2px_var(--danger),0_10px_30px_-10px_var(--danger)]' : 'border-line hover:border-[color-mix(in_oklab,var(--tab)_60%,var(--line))] hover:shadow-[0_10px_24px_-14px_var(--tab)]')}>
@@ -404,7 +427,7 @@ export function ProjecaoTab() {
                   </button>
                   {slideSrc(i, sl.label) >= 0 && (
                     <button className="absolute top-1 right-1 rounded-md bg-surface/90 p-1 text-muted opacity-0 shadow group-hover:opacity-100 hover:text-fg" title="Editar slide (ou clique com o botão direito)" aria-label={`Editar slide ${i + 1}`}
-                      onClick={() => setSlideEdit({ idx: slideSrc(i, sl.label), mode: 'edit' })}><Pencil size={13} /></button>
+                      onClick={() => setSlideEdit({ idx: slideSrc(i, sl.label), pos: i - titleOffset, mode: 'edit' })}><Pencil size={13} /></button>
                   )}
                   {sl.kind === 'bible' && sl.reference && (
                     <button className="absolute top-1 right-1 rounded-md bg-surface/90 p-1 text-muted opacity-0 shadow group-hover:opacity-100 hover:text-fg" title="Pôr este versículo no roteiro" aria-label={`Pôr ${sl.reference} no roteiro`}
@@ -418,7 +441,7 @@ export function ProjecaoTab() {
               <SlideEditDialog title={slideEdit.mode === 'edit' ? 'Editar slide' : 'Novo slide'}
                 initial={slideEdit.mode === 'edit' ? editableSlides(editSong)[slideEdit.idx] ?? { label: '', text: '' } : { label: 'Verso', text: '' }}
                 onClose={() => setSlideEdit(null)}
-                onSave={(sl) => { slideOp(slideEdit.mode === 'edit' ? { type: 'edit', idx: slideEdit.idx, slide: sl } : { type: 'insertAfter', idx: slideEdit.idx, slide: sl }); setSlideEdit(null); }} />
+                onSave={(sl) => { slideOp(slideEdit.mode === 'edit' ? { type: 'edit', idx: slideEdit.idx, slide: sl } : { type: 'insertAfter', idx: slideEdit.idx, pos: slideEdit.pos, slide: sl }); setSlideEdit(null); }} />
             )}
             {source && slides.length === 0 && sourceSongId && s.songs.find((x) => x.id === sourceSongId) && <LyricsFixer song={s.songs.find((x) => x.id === sourceSongId)!} />}
             {source && slides.length === 0 && !sourceSongId && <p className="col-span-full p-6 text-center text-sm text-muted">Nada para projetar neste item (verifique a referência ou a letra cadastrada).</p>}
@@ -485,7 +508,7 @@ export function ProjecaoTab() {
                 <SectionTitle>Fundos</SectionTitle>
                 <div className="grid grid-cols-3 gap-1.5">
                   {BUILTIN_BACKGROUNDS.map((b) => (
-                    <button key={b.name} onClick={() => setBg(b)} className={cn('pressable aspect-video rounded-md border text-[9px] font-semibold text-white/80', proj.background?.name === b.name ? 'border-accent ring-1 ring-accent' : 'border-line')} style={{ background: b.value }}>{b.name}</button>
+                    <button key={b.name} onClick={() => setBg(b)} className={cn('pressable aspect-video rounded-md border text-[10px] font-semibold text-white/80', proj.background?.name === b.name ? 'border-accent ring-1 ring-accent' : 'border-line')} style={{ background: b.value }}>{b.name}</button>
                   ))}
                 </div>
               </div>
@@ -601,7 +624,7 @@ function LayerRow({ n, label, value, onClear }: { n: number; label: string; valu
     <div className="flex items-center gap-2 py-1 text-xs">
       <span className={cn('flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold transition-colors', value ? 'text-white' : 'bg-surface-3')} style={value ? { background: 'var(--tab)' } : undefined}>{n}</span>
       <span className="w-14 text-muted">{label}</span>
-      <span className={cn('flex-1 truncate', value ? 'text-fg' : 'text-muted/50')}>{value ?? 'vazio'}</span>
+      <span className={cn('flex-1 truncate', value ? 'text-fg' : 'text-muted')}>{value ?? 'vazio'}</span>
       {value && <button className="text-muted hover:text-danger" onClick={onClear}><X size={13} /></button>}
     </div>
   );

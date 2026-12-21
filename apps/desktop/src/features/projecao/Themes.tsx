@@ -250,6 +250,7 @@ function ThemeEditor({ theme, onClose }: { theme: ProjectionTheme; onClose: () =
               <Slider label="Tamanho" value={Math.round((st.comment_scale ?? 0.7) * 100)} min={40} max={100} onChange={(v) => setS({ comment_scale: v / 100 })} format={(v) => `${v}%`} />
               <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={st.comment_bold !== false} onChange={(e) => setS({ comment_bold: e.target.checked })} /> Negrito</label>
               <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={st.comment_italic !== false} onChange={(e) => setS({ comment_italic: e.target.checked })} /> Itálico</label>
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!st.comment_on_main} onChange={(e) => setS({ comment_on_main: e.target.checked })} /> Mostrar também no telão da igreja (padrão: só no retorno da equipe)</label>
             </div>
           )}
 

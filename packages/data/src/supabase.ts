@@ -9,7 +9,6 @@ const SYNC_TABLES: TableName[] = [
 export interface SupabaseRemoteOptions {
   url: string;
   anonKey: string;
-  botUrl?: string; // URL do serviço services/whatsapp-bot
   /** Endereço público do app (links de confirmação/nova senha). Necessário no app instalado, que não tem endereço web. */
   siteUrl?: string;
 }
@@ -34,7 +33,10 @@ export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemot
       // em vez de travar a fila de sincronização para sempre.
       let r: Record<string, unknown> = stripMissing(table, row);
       for (let tries = 0; tries < 6; tries++) {
-        const { error } = await client.from(table).upsert(r);
+        // Disponibilidade é única por (culto, pessoa): o voto pode ter vindo do Telegram com outro id.
+        const { error } = table === 'event_availabilities'
+          ? await client.from(table).upsert(r, { onConflict: 'event_id,user_id' })
+          : await client.from(table).upsert(r);
         if (!error) return;
         const col = /Could not find the '([^']+)' column/i.exec(error.message ?? '')?.[1];
         if (!col || !(col in r)) throw error;
@@ -42,6 +44,7 @@ export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemot
         console.warn(`[IBM Studio] coluna ${table}.${col} não existe no Supabase — rode o SQL mais recente. Salvando sem ela.`);
         r = stripMissing(table, r);
       }
+      throw new Error(`Muitas colunas ausentes em ${table}: rode os SQLs mais recentes no Supabase.`);
     },
     async remove(table, id) {
       const { error } = await client.from(table).delete().eq('id', id);
@@ -72,12 +75,14 @@ export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemot
       return () => { void client.removeChannel(channel); };
     },
     async requestPoll(eventId) {
-      if (!opts.botUrl) return;
-      const { data } = await client.auth.getSession();
-      await fetch(`${opts.botUrl.replace(/\/$/, '')}/api/events/${encodeURIComponent(eventId)}/poll`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` },
-      });
+      const { data, error } = await client.functions.invoke('telegram', { body: { action: 'send_poll', event_id: eventId } });
+      if (error) {
+        const ctx = (error as { context?: Response }).context;
+        const detail = ctx && typeof ctx.json === 'function' ? ((await ctx.json().catch(() => null)) as { message?: string } | null) : null;
+        return { ok: false, message: detail?.message ?? 'O bot do Telegram não respondeu.' };
+      }
+      const d = (data ?? {}) as { ok?: boolean; message?: string };
+      return { ok: !!d.ok, message: d.message ?? '' };
     },
   };
 }

@@ -11,15 +11,15 @@ export function useContextMenu() {
   useEffect(() => {
     if (!m) return;
     const close = () => setM(null);
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } };
     window.addEventListener('mousedown', close);
     window.addEventListener('blur', close);
     window.addEventListener('resize', close);
     window.addEventListener('wheel', close, { passive: true });
-    window.addEventListener('keydown', key);
+    window.addEventListener('keydown', key, true);
     return () => {
       window.removeEventListener('mousedown', close); window.removeEventListener('blur', close);
-      window.removeEventListener('resize', close); window.removeEventListener('wheel', close); window.removeEventListener('keydown', key);
+      window.removeEventListener('resize', close); window.removeEventListener('wheel', close); window.removeEventListener('keydown', key, true);
     };
   }, [m]);
   const open = (e: MouseEvent, items: MenuItem[]) => {

@@ -65,7 +65,7 @@ export interface StudioActions {
   setCurrentUser(id: ID): void;
   setActiveEvent(id: ID | null): void;
   // Eventos
-  createEvent(input: Omit<ChurchEvent, 'id' | 'status'> & { status?: ChurchEvent['status'] }): ChurchEvent;
+  createEvent(input: Omit<ChurchEvent, 'id' | 'status'> & { status?: ChurchEvent['status'] }, opts?: { poll?: boolean }): ChurchEvent;
   updateEvent(id: ID, patch: Partial<ChurchEvent>): void;
   deleteEvent(id: ID): void;
   generateOccurrences(id: ID, count?: number): ChurchEvent[];
@@ -130,18 +130,58 @@ const hasLocalStorage = () => {
 
 let remote: Remote | null = null;
 let unsubscribeRemote: (() => void) | null = null;
+let flushing = false;
+
+/** localStorage que não derruba o app quando enche (capas/fundos grandes): avisa uma vez e segue. */
+let quotaWarned = false;
+const safeLocalStorage = {
+  getItem: (k: string) => localStorage.getItem(k),
+  removeItem: (k: string) => localStorage.removeItem(k),
+  setItem: (k: string, v: string) => {
+    try { localStorage.setItem(k, v); quotaWarned = false; } catch (e) {
+      console.warn('[IBM Studio] armazenamento local cheio', e);
+      if (!quotaWarned && typeof window !== 'undefined') {
+        quotaWarned = true;
+        window.dispatchEvent(new CustomEvent('ibm-storage-full'));
+      }
+    }
+  },
+};
+
+/** Erros que não somem tentando de novo (RLS, chave duplicada, CHECK, FK): não devem travar a fila. */
+export function isPermanentError(err: unknown): boolean {
+  const code = String((err as { code?: unknown })?.code ?? '');
+  return ['23505', '23503', '23514', '23502', '22P02', '42501', 'PGRST301', 'PGRST204'].includes(code);
+}
 
 export function createStudioStore(opts: { persistKey?: string } = {}) {
   const store = createStore<StudioState>()(
     persist(
       (set, get) => {
+        function rowKey(e: Pick<OutboxEntry, 'table' | 'row' | 'rowId'>) {
+          return `${e.table}:${String((e.row as { id?: unknown } | undefined)?.id ?? e.rowId ?? '')}`;
+        }
+        /** Enfileira mantendo só a última alteração de cada linha (evita reenviar versão velha por cima da nova). */
+        function enqueue(entry: OutboxEntry) {
+          const k = rowKey(entry);
+          set((s) => ({ online: remote ? false : s.online, outbox: [...s.outbox.filter((e) => rowKey(e) !== k), entry].slice(-2000) }));
+        }
         function push(op: 'upsert' | 'delete', key: CollectionKey, row?: Record<string, unknown>, rowId?: ID) {
           const table = TABLE_OF[key];
           if (key === 'notifications') return; // notificações locais não sobem
           const entry: OutboxEntry = { id: uid('ob'), op, table, row, rowId, at: Date.now() };
-          if (!remote) { set((s) => ({ outbox: [...s.outbox, entry].slice(-2000) })); return; }
-          const p = op === 'upsert' ? remote.upsert(table, row!) : remote.remove(table, rowId!);
-          p.then(() => set({ online: true, lastSyncAt: Date.now() })).catch(() => set((s) => ({ online: false, outbox: [...s.outbox, entry] })));
+          // Sem nuvem, ou com alteração pendente da mesma linha na fila: vai para a fila (mantém a ordem).
+          if (!remote || get().outbox.some((e) => rowKey(e) === rowKey(entry))) { enqueue(entry); return; }
+          const r = remote;
+          const p = op === 'upsert' ? r.upsert(table, row!) : r.remove(table, rowId!);
+          p.then(() => set({ online: true, lastSyncAt: Date.now() })).catch((err) => {
+            if (isPermanentError(err)) { reportPermanent(err); return; }
+            enqueue(entry);
+          });
+        }
+        function reportPermanent(err: unknown) {
+          const msg = (err as { message?: string })?.message ?? String(err);
+          get().notify('Alteração recusada pela nuvem', `Não foi possível salvar: ${msg}. Recarregue os dados e tente de novo.`);
         }
 
         function upsertLocal<K extends CollectionKey>(key: K, row: StudioData[K][number]) {
@@ -171,17 +211,25 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
           setCurrentUser: (id) => set({ currentUserId: id }),
           setActiveEvent: (id) => set({ activeEventId: id }),
 
-          createEvent(input) {
+          createEvent(input, opts) {
             const ev: ChurchEvent = { status: 'published', ...input, id: uid('evt') } as ChurchEvent;
             save('events', ev);
             const title = pollTitle(ev);
+            if (opts?.poll === false) return ev;
             if (remote?.requestPoll) {
-              remote.requestPoll(ev.id).catch(() => get().notify('Falha ao enviar enquete', `Não foi possível enviar "${title}" ao grupo. Tente reenviar.`, ev.id));
-            } else {
+              // Nuvem: a enquete vai pelo bot do Telegram (Edge Function). Só avisa o que realmente aconteceu.
+              const r = remote;
+              // Espera o evento chegar à nuvem antes de pedir a enquete.
+              setTimeout(() => {
+                r.requestPoll!(ev.id)
+                  .then((res) => get().notify(res.ok ? 'Enquete enviada' : 'Enquete não enviada', res.ok ? `"${title}" foi enviada ao grupo do Telegram.` : `${res.message} Use "Enviar enquete no Telegram" na escala do culto.`, ev.id))
+                  .catch(() => get().notify('Enquete não enviada', `Não foi possível enviar "${title}" ao grupo. Use "Enviar enquete no Telegram" na escala do culto.`, ev.id));
+              }, 1500);
+            } else if (!remote) {
               // Modo demonstração: simula o disparo do bot.
               save('events', { ...ev, whatsapp_poll_id: uid('demo_poll') });
+              get().notify('Enquete enviada (demonstração)', `"${title}": ( ) Vou estar · ( ) Não posso ir`, ev.id);
             }
-            get().notify('Enquete enviada', `"${title}" enviada ao grupo ${get().settings.whatsapp.group_name}: ( ) Vou estar · ( ) Não posso ir`, ev.id);
             return ev;
           },
           updateEvent(id, patch) {
@@ -198,12 +246,12 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
           generateOccurrences(id, count = 4) {
             const ev = get().events.find((e) => e.id === id);
             if (!ev?.recurrence_rule) return [];
-            const dates = expandRecurrence(ev.date_time, ev.recurrence_rule, count + 1).slice(1);
+            const dates = expandRecurrence(ev.date_time, ev.recurrence_rule, count + 1).slice(1, count + 1); // COUNT da regra não pode criar mais que o pedido
             const existing = new Set(get().events.filter((e) => e.title === ev.title).map((e) => e.date_time));
             const created: ChurchEvent[] = [];
             for (const d of dates) {
               if (existing.has(d)) continue;
-              created.push(get().createEvent({ ...ev, date_time: d, recurrence_rule: undefined, whatsapp_poll_id: undefined }));
+              created.push(get().createEvent({ ...ev, date_time: d, recurrence_rule: undefined, whatsapp_poll_id: undefined }, { poll: false }));
             }
             return created;
           },
@@ -232,7 +280,12 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
             save('schedules', { ...s, status, decline_reason: status === 'declined' ? reason : undefined });
             const user = get().users.find((u) => u.id === s.user_id);
             const ev = get().events.find((e) => e.id === s.event_id);
-            if (user && ev) get().notify(status === 'confirmed' ? 'Escala confirmada' : 'Escala recusada', `${user.name} ${status === 'confirmed' ? 'confirmou' : 'recusou'} — ${pollTitle(ev)}${reason ? ` (${reason})` : ''}`, ev.id);
+            if (!user || !ev) return;
+            if (status === 'confirmed' || status === 'declined') {
+              get().notify(status === 'confirmed' ? 'Escala confirmada' : 'Escala recusada', `${user.name} ${status === 'confirmed' ? 'confirmou' : 'recusou'} — ${pollTitle(ev)}${reason ? ` (${reason})` : ''}`, ev.id);
+            } else if (s.status !== status) {
+              get().notify('Resposta desfeita', `${user.name} desfez a resposta — ${pollTitle(ev)}`, ev.id);
+            }
           },
 
           addServiceItem(eventId, item) {
@@ -290,16 +343,27 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
             unsubscribeRemote = r.subscribe((c) => get().applyRemoteChange(c));
           },
           async flushOutbox() {
-            if (!remote) return;
-            const pending = [...get().outbox];
-            const failed: OutboxEntry[] = [];
-            for (const e of pending) {
-              try {
-                if (e.op === 'upsert') await remote.upsert(e.table, e.row!);
-                else await remote.remove(e.table, e.rowId!);
-              } catch { failed.push(e); }
-            }
-            set({ outbox: failed, online: failed.length === 0, lastSyncAt: Date.now() });
+            if (!remote || flushing) return;
+            flushing = true;
+            try {
+              const pending = [...get().outbox];
+              const done = new Set<string>();
+              let failed = 0;
+              for (const e of pending) {
+                try {
+                  if (e.op === 'upsert') await remote.upsert(e.table, e.row!);
+                  else await remote.remove(e.table, e.rowId!);
+                  done.add(e.id);
+                } catch (err) {
+                  if (isPermanentError(err)) { done.add(e.id); reportPermanent(err); } else failed++;
+                }
+              }
+              // Remove só o que foi tratado: entradas novas, criadas durante o envio, continuam na fila.
+              set((s) => {
+                const outbox = s.outbox.filter((e) => !done.has(e.id));
+                return { outbox, online: failed === 0, lastSyncAt: Date.now() };
+              });
+            } finally { flushing = false; }
           },
           applyRemoteChange(c) {
             const key = KEY_OF[c.table];
@@ -315,7 +379,7 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
               if (prev?.status !== a.status) {
                 const user = get().users.find((u) => u.id === a.user_id);
                 const ev = get().events.find((e) => e.id === a.event_id);
-                if (user && ev) get().notify('Disponibilidade (WhatsApp)', `${user.name}: ${a.status === 'available' ? 'Vou estar ✅' : a.status === 'unavailable' ? 'Não posso ir ❌' : '(Incerto)'} — ${pollTitle(ev)}`, ev.id);
+                if (user && ev) get().notify(a.source === 'app' ? 'Disponibilidade' : 'Disponibilidade (Telegram)', `${user.name}: ${a.status === 'available' ? 'Vou estar ✅' : a.status === 'unavailable' ? 'Não posso ir ❌' : '(Incerto)'} — ${pollTitle(ev)}`, ev.id);
               }
               return;
             }
@@ -335,7 +399,7 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
       {
         name: opts.persistKey ?? 'ibm-studio-data',
         version: 1,
-        storage: hasLocalStorage() ? createJSONStorage(() => localStorage) : undefined,
+        storage: hasLocalStorage() ? createJSONStorage(() => safeLocalStorage) : undefined,
         partialize: (s) => {
           const { online: _o, ...rest } = s;
           return Object.fromEntries(Object.entries(rest).filter(([, v]) => typeof v !== 'function')) as Partial<StudioState>;
@@ -343,6 +407,10 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
       },
     ),
   );
+  if (typeof window !== 'undefined' && hasLocalStorage()) {
+    window.addEventListener('ibm-storage-full', () => store.getState().notify('Armazenamento do aparelho cheio',
+      'As últimas mudanças continuam na tela e são enviadas à nuvem, mas podem não ficar salvas neste aparelho. Use imagens menores nas capas e nos fundos.'));
+  }
   return store;
 }
 

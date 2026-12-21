@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { useStudio } from '@ibm/data';
 import { Button, cn } from '@ibm/ui';
@@ -7,6 +7,12 @@ export function NotificationBell() {
   const notifications = useStudio((s) => s.notifications);
   const markAllRead = useStudio((s) => s.markAllRead);
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); } };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
+  }, [open]);
   const unread = notifications.filter((n) => !n.read).length;
   return (
     <div className="relative">
@@ -17,7 +23,7 @@ export function NotificationBell() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-50 mt-2 w-96 rounded-xl border border-line bg-surface shadow-2xl">
+          <div data-overlay className="absolute right-0 z-50 mt-2 w-96 rounded-xl border border-line bg-surface shadow-2xl">
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <span className="text-sm font-semibold">Notificações</span>
               <Button size="sm" variant="ghost" onClick={markAllRead}>Marcar como lidas</Button>
@@ -27,7 +33,7 @@ export function NotificationBell() {
                 <div key={n.id} className={cn('border-b border-line/60 px-4 py-2.5', !n.read && 'bg-accent/5')}>
                   <div className="flex items-center gap-2 text-xs font-semibold">{!n.read && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}{n.title}</div>
                   <div className="text-xs text-muted">{n.body}</div>
-                  <div className="mt-0.5 text-[10px] text-muted/60">{new Date(n.created_at).toLocaleString('pt-BR')}</div>
+                  <div className="mt-0.5 text-[10px] text-muted">{new Date(n.created_at).toLocaleString('pt-BR')}</div>
                 </div>
               ))}
               {notifications.length === 0 && <p className="p-6 text-center text-sm text-muted">Nada por aqui.</p>}

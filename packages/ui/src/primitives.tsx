@@ -61,15 +61,15 @@ export function SectionTitle({ children, right, className }: { children: ReactNo
 }
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...p }, ref) {
-  return <input ref={ref} className={cn('h-9 w-full rounded-lg border border-line bg-bg px-3 text-sm text-fg transition-[border-color,box-shadow] placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_22%,transparent)] focus:outline-none', className)} {...p} />;
+  return <input ref={ref} className={cn('h-9 w-full rounded-lg border border-line-strong bg-bg px-3 text-sm text-fg transition-[border-color,box-shadow] placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_22%,transparent)] focus:outline-none', className)} {...p} />;
 });
 
 export function Textarea({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn('w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm text-fg transition-[border-color,box-shadow] placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_22%,transparent)] focus:outline-none', className)} {...p} />;
+  return <textarea className={cn('w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-sm text-fg transition-[border-color,box-shadow] placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_22%,transparent)] focus:outline-none', className)} {...p} />;
 }
 
 export function Select({ className, ...p }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cn('h-9 rounded-lg border border-line bg-bg px-2 text-sm text-fg transition-[border-color,box-shadow] hover:border-muted/50 focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_22%,transparent)] focus:outline-none', className)} {...p} />;
+  return <select className={cn('h-9 rounded-lg border border-line-strong bg-bg px-2 text-sm text-fg transition-[border-color,box-shadow] hover:border-muted/50 focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_22%,transparent)] focus:outline-none', className)} {...p} />;
 }
 
 export function Field({ label, children, hint, className }: { label: string; children: ReactNode; hint?: string; className?: string }) {
@@ -140,15 +140,52 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
   );
 }
 
+// Botão Voltar do Android/navegador fecha só o diálogo de cima (cada diálogo aberto ganha uma entrada no histórico).
+const dialogStack: { id: string; close: () => void }[] = [];
+let dialogBacks = 0; // "voltar" que o próprio app pediu ao fechar um diálogo (não é o usuário)
+let popHandled = false;
+let dialogSeq = 0;
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    popHandled = false;
+    if (dialogBacks > 0) { dialogBacks--; popHandled = true; return; }
+    const top = dialogStack[dialogStack.length - 1];
+    if (top && history.state?.ibmDialog !== top.id) { popHandled = true; dialogStack.pop(); top.close(); }
+  });
+}
+/** Para quem também ouve `popstate` (registrado depois deste módulo): true se este Voltar era de um diálogo. */
+export function consumeDialogPop(): boolean { return popHandled; }
+
 export function Dialog({ open, onClose, title, children, footer, className }: {
   open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; className?: string;
 }) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [open, onClose]);
+    const id = `dlg${++dialogSeq}`;
+    const entry = { id, close: () => closeRef.current() };
+    dialogStack.push(entry);
+    // Adiado: no modo de desenvolvimento o React monta/desmonta/monta na hora; assim não sobra entrada solta.
+    let pushed = false;
+    const t = setTimeout(() => { pushed = true; history.pushState({ ...(history.state ?? {}), ibmDialog: id }, ''); }, 0);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || dialogStack[dialogStack.length - 1] !== entry) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      clearTimeout(t);
+      const at = dialogStack.indexOf(entry);
+      if (at >= 0) dialogStack.splice(at, 1); // fechou pelo botão/Esc (pelo Voltar já saiu da pilha)
+      // Tira do histórico a entrada que sobrou de um diálogo que não está mais aberto.
+      const st = history.state?.ibmDialog as string | undefined;
+      if (pushed && at >= 0 && st && !dialogStack.some((d) => d.id === st)) { dialogBacks++; history.back(); }
+    };
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" style={{ animation: 'ibm-fade .2s ease-out' }} onMouseDown={onClose}>

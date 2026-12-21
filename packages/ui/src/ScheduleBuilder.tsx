@@ -15,7 +15,7 @@ export function AvailabilityBadge({ status }: { status: ClassifiedVolunteer['sta
   return <Badge tone="warn"><CircleHelp size={11} /> (Incerto)</Badge>;
 }
 
-/** Tela de montagem de escala com classificação visual da enquete do WhatsApp. */
+/** Tela de montagem de escala com classificação visual da enquete (app e Telegram). */
 export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: { eventId: ID; readOnly?: boolean; compact?: boolean }) {
   const access = useAccess();
   const positionsAll = useStudio((x) => x.positions);
@@ -65,7 +65,7 @@ export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: 
                     const user = s.users.find((u) => u.id === a.user_id);
                     return (
                       <span key={a.id} className={cn('group inline-flex items-center gap-1.5 rounded-full border border-line bg-bg py-0.5 pr-1 pl-0.5 text-xs', conflictUsers.has(a.user_id) && 'border-danger')}>
-                        <Avatar name={user?.name ?? '?'} className="h-6 w-6 text-[9px]" />
+                        <Avatar name={user?.name ?? '?'} className="h-6 w-6 text-[10px]" />
                         <span className="max-w-[120px] truncate">{user?.name}</span>
                         <Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge>
                         {canPos(pid) && (
@@ -183,7 +183,7 @@ export function VolunteerPicker({ eventId, positionId, onClose }: { eventId: ID;
           <Button variant="primary" onClick={() => { const v = confirmUncertain!; setConfirmUncertain(null); doAssign(v); }}>Escalar mesmo assim</Button>
         </>}
       >
-        <p className="text-sm"><b>{confirmUncertain?.user.name}</b> ainda não respondeu à enquete no grupo <b>Escala IBM</b>. Deseja escalar mesmo assim? A pessoa ficará como <i>Aguardando confirmação</i>.</p>
+        <p className="text-sm"><b>{confirmUncertain?.user.name}</b> ainda não respondeu à enquete (app ou Telegram). Deseja escalar mesmo assim? A pessoa ficará como <i>Aguardando confirmação</i>.</p>
       </Dialog>
     </>
   );

@@ -18,9 +18,23 @@ const cors = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-async function tg<T>(method: string, body: Record<string, unknown>): Promise<T> {
-  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json() as { ok: boolean; result: T; description?: string };
+/** Tira o token do bot de qualquer texto que possa voltar ao app (mensagens de erro do Deno trazem a URL). */
+const scrub = (s: string) => (TOKEN ? s.split(TOKEN).join('***') : s).replace(/bot\d+:[\w-]+/g, 'bot***');
+
+async function tg<T>(method: string, body: Record<string, unknown>, retried = false): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch {
+    throw new Error(`Telegram ${method}: falha de rede ao falar com o Telegram.`);
+  }
+  const j = await r.json().catch(() => ({ ok: false })) as { ok: boolean; result: T; description?: string; parameters?: { migrate_to_chat_id?: number } };
+  // Grupo virou supergrupo: grava o id novo e tenta de novo uma vez.
+  const moved = j.parameters?.migrate_to_chat_id;
+  if (!j.ok && moved && 'chat_id' in body && !retried) {
+    await deps.setConfig('telegram_group_chat_id', String(moved));
+    return tg<T>(method, { ...body, chat_id: moved }, true);
+  }
   if (!j.ok) throw new Error(`Telegram ${method}: ${j.description ?? r.status}`);
   return j.result;
 }
@@ -34,10 +48,10 @@ const USER_COLS = 'id,name,role,status,leader_of,telegram_id';
 
 const deps: Deps = {
   async takeLinkToken(token) {
-    const row = await one(db.from('telegram_link_tokens').select('user_id,created_at').eq('token', token).maybeSingle());
-    if (row) await db.from('telegram_link_tokens').delete().eq('token', token);
+    // Lê e apaga numa operação só: o mesmo código não serve duas vezes.
+    const row = await one(db.from('telegram_link_tokens').delete().eq('token', token).select('user_id,created_at').maybeSingle());
     await db.from('telegram_link_tokens').delete().lt('created_at', new Date(Date.now() - 86400_000).toISOString());
-    return row;
+    return row as { user_id: string; created_at: string } | null;
   },
   userById: (id) => one(db.from('users').select(USER_COLS).eq('id', id).maybeSingle()),
   userByTelegram: (tgId) => one(db.from('users').select(USER_COLS).eq('telegram_id', tgId).maybeSingle()),
@@ -120,6 +134,7 @@ Deno.serve(async (req) => {
     }
     return json({ ok: false, message: 'Ação desconhecida.' }, 400);
   } catch (e) {
-    return json({ ok: false, message: (e as Error).message }, 500);
+    console.error(scrub(String(e)));
+    return json({ ok: false, message: scrub((e as Error).message ?? 'Erro no bot.') }, 500);
   }
 });

@@ -111,7 +111,8 @@ export function App() {
   const adminTab = { key: 'admin' as const, label: 'Ajustes', title: 'Configurações', icon: Settings, ok: allowed('admin'), color: '#94a3b8' };
   visibleRef.current = tabs.map((t) => t.key);
   const shown: MainTab = tab === 'admin' ? (adminTab.ok ? 'admin' : tabs[0]?.key ?? 'escala') : tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key ?? 'escala';
-  const current = shown === 'admin' ? adminTab : tabs.find((t) => t.key === shown) ?? tabs[0];
+  // Sem nenhum módulo (ex.: pessoa aguardando aprovação no modo demonstração): cabeçalho neutro, conteúdo "sem permissão".
+  const current = (shown === 'admin' ? adminTab : tabs.find((t) => t.key === shown) ?? tabs[0]) ?? { ...adminTab, title: user.status === 'pending' ? 'Aguardando aprovação' : 'Sem acesso' };
 
   const denied = (
     <EmptyState title="Sem permissão" icon={<Settings size={32} />}>

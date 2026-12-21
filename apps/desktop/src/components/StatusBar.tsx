@@ -6,7 +6,7 @@ import { useHardware } from '../lib/status';
 function Dot({ ok, warn, icon: Icon, label, detail }: { ok: boolean; warn?: boolean; icon: typeof Cloud; label: string; detail: string }) {
   return (
     <div className="group relative flex items-center" title={`${label}: ${detail}`}>
-      <Icon size={15} className={cn(ok ? 'text-ok' : warn ? 'text-warn' : 'text-muted/60')} />
+      <Icon size={15} className={cn(ok ? 'text-ok' : warn ? 'text-warn' : 'text-muted')} />
       <span className={cn('absolute -right-0.5 -bottom-0.5 h-1.5 w-1.5 rounded-full', ok ? 'bg-ok' : warn ? 'bg-warn' : 'bg-danger/70')} />
     </div>
   );

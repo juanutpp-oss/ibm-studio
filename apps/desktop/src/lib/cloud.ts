@@ -5,7 +5,7 @@ export function cloudOptions(): SupabaseRemoteOptions | null {
   const url = import.meta.env.VITE_SUPABASE_URL;
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
   if (!url || !anonKey) return null;
-  return { url, anonKey, botUrl: import.meta.env.VITE_BOT_URL, siteUrl: import.meta.env.VITE_SITE_URL };
+  return { url, anonKey, siteUrl: import.meta.env.VITE_SITE_URL };
 }
 
 /** Liga o login real (Supabase Auth). Sem configuração, segue em modo demonstração. */

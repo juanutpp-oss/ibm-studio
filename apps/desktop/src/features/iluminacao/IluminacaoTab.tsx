@@ -174,7 +174,7 @@ function StageView({ selected, onSelect }: { selected: ID[]; onSelect: (id: ID, 
   return (
     <div className="relative h-72 overflow-hidden rounded-xl border border-line bg-[radial-gradient(ellipse_at_50%_100%,#141826,#07080c)]">
       <div className="absolute inset-x-[8%] bottom-[8%] h-[30%] rounded-t-[40%] border-t border-white/5 bg-white/[0.02]" />
-      <span className="absolute right-3 bottom-1 text-[10px] tracking-widest text-muted/50">↓ PÚBLICO</span>
+      <span className="absolute right-3 bottom-1 text-[10px] tracking-widest text-muted">↓ PÚBLICO</span>
       {fixtures.map((f) => {
         const g = f.group ? dmx.groupMasters[f.group] ?? 1 : 1;
         const c = previewColor(f, dmx.values[f.id], scale * g);
@@ -183,7 +183,7 @@ function StageView({ selected, onSelect }: { selected: ID[]; onSelect: (id: ID, 
           <button key={f.id} onClick={(e) => onSelect(f.id, e.ctrlKey || e.metaKey || e.shiftKey)} title={`${f.name} · U${f.universe} @${f.start_channel}`}
             className={cn('absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 transition-colors', selected.includes(f.id) ? 'border-accent' : 'border-white/15', f.type === 'moving_head' ? 'h-9 w-9' : 'h-7 w-7')}
             style={{ left: `${(f.stage_x ?? 0.5) * 100}%`, top: `${(f.stage_y ?? 0.5) * 100}%`, background: `rgb(${c.r},${c.g},${c.b})`, boxShadow: c.a > 0.02 ? `0 0 ${20 + 40 * c.a}px ${8 * c.a}px ${glow}` : 'none' }}>
-            <span className="absolute top-full left-1/2 mt-1 -translate-x-1/2 text-[9px] whitespace-nowrap text-muted">{f.name}</span>
+            <span className="absolute top-full left-1/2 mt-1 -translate-x-1/2 text-[10px] whitespace-nowrap text-muted">{f.name}</span>
           </button>
         );
       })}
@@ -320,7 +320,7 @@ function PatchView() {
             if (f) for (const ch of f.id) h = (h * 31 + ch.charCodeAt(0)) % 360;
             return (
               <div key={i} title={f ? `${i + 1}: ${f.name} · ${f.channel_map[i - f.start_channel + 1]}` : `${i + 1}: livre`}
-                className="flex h-6 items-center justify-center rounded-[2px] text-[8px]" style={{ background: f ? `hsl(${h} 50% 35%)` : 'var(--surface-2)', color: f ? '#fff' : 'var(--muted)' }}>
+                className="flex h-6 items-center justify-center rounded-[2px] text-[10px]" style={{ background: f ? `hsl(${h} 50% 35%)` : 'var(--surface-2)', color: f ? '#fff' : 'var(--muted)' }}>
                 {i + 1}
               </div>
             );

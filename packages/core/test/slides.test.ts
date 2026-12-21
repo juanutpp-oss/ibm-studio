@@ -16,9 +16,20 @@ describe('editar slides', () => {
   it('duplica e insere', () => {
     const dup = applySlideOp(song([0, 1, 2, 1]), { type: 'duplicate', idx: 1 });
     expect(dup.lyrics_slides.map((x) => x.text)).toEqual(['a', 'b', 'b', 'c']);
-    expect(dup.arrangement).toEqual([0, 1, 3, 1]);
+    expect(dup.arrangement).toEqual([0, 1, 3, 1, 2]); // a cópia entra na apresentação, depois do último refrão
+    const dupPos = applySlideOp(song([0, 1, 2, 1]), { type: 'duplicate', idx: 1, pos: 1 });
+    expect(dupPos.arrangement).toEqual([0, 1, 2, 3, 1]); // logo depois do refrão clicado
     const ins = applySlideOp(song(), { type: 'insertAfter', idx: 2, slide: { label: 'Final', text: 'z' } });
     expect(ins.lyrics_slides.at(-1)?.label).toBe('Final');
+  });
+  it('usa a posição clicada quando a parte se repete', () => {
+    const ins = applySlideOp(song([0, 1, 2, 1]), { type: 'insertAfter', idx: 1, pos: 1, slide: { label: 'Ponte', text: 'p' } });
+    expect(ins.arrangement).toEqual([0, 1, 2, 3, 1]); // V1, R, Ponte, V2, R
+    const rep = applySlideOp(song([0, 1, 2, 1]), { type: 'delete', idx: 1, pos: 3 });
+    expect(rep.lyrics_slides).toHaveLength(3); // só tira a repetição; a parte continua
+    expect(rep.arrangement).toEqual([0, 1, 2]);
+    const last = applySlideOp(song([1]), { type: 'delete', idx: 1, pos: 0 });
+    expect(last.arrangement).toEqual([0, 1]); // ordem não fica vazia (senão voltaria a mostrar tudo)
   });
   it('acha o slide de origem pela posição', () => {
     expect(slideSourceIndex(song([0, 1, 2, 1]), 3)).toBe(1);

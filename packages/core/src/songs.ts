@@ -190,11 +190,15 @@ export function parseSongTxt(fileName: string, text: string): { title: string; a
   return { title, artist, slides: lyricsTextToSlides(lines.join('\n')) };
 }
 
+/**
+ * Operações do editor de slides. `pos` é a posição na apresentação (sem o slide de título):
+ * quando a música tem ordem (arrangement) com partes repetidas, diz qual repetição foi clicada.
+ */
 export type SlideOp =
   | { type: 'edit'; idx: number; slide: LyricSlide }
-  | { type: 'delete'; idx: number }
-  | { type: 'duplicate'; idx: number }
-  | { type: 'insertAfter'; idx: number; slide: LyricSlide };
+  | { type: 'delete'; idx: number; pos?: number }
+  | { type: 'duplicate'; idx: number; pos?: number }
+  | { type: 'insertAfter'; idx: number; pos?: number; slide: LyricSlide };
 
 /** Slides "de verdade" da música (se ela só tem cifra, gera a partir dela para poder editar). */
 export function editableSlides(song: Song): LyricSlide[] {
@@ -203,23 +207,36 @@ export function editableSlides(song: Song): LyricSlide[] {
   return chords?.trim() ? lyricsTextToSlides(lyricsFromChords(chords)) : [];
 }
 
+/** A parte `idx` aparece mais de uma vez na ordem de apresentação? (apagar tira só a repetição clicada) */
+export function isRepeatedInOrder(song: Song, idx: number): boolean {
+  return (song.arrangement ?? []).filter((i) => i === idx).length > 1;
+}
+
 /**
  * Edita, apaga, duplica ou insere um slide da letra, mantendo a ordem de apresentação
  * (arrangement) coerente: índices depois do slide mexido andam junto.
  */
 export function applySlideOp(song: Song, op: SlideOp): Pick<Song, 'lyrics_slides' | 'arrangement'> {
   const slides = [...editableSlides(song)];
-  let arr = [...(song.arrangement ?? [])];
+  let arr = (song.arrangement ?? []).filter((i) => Number.isInteger(i) && i >= 0 && i < slides.length);
   if (op.idx < 0 || op.idx >= slides.length) return { lyrics_slides: slides, arrangement: arr };
+  // Posição clicada dentro da ordem (se for válida e apontar para esta parte); senão, a última ocorrência.
+  const at = arr.length ? (op.type !== 'edit' && op.pos !== undefined && arr[op.pos] === op.idx ? op.pos : arr.lastIndexOf(op.idx)) : -1;
   if (op.type === 'edit') slides[op.idx] = op.slide;
   else if (op.type === 'delete') {
-    slides.splice(op.idx, 1);
-    arr = arr.filter((i) => i !== op.idx).map((i) => (i > op.idx ? i - 1 : i));
+    if (at >= 0 && isRepeatedInOrder(song, op.idx)) {
+      arr.splice(at, 1); // só esta repetição sai da apresentação; a parte continua na música
+    } else {
+      slides.splice(op.idx, 1);
+      const had = arr.length > 0;
+      arr = arr.filter((i) => i !== op.idx).map((i) => (i > op.idx ? i - 1 : i));
+      if (had && !arr.length && slides.length) arr = slides.map((_, i) => i);
+    }
   } else {
     const ins = op.type === 'duplicate' ? { ...slides[op.idx] } : op.slide;
     slides.splice(op.idx + 1, 0, ins);
     arr = arr.map((i) => (i > op.idx ? i + 1 : i));
-    if (op.type === 'insertAfter' && arr.length) { const pos = arr.lastIndexOf(op.idx); arr.splice(pos + 1, 0, op.idx + 1); }
+    if (at >= 0) arr.splice(at + 1, 0, op.idx + 1);
   }
   return { lyrics_slides: slides, arrangement: arr };
 }

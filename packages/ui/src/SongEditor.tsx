@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { ALL_KEYS, uid, type LyricSlide, type Song } from '@ibm/core';
-import { useStudio } from '@ibm/data';
+import { studioStore, useStudio } from '@ibm/data';
 import { Button, Dialog, Field, Input, Select, Textarea } from './primitives';
+import { deleteSongConfirm } from './Repertoire';
 
 /** Converte letra corrida em slides: blocos separados por linha em branco; "[Refrão]" vira rótulo. */
 export function lyricsToSlides(text: string): LyricSlide[] {
@@ -31,7 +32,7 @@ export function SongEditor({ song, onClose }: { song?: Song; onClose: () => void
   return (
     <Dialog open onClose={onClose} title={song ? 'Editar música' : 'Nova música'} className="max-w-3xl"
       footer={<>
-        {song && <Button variant="danger" className="mr-auto" onClick={() => { s.remove('songs', song.id); onClose(); }}><Trash2 size={14} /> Excluir</Button>}
+        {song && <Button variant="danger" className="mr-auto" onClick={() => { if (deleteSongConfirm(song)) onClose(); }}><Trash2 size={14} /> Excluir</Button>}
         <Button onClick={onClose}>Cancelar</Button>
         <Button variant="primary" disabled={!d.title.trim()} onClick={save}>Salvar</Button>
       </>}>

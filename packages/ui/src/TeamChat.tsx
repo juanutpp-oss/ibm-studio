@@ -44,7 +44,7 @@ function VoiceBar() {
               return (
                 <span key={p.peer_id} title={`${name(p.user_id)}${me ? ' (você)' : ''}${p.muted ? ' · microfone desligado' : ''}${!me && v.joined && link !== 'connected' ? ` · ${link ?? 'conectando'}` : ''}`}
                   className={cn('inline-flex items-center gap-1 rounded-full bg-surface-2 py-0.5 pr-2 pl-0.5 text-[11px] transition-shadow', talking && 'ring-2 ring-ok')}>
-                  <Avatar name={name(p.user_id)} className="h-5 w-5 text-[9px]" />
+                  <Avatar name={name(p.user_id)} className="h-5 w-5 text-[10px]" />
                   {shortName(name(p.user_id))}{me && ' (você)'}
                   {p.muted && <MicOff size={10} className="text-muted" />}
                   {!me && v.joined && link && link !== 'connected' && <span className="h-1.5 w-1.5 rounded-full bg-warn" />}

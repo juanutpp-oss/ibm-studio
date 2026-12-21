@@ -84,7 +84,7 @@ function MainOutput({ state, theme: themeProp, silent }: { state: ProjectionStat
               fontSize: state.text.kind === 'bible' ? size * 0.85 : size, fontWeight: st.weight ?? 700, lineHeight: st.line_height ?? 1.25,
               fontStyle: st.italic ? 'italic' : 'normal', letterSpacing: st.letter_spacing ?? 0,
               textTransform: st.uppercase ? 'uppercase' : 'none', textShadow: textShadow(st),
-            }}>{renderLines(state.text.text, st, size)}</div>
+            }}>{renderLines(st.comment_on_main ? state.text.text : stripComments(state.text.text), st, size)}</div>
             {state.text.reference && <div style={{ marginTop: 36, fontSize: size * (st.ref_scale ?? 0.55), fontWeight: 500, opacity: 0.85, textShadow: textShadow(st) }}>{state.text.reference}</div>}
           </FadeText>
         </div>
@@ -135,7 +135,7 @@ function StageOutput({ state }: { state: ProjectionState }) {
       {state.stageMessage && <div style={{ marginTop: 20, background: '#1d4ed8', borderRadius: 16, padding: '16px 28px', fontSize: 44, fontWeight: 700 }}>{state.stageMessage}</div>}
       <div style={{ flex: 1, display: 'flex', alignItems: 'center' }}>
         <div style={{ fontSize: 96, fontWeight: 800, lineHeight: 1.2, whiteSpace: 'pre-line' }}>
-          {state.blackout ? '' : state.text?.text ?? <span style={{ color: '#4b5563' }}>—</span>}
+          {state.blackout ? '' : state.text ? stageLines(state.text.text) : <span style={{ color: '#4b5563' }}>—</span>}
         </div>
       </div>
       <div style={{ borderTop: '3px solid #374151', paddingTop: 24, fontSize: 52, color: '#9ca3af', whiteSpace: 'pre-line', lineHeight: 1.25 }}>
@@ -148,7 +148,7 @@ function StageOutput({ state }: { state: ProjectionState }) {
 
 function LowerThirdOutput({ state }: { state: ProjectionState }) {
   const t = state.blackout ? null : state.text;
-  const lines = t?.text.split('\n').filter(Boolean) ?? [];
+  const lines = t ? stripComments(t.text).split('\n').filter(Boolean) : [];
   return (
     <div style={{ ...fill, background: 'transparent', fontFamily: 'Inter Variable, Inter, sans-serif' }}>
       {t && (
@@ -180,6 +180,17 @@ export function textShadow(st: ThemeStyle): string {
 }
 
 const COMMENT_RE = /^\s*--(.*?)--\s*$/;
+/** Tira as linhas de comentário (instruções para a equipe) do texto que a igreja vê. */
+export function stripComments(text: string) {
+  return text.split('\n').filter((l) => !COMMENT_RE.test(l)).join('\n').replace(/^\n+|\n+$/g, '');
+}
+/** Retorno de palco: comentário em amarelo, sem os traços. */
+function stageLines(text: string) {
+  return text.split('\n').map((l, i) => {
+    const c = COMMENT_RE.exec(l);
+    return c ? <div key={i} style={{ color: '#facc15', fontSize: '0.6em', fontStyle: 'italic' }}>{c[1].trim()}</div> : <div key={i}>{l}</div>;
+  });
+}
 /** Linhas normais e comentários ("--Só voz--") com o estilo de comentário do tema. */
 function renderLines(text: string, st: ThemeStyle, size: number) {
   return text.split('\n').map((line, i) => {

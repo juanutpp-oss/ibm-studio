@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarPlus, CalendarRange, CheckCircle2, CircleHelp, Clock, FileUp, XCircle, ListOrdered, MapPin, Music, Send, Play, Repeat, Square, Trash2, Users } from 'lucide-react';
-import { availabilitySummary, canEditSongs, canWrite, classifyVolunteers, formatDateBR, formatDateLong } from '@ibm/core';
+import { availabilitySummary, canDeleteEvent, canEditSongs, canWrite, classifyVolunteers, formatDateBR, formatDateLong } from '@ibm/core';
 import { upcomingEvents, useStudio } from '@ibm/data';
 import { Badge, Button, Card, DateTile, EmptyState, MONTHS_FULL, NewEventDialog, ScheduleBuilder, Segmented, ServiceOrder, TelegramPollButton, cn, daysUntil, relDay, tint, todayISO, useAccess } from '@ibm/ui';
 import type { ChurchEvent } from '@ibm/core';
@@ -102,7 +102,7 @@ export function EscalaTab() {
                   : <Button size="sm" variant="success" onClick={() => live.start(event.id)}><Play size={13} /> Iniciar culto ao vivo</Button>}
                 {writable && <TelegramPollButton eventId={event.id} sent={!!event.telegram_poll_id} />}
                 {writable && event.recurrence_rule && <Button size="sm" onClick={() => s.generateOccurrences(event.id, 4)}><Repeat size={13} /> Gerar próximas 4</Button>}
-                {writable && <Button size="sm" variant="ghost" onClick={() => { if (confirm(`Excluir "${event.title}"?`)) s.deleteEvent(event.id); }}><Trash2 size={14} /></Button>}
+                {canDeleteEvent(access) && <Button size="sm" variant="ghost" aria-label={`Excluir ${event.title}`} title="Excluir culto" onClick={() => { if (confirm(`Excluir "${event.title}" com a escala e o roteiro? Isso não tem volta.`)) s.deleteEvent(event.id); }}><Trash2 size={14} /></Button>}
               </div>
             </div>
             <div className="flex items-center gap-3 px-5 pt-3">

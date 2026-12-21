@@ -301,6 +301,50 @@ Pendente (próximas etapas):
 
 ## ▶ Próxima sessão: TeraBox "código 2" (precisa da mensagem completa do erro) e importar backup .hbac do Holyrics (precisa de um arquivo de exemplo). Bot do Telegram: falta adicionar ao grupo e mandar /vincular.
 
+## v0.18.0 — Revisão com 10 agentes (QA, código, segurança, design, UX, personas, pesquisa, .hbac, desempenho) (21/12/2026)
+
+**Rodar no Supabase (necessário):** `supabase/migrations/20261222000012_seguranca_telefone.sql` (depois do 0011; pode rodar 2×).
+**Republicar a função do Telegram:** colar de novo `supabase/functions/telegram-painel.ts` no editor da Edge Function `telegram` (Deploy).
+
+Corrigido e testado:
+- ✅ Sincronização: a fila não perde alterações feitas durante o envio; versão antiga não sobrescreve a nova; erro permanente
+  (RLS, chave duplicada) não trava mais o app "offline" (avisa e segue). Voto do Telegram + líder marcando a mesma pessoa não dá
+  mais chave duplicada. 3 testes novos.
+- ✅ Enquete: na nuvem o "Novo culto" manda a enquete pelo bot do Telegram e só avisa "enviada" se foi mesmo (antes mentia).
+  "Gerar próximas 4" não dispara enquete em massa e cria 4 (antes criava 7).
+- ✅ Aprovar sugestão de música duas vezes não duplica no roteiro.
+- ✅ Editor de slides com ordem repetida (refrão): "novo slide/duplicar" entram depois do slide clicado; apagar um refrão repetido
+  tira só aquela repetição; editar o slide que está no ar atualiza o telão. Operador da **Projeção** agora corrige a letra (só a letra).
+- ✅ Comentários `--Só voz--` aparecem só no retorno da equipe (opção no tema para mostrar também no telão).
+- ✅ Esc para fechar chat/notificações/menu/diálogo não tira mais a letra do telão; atalhos desligados com diálogo aberto.
+- ✅ Celular: botão Voltar fecha só o diálogo aberto; botão "⋯" nas músicas (editar/excluir sem botão direito);
+  "Desfazer" não manda mais "escala recusada" ao líder; excluir música pede confirmação; aviso não corta em 360 px.
+- ✅ Desktop: usuário "aguardando aprovação" não derruba mais o app; Projeção abre no próximo culto; membro sem liderança não mexe
+  no roteiro; excluir culto só Pastor/Admin/líder do Louvor; alerta/recados antigos não voltam ao reabrir o app depois de 3 h.
+- ✅ Segurança (SQL 0012, testado no Postgres local): líder não desativa mais Pastor/Admin nem aprova quem marcou áreas de outro
+  líder; membro não muda as próprias áreas/e-mail nem a própria escala; cifras (`song-files`) só para membros ativos; líder da
+  Luz não apaga culto; disponibilidade de outros só Pastor/Admin ou líder da área.
+- ✅ Telefone opcional (SQL 0012) — os avisos vão pelo app e pelo Telegram.
+- ✅ Bot: o token nunca volta numa mensagem de erro; grupo que vira supergrupo continua recebendo enquetes; código de vínculo
+  só serve uma vez; não manda enquete de culto cancelado.
+- ✅ Links: `javascript:`/`data:` vindos do banco não abrem mais.
+- ✅ Visual: bordas com contraste real (campos com `--line-strong`), sem texto de 8–9 px nem cinza-claro ilegível; erros da
+  Transmissão em português; textos que ainda falavam de WhatsApp atualizados; prévia do "Novo culto" é a do Telegram.
+- ✅ Desempenho: o relógio não redesenha a tela 2×/s fora do culto ao vivo; armazenamento cheio avisa em vez de perder a alteração.
+
+Ficou para depois (relatórios completos na pasta de agentes da sessão):
+- ❌ Listas grandes (2.000 músicas) sem virtualização: Repertório lento para abrir/buscar.
+- ❌ Imagem de fundo/PDF trafega a cada troca de slide (enviar por referência); mídia local some após F5.
+- ❌ Iluminação redesenha 17×/s parada; reenvio periódico da fila (hoje só ao voltar a internet); carregar abas sob demanda.
+- ❌ Cabeçalho apertado em 1024–1366 px; tema claro no desktop; foco preso dentro dos diálogos; menu de contexto pelo teclado.
+- ❌ Alerta no telão sem prévia/confirmação; "+ Bloco" fecha a cada música; tons menores; Bíblia "AMOSTRA" com TB escolhida.
+- ❌ Realtime antes do `pullAll`, gerações nos canais de chat/voz, relógio do aparelho na chamada de voz.
+- ❌ Importar .hbac: músicas e temas são criptografados — só dá para trazer os fundos (imagens/vídeos). Para músicas e temas:
+  exportar pelo próprio Holyrics (API Server `GetSongs`/`GetThemes` ou script interno) — protótipo pronto, falta testar num Holyrics real.
+- ❌ TeraBox "código 2": aguardando a mensagem completa do erro.
+- Ideias da pesquisa (top): lembrete particular do bot com botões, bloqueio de datas (indisponibilidade), escala automática por
+  rodízio, controle remoto pelo celular, letra transparente para OBS, relatório CCLI.
+
 ## v0.17.0 — Pedidos do Juan após o primeiro uso (21/12/2026)
 - [x] WhatsApp removido (card, painel na Escala, indicador e o serviço `services/whatsapp-bot`). Indicador agora é do bot do Telegram.
 - [x] Card "Nuvem (Supabase) e serviço do bot" removido: a nuvem vem embutida no build e não pode mais ser trocada pelo app (era um risco).

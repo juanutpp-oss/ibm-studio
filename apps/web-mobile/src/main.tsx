@@ -11,7 +11,7 @@ const urlError = authErrorFromUrl();
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-const opts = { url: url ?? '', anonKey: anonKey ?? '', botUrl: import.meta.env.VITE_BOT_URL as string | undefined };
+const opts = { url: url ?? '', anonKey: anonKey ?? '' };
 // Sem URL/chave no build, o PWA roda em modo demonstração.
 void initAuth(url && anonKey ? createSupabaseClient(opts) : null, opts, { recovery, urlError });
 

@@ -195,8 +195,9 @@ export async function decideSuggestion(id: ID, approve: boolean): Promise<void> 
   const next: SongSuggestion = { ...sug, status: approve ? 'approved' : 'rejected', decided_by: me.id };
   const db = cloudDb();
   if (db) {
-    const { error } = await db.from('song_suggestions').update({ status: next.status, decided_by: me.id }).eq('id', id).eq('status', 'pending');
+    const { data, error } = await db.from('song_suggestions').update({ status: next.status, decided_by: me.id }).eq('id', id).eq('status', 'pending').select('id');
     if (error) throw new Error(error.message);
+    if (!data?.length) return; // outro líder já decidiu esta sugestão
   }
   if (approve && song) st.addServiceItem(sug.event_id, { type: 'song', title: song.title, song_id: song.id, song_key: sug.song_key ?? undefined, duration_sec: 300 });
   useChat.setState((s) => ({ suggestions: upsert(s.suggestions, next) }));

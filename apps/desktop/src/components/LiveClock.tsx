@@ -3,16 +3,23 @@ import { ChevronRight, Radio } from 'lucide-react';
 import { formatDuration } from '@ibm/core';
 import { itemsOfEvent, useStudio } from '@ibm/data';
 
+/** Hora atual, atualizada a cada `intervalMs`. Com 0, não fica atualizando (evita redesenhar a tela à toa). */
 export function useNow(intervalMs = 500): number {
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), intervalMs); return () => clearInterval(t); }, [intervalMs]);
+  useEffect(() => {
+    if (!intervalMs) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(t);
+  }, [intervalMs]);
   return now;
 }
 
 /** Estado ao vivo da liturgia (compartilhado entre projeção, luz, som e retorno de palco). */
 export function useLiturgyLive() {
   const s = useStudio((x) => x);
-  const now = useNow();
+  // Só conta o tempo com um culto ao vivo; parado, a aba não é redesenhada 2× por segundo.
+  const now = useNow(s.live.eventId && s.live.itemStartedAt ? 500 : 0);
   const items = itemsOfEvent(s, s.live.eventId);
   const item = items[s.live.itemIndex];
   const elapsed = s.live.itemStartedAt ? (now - s.live.itemStartedAt) / 1000 : 0;

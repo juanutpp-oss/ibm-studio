@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { accessLabel, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, formatDateBR, formatDateLong, pollTitle, songVersions, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
 import { currentUser, positionName, startChat, unreadCount, upcomingEvents, useAuth, useChat, useStudio, watchVoice } from '@ibm/data';
-import {
+import { consumeDialogPop,
   AccountDialog, AvailabilityBadge, DriveCifras, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
   RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, TeamChat, TeamPanel, TelegramPollButton, useAccess,
 } from '@ibm/ui';
@@ -49,7 +49,7 @@ function ToastHost({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={show}>
       {children}
       {toast && (
-        <div key={toast.id} role="status" className="fixed bottom-24 left-1/2 z-50 flex items-center whitespace-nowrap gap-2 rounded-full border border-line bg-surface px-4 py-2.5 text-sm font-medium shadow-[0_8px_30px_rgba(0,0,0,.35)]" style={{ animation: 'ibm-toast .3s cubic-bezier(.16,1,.3,1) both' }}>
+        <div key={toast.id} role="status" className="fixed bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm font-medium shadow-[0_8px_30px_rgba(0,0,0,.35)]" style={{ animation: 'ibm-toast .3s cubic-bezier(.16,1,.3,1) both' }}>
           <Icon size={17} className={toast.tone === 'danger' ? 'text-danger' : toast.tone === 'ok' ? 'text-ok' : 'text-muted'} />{toast.text}
           {toast.action && <button className="ml-1 rounded-full px-2 py-0.5 font-semibold text-[var(--accent)] underline-offset-2 hover:underline" onClick={() => { const a = toast.action!; setToast(null); a.run(); }}>{toast.action.label}</button>}
         </div>
@@ -82,6 +82,7 @@ export function MobileApp() {
   songRef.current = songId;
   useEffect(() => {
     const onPop = () => {
+      if (consumeDialogPop()) return; // o Voltar fechou um diálogo
       if (skipPop.current) { skipPop.current = false; return; }
       if (pushed.current <= 0) return;
       pushed.current--;
@@ -325,7 +326,7 @@ function MySchedules({ onOpen }: { onOpen: (id: ID) => void }) {
               </Card>
             ))}
           </div>
-          <p className="mt-1.5 px-1 text-[11px] text-muted">Também dá para responder pela enquete no grupo “Escala IBM” do WhatsApp.</p>
+          <p className="mt-1.5 px-1 text-[11px] text-muted">Também dá para responder pela enquete do bot no grupo do Telegram.</p>
         </Section>
       )}
 
