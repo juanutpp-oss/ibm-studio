@@ -7,6 +7,7 @@ import { isTauri, outputWindowsOpen } from './lib/platform';
 import { useHardware } from './lib/status';
 import { StatusBar } from './components/StatusBar';
 import { NotificationBell } from './components/NotificationBell';
+import { ChatButton } from './components/ChatButton';
 import { UserMenu } from './components/UserMenu';
 import { Toasts } from './components/Toasts';
 import { LiveClock } from './components/LiveClock';
@@ -135,6 +136,7 @@ export function App() {
         <div className="ml-auto flex items-center gap-2.5">
           <LiveClock />
           <StatusBar />
+          <ChatButton />
           <NotificationBell />
           {adminTab.ok && (
             <button onClick={() => setTab('admin')} title="Configurações" aria-current={shown === 'admin' ? 'page' : undefined}

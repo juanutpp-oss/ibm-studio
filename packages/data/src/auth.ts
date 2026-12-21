@@ -25,6 +25,10 @@ let client: AuthClient | null = null;
 export function cloudClient(): AuthClient | null {
   return client && useAuth.getState().status === 'signed_in' ? client : null;
 }
+/** Cliente Supabase completo (tabelas e tempo real) quando logado na nuvem; null no modo demonstração. */
+export function cloudDb(): SupabaseClient | null {
+  return cloudClient() as unknown as SupabaseClient | null;
+}
 let lastOpts: SupabaseRemoteOptions = { url: '', anonKey: '' };
 
 /** Traduz as mensagens de erro mais comuns do Supabase Auth. */

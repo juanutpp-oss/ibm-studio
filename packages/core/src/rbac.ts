@@ -122,3 +122,8 @@ export function accessLabel(user: Pick<User, 'role' | 'status'>, a: AccessProfil
   if (a.leads.length) return `Líder · ${a.leads.map((m) => AREA_LABELS[m] ?? m).join(', ')}`;
   return a.areas.map((m) => AREA_LABELS[m] ?? m).join(' · ') || 'Membro';
 }
+
+/** Pode colocar música direto no roteiro do culto (Pastor/Admin ou qualquer líder — espelha a RLS items_write). */
+export function canAddToService(a: AccessProfile): boolean {
+  return a.supreme || a.leads.length > 0;
+}

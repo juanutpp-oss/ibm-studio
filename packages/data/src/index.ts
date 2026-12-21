@@ -7,3 +7,5 @@ export * from './auth';
 export * from './musicSearch';
 export * from './bibles';
 export * from './terabox';
+export * from './chat';
+export * from './voice';

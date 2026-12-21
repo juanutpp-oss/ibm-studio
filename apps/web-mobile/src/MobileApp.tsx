@@ -1,21 +1,22 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Bell, CalendarCheck, CalendarDays, Cake, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, FolderOpen, Inbox, ListOrdered, MapPin, Moon, Music, Pencil, Plus, Sun, Users, X, XCircle,
+  Bell, MessagesSquare, CalendarCheck, CalendarDays, Cake, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, FolderOpen, Inbox, ListOrdered, MapPin, Moon, Music, Pencil, Plus, Sun, Users, X, XCircle,
 } from 'lucide-react';
 import { accessLabel, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, formatDateBR, formatDateLong, pollTitle, songVersions, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
-import { currentUser, positionName, upcomingEvents, useAuth, useStudio } from '@ibm/data';
+import { currentUser, positionName, startChat, unreadCount, upcomingEvents, useAuth, useChat, useStudio, watchVoice } from '@ibm/data';
 import {
   AccountDialog, AvailabilityBadge, DriveCifras, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
-  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, TeamPanel, useAccess,
+  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, TeamChat, TeamPanel, useAccess,
 } from '@ibm/ui';
 
-type Tab = 'minhas' | 'eventos' | 'repertorio' | 'notificacoes';
+type Tab = 'minhas' | 'eventos' | 'repertorio' | 'chat' | 'notificacoes';
 
 /** Cada aba tem sua cor: o cabeçalho, o indicador da barra inferior e os destaques mudam junto. */
 const TABS: { key: Tab; label: string; title: string; Icon: typeof Bell; color: string }[] = [
   { key: 'minhas', label: 'Início', title: 'Minhas Escalas', Icon: CalendarCheck, color: '#4f8cff' },
   { key: 'eventos', label: 'Eventos', title: 'Eventos', Icon: CalendarDays, color: '#8b5cf6' },
   { key: 'repertorio', label: 'Repertório', title: 'Repertório', Icon: Music, color: '#f59e0b' },
+  { key: 'chat', label: 'Chat', title: 'Chat da equipe', Icon: MessagesSquare, color: '#10b981' },
   { key: 'notificacoes', label: 'Avisos', title: 'Notificações', Icon: Bell, color: '#f43f5e' },
 ];
 
@@ -72,6 +73,8 @@ export function MobileApp() {
   const tabsVisible = TABS.filter((t) => t.key !== 'repertorio' || access.supreme || access.areas.includes(MIN_LOUVOR));
   const unread = useStudio((s) => s.notifications.filter((n) => !n.read).length);
   const authStatus = useAuth((a) => a.status);
+  const chatUnread = useChat((c) => unreadCount(c, user.id));
+  useEffect(() => { void startChat(); void watchVoice(); }, [authStatus, user.id]);
   const touch = useRef<{ x: number; y: number; ok: boolean } | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   // Botão Voltar do Android / do navegador: fecha a música, depois o evento, em vez de sair do app.
@@ -149,26 +152,28 @@ export function MobileApp() {
         </header>
         <AccountDialog open={accountOpen} onClose={() => setAccountOpen(false)} name={user.name} />
 
-        <main ref={mainRef} className="flex-1 overflow-x-hidden overflow-y-auto p-3 pb-24" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-          <div key={songId ?? eventId ?? tab} className={back ? 'anim-enter-x' : dir ? 'anim-enter-x' : 'anim-enter'} style={{ '--from-x': back ? '24px' : `${dir * 20}px` } as CSSProperties}>
+        <main ref={mainRef} className={cn('flex-1 overflow-x-hidden', tab === 'chat' && !back ? 'overflow-hidden pb-[76px]' : 'overflow-y-auto p-3 pb-24')} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+          <div key={songId ?? eventId ?? tab} className={cn(back ? 'anim-enter-x' : dir ? 'anim-enter-x' : 'anim-enter', tab === 'chat' && !back && 'h-full')} style={{ '--from-x': back ? '24px' : `${dir * 20}px` } as CSSProperties}>
             {songId ? <SongView id={songId} itemId={songItem} /> : eventId ? <EventDetail id={eventId} onSong={openSong} /> : (
               <>
                 {tab === 'minhas' && <MySchedules onOpen={openEvent} />}
                 {tab === 'eventos' && <EventsList onOpen={openEvent} />}
                 {tab === 'repertorio' && <SongsList onOpen={openSong} />}
+                {tab === 'chat' && <TeamChat className="h-full" />}
                 {tab === 'notificacoes' && <AvisosTab onOpen={openEvent} />}
               </>
             )}
           </div>
         </main>
 
-        <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-xl grid-cols-4 border-t border-line bg-surface/95 backdrop-blur" aria-label="Abas">
+        <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-xl border-t border-line bg-surface/95 backdrop-blur" style={{ gridTemplateColumns: `repeat(${tabsVisible.length}, minmax(0, 1fr))` }} aria-label="Abas">
           {tabsVisible.map(({ key, label, Icon, color: c }) => {
             const active = tab === key && !back;
             return (
               <button key={key} onClick={() => go(key)} aria-current={active ? 'page' : undefined} className="pressable relative flex flex-col items-center gap-1 pt-2 pb-1.5 text-[11px] font-semibold" style={{ color: active ? c : 'var(--muted)' }}>
                 <span className="relative flex h-8 w-14 items-center justify-center rounded-full transition-[background-color,transform] duration-300" style={{ background: active ? `color-mix(in oklab, ${c} 20%, transparent)` : 'transparent', transform: active ? 'scale(1)' : 'scale(.92)' }}>
                   <Icon size={20} strokeWidth={active ? 2.4 : 2} />
+                  {key === 'chat' && chatUnread > 0 && tab !== 'chat' && <span className="absolute -top-0.5 right-2 min-w-[18px] rounded-full border-2 border-surface bg-danger px-1 text-center text-[10px] leading-[14px] text-white">{chatUnread > 9 ? '9+' : chatUnread}</span>}
                   {key === 'notificacoes' && unread > 0 && <span key={unread} className="anim-pop absolute -top-0.5 right-2 min-w-[18px] rounded-full border-2 border-surface bg-danger px-1 text-center text-[10px] leading-[14px] text-white">{unread}</span>}
                 </span>
                 {label}

@@ -301,6 +301,24 @@ Pendente (próximas etapas):
 
 ## ▶ Próxima sessão: seguir `docs/ANALISE-2026-12-20.md` — feito: acesso por área (v0.13). Próximo: "culto seguro".
 
+## v0.15.0 — Chat da equipe com chamada de voz e /música (21/12/2026)
+
+**Rodar antes:** `supabase/migrations/20261221000010_chat_equipe.sql` (testado no Postgres 16 local: quem aguarda aprovação não lê nem
+escreve; ninguém escreve no nome de outro; membro não aprova sugestão; líder do louvor aprova; Pastor apaga mensagem; sinal de voz só
+chega a quem é o destinatário). Sem o SQL, o chat mostra "rode o SQL 0010".
+- **Uma conversa só, separada por dia** (Hoje / Ontem / data). Desktop: botão de balão no topo (painel lateral, contador de novas).
+  Celular: aba **Chat**. Apagar: a própria mensagem; Pastor/Admin apagam qualquer uma.
+- **Chamada de voz** (até 10): WebRTC direto entre os aparelhos (malha), com botão de microfone, quem está falando (anel verde) e
+  quem está na chamada visível mesmo de fora. Continua com o painel fechado. Sinalização pelas tabelas `voice_presence`/`voice_signals`
+  com RLS (não usa canal aberto, então quem só tem a chave pública não entra). Testado no navegador com 2 janelas (áudio nos dois sentidos).
+- **/música**: digitar `/` busca no repertório; manda um cartão com tom e "Ver cifra". **"Adicionar ao roteiro deste culto" só para quem
+  mandou**: líder/Pastor/Admin → entra direto; membro → vira **sugestão** que o líder do louvor aprova/recusa no topo do chat.
+- Inspiração de produto: Fluxer (AGPL-3.0) só como referência — nenhum código copiado.
+- **Não verificado:** microfone dentro do app instalado (WebView2 do Windows pode pedir permissão ou bloquear — testar);
+  chamada entre redes diferentes (sem servidor TURN, redes muito fechadas/4G de algumas operadoras podem não conectar — se acontecer,
+  próximo passo é LiveKit ou um TURN); celular com a tela apagada pode cortar o áudio (limitação do navegador).
+- Próximos do chat: avisar quando alguém entra na chamada, responder/citar mensagem, anexar foto, LiveKit como plano B.
+
 ## v0.14.0 — Louvor: tom por culto, cifra confiável, histórico e Painel do Pastor (21/12/2026)
 
 **Rodar (opcional, recomendado):** `supabase/migrations/20261221000009_tom_por_culto.sql` (3 colunas em `service_items`).
