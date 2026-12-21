@@ -14,6 +14,14 @@ export interface SupabaseRemoteOptions {
   siteUrl?: string;
 }
 
+const missingCols = new Set<string>();
+function stripMissing(table: string, row: Record<string, unknown>): Record<string, unknown> {
+  if (!missingCols.size) return row;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) if (!missingCols.has(`${table}.${k}`)) out[k] = v;
+  return out;
+}
+
 export function createSupabaseClient(opts: SupabaseRemoteOptions): SupabaseClient {
   return createClient(opts.url, opts.anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
 }
@@ -22,8 +30,18 @@ export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemot
   return {
     kind: 'supabase',
     async upsert(table, row) {
-      const { error } = await client.from(table).upsert(row);
-      if (error) throw error;
+      // Coluna nova que ainda não existe no banco (SQL não rodado): tira o campo e tenta de novo,
+      // em vez de travar a fila de sincronização para sempre.
+      let r: Record<string, unknown> = stripMissing(table, row);
+      for (let tries = 0; tries < 6; tries++) {
+        const { error } = await client.from(table).upsert(r);
+        if (!error) return;
+        const col = /Could not find the '([^']+)' column/i.exec(error.message ?? '')?.[1];
+        if (!col || !(col in r)) throw error;
+        missingCols.add(`${table}.${col}`);
+        console.warn(`[IBM Studio] coluna ${table}.${col} não existe no Supabase — rode o SQL mais recente. Salvando sem ela.`);
+        r = stripMissing(table, r);
+      }
     },
     async remove(table, id) {
       const { error } = await client.from(table).delete().eq('id', id);

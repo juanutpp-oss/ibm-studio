@@ -91,6 +91,12 @@ export interface ServiceItem {
   title: string;
   duration_sec: number;
   song_id?: ID;
+  /** Tom em que a música será tocada NESTE culto (vazio = tom da versão). */
+  song_key?: string;
+  /** Versão da música escolhida para este culto (vazio = 1ª versão). */
+  version_id?: ID;
+  /** Quem puxa/ministra a música neste culto. */
+  lead_user_id?: ID;
   bible_ref?: string;
   media_url?: string;
   notes_projection?: string;
@@ -162,6 +168,8 @@ export interface SongVersion {
   extra_refs: SongReference[];
   /** Cifra própria (acordes acima da letra ou [C] inline). */
   chords_text?: string;
+  /** Tom em que a CIFRA está escrita (pode ser diferente de `key`, o tom de execução). Vazio = detectar. */
+  chords_key?: string;
   attachments: SongAttachment[];
 }
 

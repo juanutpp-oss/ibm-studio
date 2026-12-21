@@ -13,3 +13,4 @@ export * from './rbac';
 export * from './seed';
 export * from './songs';
 export * from './broadcast';
+export * from './reports';

@@ -2,11 +2,11 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import {
   Bell, CalendarCheck, CalendarDays, Cake, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, FolderOpen, Inbox, ListOrdered, MapPin, Moon, Music, Pencil, Plus, Sun, Users, X, XCircle,
 } from 'lucide-react';
-import { accessLabel, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, formatDateBR, formatDateLong, pollTitle, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
+import { accessLabel, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, formatDateBR, formatDateLong, pollTitle, songVersions, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
 import { currentUser, positionName, upcomingEvents, useAuth, useStudio } from '@ibm/data';
 import {
   AccountDialog, AvailabilityBadge, DriveCifras, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
-  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, TeamPanel, useAccess,
+  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, TeamPanel, useAccess,
 } from '@ibm/ui';
 
 type Tab = 'minhas' | 'eventos' | 'repertorio' | 'notificacoes';
@@ -65,6 +65,7 @@ export function MobileApp() {
   const [dir, setDir] = useState(0);
   const [eventId, setEventId] = useState<ID | null>(null);
   const [songId, setSongId] = useState<ID | null>(null);
+  const [songItem, setSongItem] = useState<ID | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const user = useStudio(currentUser);
   const access = useAccess();
@@ -87,7 +88,7 @@ export function MobileApp() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   const openEvent = (id: ID) => { history.pushState({ ibm: 'event' }, ''); pushed.current++; setEventId(id); };
-  const openSong = (id: ID) => { history.pushState({ ibm: 'song' }, ''); pushed.current++; setSongId(id); };
+  const openSong = (id: ID, itemId?: ID) => { history.pushState({ ibm: 'song' }, ''); pushed.current++; setSongItem(itemId ?? null); setSongId(id); };
   const goBack = () => { if (pushed.current > 0) history.back(); else if (songId) setSongId(null); else setEventId(null); };
 
   useEffect(() => {
@@ -150,7 +151,7 @@ export function MobileApp() {
 
         <main ref={mainRef} className="flex-1 overflow-x-hidden overflow-y-auto p-3 pb-24" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
           <div key={songId ?? eventId ?? tab} className={back ? 'anim-enter-x' : dir ? 'anim-enter-x' : 'anim-enter'} style={{ '--from-x': back ? '24px' : `${dir * 20}px` } as CSSProperties}>
-            {songId ? <SongView id={songId} /> : eventId ? <EventDetail id={eventId} onSong={openSong} /> : (
+            {songId ? <SongView id={songId} itemId={songItem} /> : eventId ? <EventDetail id={eventId} onSong={openSong} /> : (
               <>
                 {tab === 'minhas' && <MySchedules onOpen={openEvent} />}
                 {tab === 'eventos' && <EventsList onOpen={openEvent} />}
@@ -447,7 +448,7 @@ function EventsList({ onOpen }: { onOpen: (id: ID) => void }) {
   );
 }
 
-function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID) => void }) {
+function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID, itemId?: ID) => void }) {
   const access = useAccess();
   const s = useStudio((x) => x);
   const user = currentUser(s);
@@ -504,12 +505,14 @@ function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID) => void }) {
                   <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{it.title || 'Música'}</div><div className="truncate text-xs text-muted">Esta música foi apagada do repertório</div></div>
                 </Card>
               );
+              const vers = songVersions(song), ver = vers.find((x) => x.id === it.version_id) ?? vers[0];
+              const lead = s.users.find((u) => u.id === it.lead_user_id);
               return (
-                <button key={it.id} onClick={() => onSong(song.id)} className="pressable block w-full text-left">
+                <button key={it.id} onClick={() => onSong(song.id, it.id)} className="pressable block w-full text-left">
                   <Card className="flex items-center gap-3 p-3">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular" style={{ background: tint(16, 'var(--surface-2)'), color: 'var(--tab)' }}>{i + 1}</span>
-                    <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{song.title}</div><div className="truncate text-xs text-muted">{song.artist}</div></div>
-                    <Badge tone="accent">{song.ibm_key}</Badge><Badge>{song.bpm} bpm</Badge>
+                    <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{song.title}</div><div className="truncate text-xs text-muted">{[song.artist, ver.name !== 'Original' ? ver.name : '', lead ? `puxa: ${lead.name.split(' ')[0]}` : ''].filter(Boolean).join(' · ')}</div></div>
+                    <Badge tone="accent">{it.song_key || ver.key || song.ibm_key}</Badge>{ver.bpm > 0 && <Badge>{ver.bpm} bpm</Badge>}
                   </Card>
                 </button>
               );
@@ -538,35 +541,37 @@ function SongsList({ onOpen }: { onOpen: (id: ID) => void }) {
   );
 }
 
-function SongView({ id }: { id: ID }) {
+function SongView({ id, itemId }: { id: ID; itemId?: ID | null }) {
   const access = useAccess();
   const song = useStudio((s) => s.songs.find((x) => x.id === id));
+  const item = useStudio((s) => (itemId ? s.serviceItems.find((x) => x.id === itemId) : undefined));
   const user = useStudio(currentUser);
   const [editing, setEditing] = useState(false);
   if (!song) return <p className="text-sm text-muted">Música não encontrada.</p>;
   return (
     <div className="space-y-3">
       {canEditSongs(access) && <div className="flex justify-end"><Button size="sm" onClick={() => setEditing(true)}><Pencil size={13} /> Editar</Button></div>}
-      <SongStudy key={song.id + (song.versions?.length ?? 0)} song={song} />
+      <SongStudy key={song.id + (song.versions?.length ?? 0) + (item?.song_key ?? '') + (item?.version_id ?? '')} song={song} serviceKey={item?.song_key || undefined} versionId={item?.version_id} />
       {editing && <SongForm song={song} onClose={() => setEditing(false)} />}
     </div>
   );
 }
 
 /* ---------- Avisos ---------- */
-/** Avisos; para Pastor/Admin/líderes também a Equipe (aprovar quem entrou). */
+/** Avisos; para Pastor/Admin/líderes também a Equipe (aprovar quem entrou); Pastor/Admin: Painel. */
 function AvisosTab({ onOpen }: { onOpen: (id: ID) => void }) {
   const access = useAccess();
   const pending = useStudio((s) => s.users.filter((u) => u.status === 'pending').length);
-  const [view, setView] = useState<'avisos' | 'equipe'>(() => (pending ? 'equipe' : 'avisos'));
+  const [view, setView] = useState<'avisos' | 'equipe' | 'painel'>(() => (pending ? 'equipe' : 'avisos'));
   if (!access.supreme && !access.leads.length) return <Notifications onOpen={onOpen} />;
   return (
     <div className="space-y-3">
       <Segmented value={view} onChange={setView} options={[
         { value: 'avisos', label: 'Avisos' },
         { value: 'equipe', label: <span className="inline-flex items-center gap-1.5">Equipe {pending > 0 && <Badge tone="warn">{pending}</Badge>}</span> },
+        ...(access.supreme ? [{ value: 'painel' as const, label: 'Painel' }] : []),
       ]} />
-      {view === 'avisos' ? <Notifications onOpen={onOpen} /> : <TeamPanel compact />}
+      {view === 'avisos' ? <Notifications onOpen={onOpen} /> : view === 'painel' ? <PastorPanel compact /> : <TeamPanel compact />}
     </div>
   );
 }

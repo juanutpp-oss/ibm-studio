@@ -301,6 +301,23 @@ Pendente (próximas etapas):
 
 ## ▶ Próxima sessão: seguir `docs/ANALISE-2026-12-20.md` — feito: acesso por área (v0.13). Próximo: "culto seguro".
 
+## v0.14.0 — Louvor: tom por culto, cifra confiável, histórico e Painel do Pastor (21/12/2026)
+
+**Rodar (opcional, recomendado):** `supabase/migrations/20261221000009_tom_por_culto.sql` (3 colunas em `service_items`).
+Sem ele o app continua funcionando: o envio para a nuvem tira o campo que não existe e avisa no console (`packages/data/src/supabase.ts`).
+- **L1** Cifra escrita num tom × tocada em outro: campo "Cifra escrita em" na versão (Detectar = linha "Tom:" ou 1º acorde);
+  a tela mostra "Cifra em A (escrita em G)" com os acordes certos (`detectChordsKey`, `chordsInKey`).
+  O 1º acorde é palpite — quando errar, escolha o tom à mão no editor da versão.
+- **L2** Roteiro do culto guarda **tom, versão e quem puxa** cada música (editar bloco). O celular mostra esse tom e abre a cifra nele.
+- **L3** Transpositor aceita Cifra Club: `[Intro] G D/F#`, `Tom: G`, `G D | Em C | (2x)`; usa F# em vez de Gb; "A E" de letra não vira acorde.
+- **L4** Letra tirada da cifra não leva tablatura, "Tom:", "Capotraste", "(2x)" para o telão (rótulos [Refrão] ficam como nome do slide).
+- **Histórico** na música: última vez tocada, quantas vezes em 3 meses e próxima data.
+- **Painel do Pastor** (`packages/ui/src/PastorPanel.tsx`; desktop: Ajustes; celular: Avisos › Painel): visão geral, equipes e
+  líderes, mais tocadas, relatório de músicas por período, panorama das próximas escalas (falta quem, sem resposta, recusas,
+  indisponíveis), participação por pessoa, equipe (aprovar/editar acessos).
+- Pendente do louvor: busca ao escolher música no roteiro, aviso "tocada há pouco", cultos recorrentes no panorama
+  (hoje conta só cultos já criados), filtro por membro no relatório.
+
 ## v0.13.1 — Pacote "culto seguro" (21/12/2026)
 
 - **Congelar** guarda a imagem certa (antes o telão mudava mesmo congelado) — `Stage.tsx`.

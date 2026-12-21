@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BookOpen, Clock, Film, GripVertical, Lightbulb, MonitorPlay, Music, Plus, StickyNote, Trash2, Volume2, Guitar } from 'lucide-react';
-import { SERVICE_BLOCK_PRESETS, buildTimeline, formatDuration, totalDuration, type ID, type ServiceItem } from '@ibm/core';
+import { ALL_KEYS, MIN_LOUVOR, SERVICE_BLOCK_PRESETS, buildTimeline, formatDuration, songVersions, totalDuration, type ID, type ServiceItem } from '@ibm/core';
 import { itemsOfEvent, useStudio } from '@ibm/data';
 import { Badge, Button, Card, Dialog, Field, Input, Select, Textarea } from './primitives';
 import { cn } from './cn';
@@ -68,6 +68,7 @@ export function ServiceOrder({ eventId, readOnly = false, highlight, liveIndex, 
                   <span className="truncate text-sm font-medium">{item.title}</span>
                   {liveIndex === idx && <Badge tone="ok">AO VIVO</Badge>}
                 </div>
+                {item.type === 'song' && <SongMeta item={item} />}
                 {!compact && shown.length > 0 && (
                   <div className="mt-1 flex flex-col gap-0.5">
                     {shown.map((d) => {
@@ -136,11 +137,12 @@ function ItemEditor({ item, onClose }: { item: ServiceItem; onClose: () => void 
         <Field label="Duração (min)"><Input type="number" min={0} step={0.5} value={draft.duration_sec / 60} onChange={(e) => set({ duration_sec: Math.round(parseFloat(e.target.value || '0') * 60) })} /></Field>
         {draft.type === 'song' && (
           <Field label="Música" className="col-span-2">
-            <Select value={draft.song_id ?? ''} onChange={(e) => set({ song_id: e.target.value, title: s.songs.find((x) => x.id === e.target.value)?.title ?? draft.title })}>
+            <Select value={draft.song_id ?? ''} onChange={(e) => set({ song_id: e.target.value, title: s.songs.find((x) => x.id === e.target.value)?.title ?? draft.title, song_key: undefined, version_id: undefined })}>
               <option value="">—</option>{s.songs.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
             </Select>
           </Field>
         )}
+        {draft.type === 'song' && draft.song_id && <SongItemFields draft={draft} set={set} />}
         {draft.type === 'bible' && <Field label="Referência (ex: jo 3 16)" className="col-span-2"><Input value={draft.bible_ref ?? ''} onChange={(e) => set({ bible_ref: e.target.value })} /></Field>}
         {(Object.keys(DEPT) as Department[]).map((d) => (
           <Field key={d} label={`Nota para ${DEPT[d].label}`} className="col-span-2">
@@ -149,5 +151,52 @@ function ItemEditor({ item, onClose }: { item: ServiceItem; onClose: () => void 
         ))}
       </div>
     </Dialog>
+  );
+}
+
+/** Tom/versão/quem puxa daquela música NESTE culto (L2). */
+function SongMeta({ item }: { item: ServiceItem }) {
+  const song = useStudio((x) => x.songs.find((y) => y.id === item.song_id));
+  const lead = useStudio((x) => x.users.find((u) => u.id === item.lead_user_id));
+  if (!song) return <div className="mt-0.5 text-[11px] text-warn">Música apagada do repertório</div>;
+  const versions = songVersions(song);
+  const v = versions.find((x) => x.id === item.version_id) ?? versions[0];
+  const key = item.song_key || v.key || song.ibm_key;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+      <Badge tone="accent">Tom {key}</Badge>
+      {versions.length > 1 && <Badge>{v.name}</Badge>}
+      {lead && <span className="text-muted">puxa: <b className="text-fg">{lead.name.split(' ')[0]}</b></span>}
+    </div>
+  );
+}
+
+function SongItemFields({ draft, set }: { draft: ServiceItem; set: (p: Partial<ServiceItem>) => void }) {
+  const s = useStudio((x) => x);
+  const song = s.songs.find((x) => x.id === draft.song_id);
+  if (!song) return null;
+  const versions = songVersions(song);
+  const v = versions.find((x) => x.id === draft.version_id) ?? versions[0];
+  const louvorPos = new Set(s.positions.filter((p) => p.ministry_id === MIN_LOUVOR).map((p) => p.id));
+  const scheduled = new Set(s.schedules.filter((x) => x.event_id === draft.event_id && louvorPos.has(x.position_id) && x.status !== 'declined').map((x) => x.user_id));
+  const people = s.users.filter((u) => u.status !== 'pending' && u.status !== 'inactive' && (scheduled.has(u.id) || (!scheduled.size && u.position_ids.some((p) => louvorPos.has(p)))));
+  return (
+    <>
+      {versions.length > 1 && (
+        <Field label="Versão">
+          <Select value={v.id} onChange={(e) => set({ version_id: e.target.value })}>{versions.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.key})</option>)}</Select>
+        </Field>
+      )}
+      <Field label="Tom neste culto">
+        <Select value={draft.song_key ?? ''} onChange={(e) => set({ song_key: e.target.value || undefined })}>
+          <option value="">{`Tom da versão (${v.key || song.ibm_key})`}</option>{ALL_KEYS.map((k) => <option key={k}>{k}</option>)}
+        </Select>
+      </Field>
+      <Field label="Quem puxa" className={versions.length > 1 ? 'col-span-2' : ''}>
+        <Select value={draft.lead_user_id ?? ''} onChange={(e) => set({ lead_user_id: e.target.value || undefined })}>
+          <option value="">—</option>{people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </Select>
+      </Field>
+    </>
   );
 }

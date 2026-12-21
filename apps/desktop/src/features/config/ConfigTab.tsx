@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Cloud, Lightbulb, MessageCircle, QrCode, RotateCcw, Users } from 'lucide-react';
 import { ROLE_LABELS, normalizePhone, uid, type Role, type User } from '@ibm/core';
 import { useAuth, useStudio } from '@ibm/data';
-import { Badge, Button, Card, Dialog, Field, Input, SectionTitle, Select, TeamPanel, useAccess } from '@ibm/ui';
+import { Badge, Button, Card, Dialog, Field, Input, PastorPanel, SectionTitle, Select, TeamPanel, useAccess } from '@ibm/ui';
 import { isTauri } from '../../lib/platform';
 import { TeraboxCard } from './TeraboxCard';
 
@@ -31,9 +31,9 @@ export function ConfigTab() {
 
         <div className="col-span-full space-y-2">
           <SectionTitle right={<Button size="sm" onClick={() => setEditing({ id: uid('usr'), name: '', email: '', whatsapp_phone: '55', role: 'volunteer', ministry_ids: [], position_ids: [], status: 'active', created_at: new Date().toISOString() })}>+ Cadastrar pessoa</Button>}>
-            <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "color-mix(in oklab, var(--tab) 18%, transparent)", color: "var(--tab)" }}><Users size={15} /></span>Equipe, líderes e acessos</span>
+            <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "color-mix(in oklab, var(--tab) 18%, transparent)", color: "var(--tab)" }}><Users size={15} /></span>Painel: visão geral, músicas, escalas e equipe</span>
           </SectionTitle>
-          <TeamPanel />
+          <PastorPanel />
         </div>
 
 

@@ -6,6 +6,7 @@ import {
   ALL_KEYS, NOTES_MAX, SONG_TAGS, isSameSong, VERSION_NAME_MAX, formatClock, newVersion, parseImportLines, songVersions, suggestReferences,
   syncLegacyFields, tapTempo, uid, type Song, type SongAttachment, type SongVersion,
   lyricsTextToSlides,
+  detectChordsKey,
 } from '@ibm/core';
 import {
   coverFromFile, emptySong, removeSongFile, searchLyrics, searchTracks, songFromHit, trackBpm, uploadSongFile, useStudio, type TrackHit,
@@ -449,8 +450,10 @@ export function VersionEditor({ initial, isNew, songId, title, artist, onSave, o
           <Textarea rows={2} maxLength={NOTES_MAX} value={v.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Ex.: começa só voz e violão; repetir refrão 2x" />
           <Counter value={v.notes} max={NOTES_MAX} />
         </Field>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Field label="Tom"><Select value={v.key} onChange={(e) => set({ key: e.target.value })}>{KEYS.map((k) => <option key={k}>{k}</option>)}</Select></Field>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <Field label="Tom (tocar em)"><Select value={v.key} onChange={(e) => set({ key: e.target.value })}>{KEYS.map((k) => <option key={k}>{k}</option>)}</Select></Field>
+          <Field label="Cifra escrita em"><Select value={v.chords_key ?? ''} onChange={(e) => set({ chords_key: e.target.value || undefined })} title="Em que tom a cifra colada está escrita. Detectar = pela linha “Tom:” ou pelo 1º acorde.">
+            <option value="">{`Detectar (${detectChordsKey(v.chords_text, v.key)})`}</option>{KEYS.map((k) => <option key={k}>{k}</option>)}</Select></Field>
           <Field label="BPM">
             <div className="flex gap-1">
               <Input type="number" min={0} max={300} value={v.bpm || ''} onChange={(e) => set({ bpm: Math.max(0, +e.target.value || 0) })} />

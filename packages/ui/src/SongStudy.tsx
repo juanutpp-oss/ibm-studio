@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Minus, Music2, Plus } from 'lucide-react';
-import { formatClock, harmonicField, isChord, semitonesBetween, songVersions, transposeChordSheet, transposeKey, type Song } from '@ibm/core';
+import { chordsInKey, detectChordsKey, formatDateBR, songHistory, formatClock, harmonicField, isChord, songVersions, transposeKey, type Song } from '@ibm/core';
 import { SongCover, VersionLinks } from './songBits';
+import { useStudio } from '@ibm/data';
 import { Badge, Button, Card, SectionTitle, Segmented } from './primitives';
 import { Metronome } from './Metronome';
 import { cn } from './cn';
@@ -19,20 +20,25 @@ export function ChordSheet({ text, className }: { text: string; className?: stri
   );
 }
 
-export function SongStudy({ song }: { song: Song }) {
+/** `serviceKey`/`versionId`: tom e versão escolhidos para um culto (vêm do roteiro). */
+export function SongStudy({ song, serviceKey, versionId: initialVersion }: { song: Song; serviceKey?: string; versionId?: string }) {
   const versions = songVersions(song);
-  const [versionId, setVersionId] = useState(versions[0].id);
+  const [versionId, setVersionId] = useState(versions.find((v) => v.id === initialVersion)?.id ?? versions[0].id);
   const version = versions.find((v) => v.id === versionId) ?? versions[0];
-  const baseKey = version.key || song.original_key;
+  const versionKey = version.key || song.original_key;
+  const baseKey = serviceKey || versionKey;
   const [key, setKey] = useState(baseKey);
   const [view, setView] = useState<'cifra' | 'letra'>('cifra');
   const chords = version.chords_text ?? song.chords_text;
-  const st = semitonesBetween(baseKey, key);
-  const sheet = useMemo(() => transposeChordSheet(chords, st, key), [chords, st, key]);
+  // A cifra pode estar escrita num tom e ser tocada em outro (L1): transpõe a partir do tom ESCRITO.
+  const written = version.chords_key || detectChordsKey(chords, versionKey);
+  const events = useStudio((x) => x.events), items = useStudio((x) => x.serviceItems);
+  const hist = useMemo(() => songHistory(song.id, events, items), [song.id, events, items]);
+  const sheet = useMemo(() => chordsInKey(chords, written, key), [chords, written, key]);
   const field = harmonicField(key);
   const bpm = version.bpm; // 0 = desconhecido (não inventa BPM)
   const ts = version.time_signature || song.time_signature;
-  const pickVersion = (id: string) => { const v = versions.find((x) => x.id === id); setVersionId(id); if (v) setKey(v.key || song.original_key); };
+  const pickVersion = (id: string) => { const v = versions.find((x) => x.id === id); setVersionId(id); if (v && !serviceKey) setKey(v.key || song.original_key); };
 
   return (
     <div className="flex flex-col gap-4">
@@ -42,12 +48,17 @@ export function SongStudy({ song }: { song: Song }) {
           <h2 className="text-lg font-bold">{song.title}</h2>
           <p className="text-sm text-muted">{song.artist}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <Badge tone="accent">Tom: {baseKey}</Badge>
+            <Badge tone="accent">{serviceKey ? `Tom do culto: ${baseKey}` : `Tom: ${baseKey}`}</Badge>
+            {serviceKey && serviceKey !== versionKey && <Badge>Tom da versão: {versionKey}</Badge>}
             {bpm > 0 && <Badge>{bpm} BPM</Badge>}
             <Badge>{ts}</Badge>
             {version.duration_sec > 0 && <Badge>{formatClock(version.duration_sec)}</Badge>}
             {version.tags.map((t) => <Badge key={t}>{t}</Badge>)}
           </div>
+          <p className="mt-1.5 text-[11px] text-muted">
+            {hist.last ? `Última vez: ${formatDateBR(hist.last)} · ${hist.count}× nos últimos 3 meses` : 'Ainda não foi tocada em nenhum culto do app'}
+            {hist.next && ` · próxima: ${formatDateBR(hist.next)}`}
+          </p>
         </div>
       </div>
       {versions.length > 1 && (
@@ -90,7 +101,7 @@ export function SongStudy({ song }: { song: Song }) {
 
       <div>
         <SectionTitle right={<Segmented size="sm" value={view} onChange={setView} options={[{ value: 'cifra', label: 'Cifra' }, { value: 'letra', label: 'Letra' }]} />}>
-          <span className="inline-flex items-center gap-1"><Music2 size={12} /> {view === 'cifra' ? `Cifra em ${key}` : 'Letra (slides)'}</span>
+          <span className="inline-flex items-center gap-1"><Music2 size={12} /> {view === 'cifra' ? (written === key ? `Cifra em ${key}` : `Cifra em ${key} (escrita em ${written})`) : 'Letra (slides)'}</span>
         </SectionTitle>
         <Card className="p-4">
           {view === 'cifra' ? (chords.trim() ? <ChordSheet text={sheet} /> : <p className="text-sm text-muted">Sem cifra própria nesta versão. Use o link da cifra acima ou cadastre a sua em Editar.</p>) : (

@@ -16,3 +16,4 @@ export * from './DriveCifras';
 export * from './dateBits';
 export * from './access';
 export * from './TeamPanel';
+export * from './PastorPanel';

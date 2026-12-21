@@ -141,11 +141,14 @@ export function lyricsTextToSlides(text: string, linesPerSlide = 4): LyricSlide[
 
 /** Tira os acordes de uma cifra ("acordes acima da letra" ou inline [C]) e deixa só a letra. */
 export function lyricsFromChords(chords: string): string {
+  const TAB = /^\s*[eBGDAEbgdae]\s*[|:][-0-9hpbr\/\\~x|() ]*$/; // e|--3--|  (tablatura)
+  const META = /^\s*(tom|capo|capotraste|afinação|afinacao|intro|solo|riff|dedilhado|tablatura|ritmo|batida|parte \d+)\b.*$/i;
+  const REPEAT = /^\s*\(?\s*(\d+\s*x|x\s*\d+|bis)\s*\)?\s*$/i;
   return chords
     .replace(/\r/g, '')
     .split('\n')
-    .filter((l) => !isChordLine(l) && !/^\s*(tom|capo|intro|solo|riff)\b.*:/i.test(l))
-    .map((l) => l.replace(/\[([A-G][#b]?[^\]\s]*)\]/g, '').replace(/\s{2,}/g, ' ').trimEnd())
+    .filter((l) => !isChordLine(l) && !TAB.test(l) && !META.test(l) && !REPEAT.test(l))
+    .map((l) => l.replace(/\[([A-G][#b]?[^\]\s]*)\]/g, '').replace(/\s{2,}/g, ' ').trim())
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();

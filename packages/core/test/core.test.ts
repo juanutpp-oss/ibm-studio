@@ -271,3 +271,75 @@ describe('ordem dos slides (arranjo)', () => {
     expect(projectionSlides(song).map((s: { label: string }) => s.label)).toEqual(['V1', 'Refrão', 'Refrão']);
   });
 });
+
+describe('transpositor com cifras do Cifra Club (L3)', () => {
+  const sheet = 'Tom: G\n[Intro] G  D/F#  Em  C\nG  D | Em  C | (2x)\n\nG           D/F#\n  Tua graça me alcançou\nA E\n[Refrão]\nC  G/B  Am7  D4  D';
+  it('transpõe rótulo + acordes, Tom:, barras e (2x), sem tocar na letra', () => {
+    const out = transposeChordSheet(sheet, 2, 'A').split('\n');
+    expect(out[0]).toBe('Tom: A');
+    expect(out[1]).toBe('[Intro] A  E/G#  F#m  D');
+    expect(out[2]).toBe('A  E | F#m  D | (2x)');
+    expect(out[4]).toBe('A           E/G#');
+    expect(out[5]).toBe('  Tua graça me alcançou');
+    expect(out[6]).toBe('A E'); // letra "A E", não acorde
+    expect(out[7]).toBe('[Refrão]');
+    expect(out[8]).toBe('D  A/C#  Bm7  E4  E');
+  });
+  it('usa F# (não Gb) ao descer de G', () => {
+    const out = transposeChordSheet(sheet, -1).split('\n');
+    expect(out[0]).toBe('Tom: F#');
+    expect(out[1]).toBe('[Intro] F#  C#/F  D#m  B');
+  });
+});
+
+describe('letra tirada da cifra (L4)', () => {
+  it('não leva acordes, tablatura, rótulos nem "Tom:" para o telão', async () => {
+    const { lyricsFromChords } = await import('../src/songs');
+    const cifra = 'Tom: G\nCapotraste na 2ª casa\n[Intro] G  D/F#  Em  C\ne|--3--2--0--|\nB|--------3--|\n\n[Primeira Parte]\nG           D/F#\n  Tua graça me alcançou\nEm        C\n  E me fez renascer\n(2x)\n\n[Refrão]\nC  G\nSanto, santo';
+    const out = lyricsFromChords(cifra);
+    // [Rótulo] fica: vira o nome do slide (Refrão, Ponte...)
+    expect(out).toBe('[Primeira Parte]\nTua graça me alcançou\nE me fez renascer\n\n[Refrão]\nSanto, santo');
+  });
+});
+
+describe('tom da cifra × tom de execução (L1)', () => {
+  it('detecta o tom escrito e mostra no tom pedido', async () => {
+    const { detectChordsKey, chordsInKey } = await import('../src/music');
+    expect(detectChordsKey('Tom: G\nG D\nletra', 'A')).toBe('G');
+    expect(detectChordsKey('[Intro] Em  C  G  D\nletra', 'A')).toBe('Em');
+    expect(detectChordsKey('Cmaj7  F\nletra', 'D')).toBe('C');
+    expect(detectChordsKey('só letra', 'A')).toBe('A');
+    expect(chordsInKey('G  D/F#\nGraça', 'G', 'A')).toBe('A  E/G#\nGraça');
+  });
+});
+
+describe('relatórios do Painel do Pastor', () => {
+  it('conta músicas, participação e panorama', async () => {
+    const r = await import('../src/reports');
+    const ev = [
+      { id: 'e1', title: 'Culto 1', date_time: '2026-11-01T18:00', duration_min: 90, status: 'done', required_position_ids: ['p1', 'p2'] },
+      { id: 'e2', title: 'Culto 2', date_time: '2026-12-01T18:00', duration_min: 90, status: 'done', required_position_ids: ['p1'] },
+      { id: 'e3', title: 'Culto 3', date_time: '2026-12-27T18:00', duration_min: 90, status: 'published', required_position_ids: ['p1', 'p2'] },
+      { id: 'e4', title: 'Cancelado', date_time: '2026-12-05T18:00', duration_min: 90, status: 'cancelled', required_position_ids: [] },
+    ] as never[];
+    const it = (id: string, event_id: string, song_id: string) => ({ id, event_id, order_index: 0, type: 'song', title: song_id, duration_sec: 0, song_id });
+    const items = [it('i1', 'e1', 's1'), it('i2', 'e2', 's1'), it('i3', 'e2', 's2'), it('i4', 'e3', 's2'), it('i5', 'e4', 's2'), it('i6', 'e2', 's1')] as never[];
+    const songs = [{ id: 's1', title: 'A', artist: 'x' }, { id: 's2', title: 'B', artist: 'y' }] as never[];
+    const rep = r.songReport(ev, items, songs, { to: '2026-12-20T00:00' });
+    expect(rep.map((x) => [x.song_id, x.count])).toEqual([['s1', 2], ['s2', 1]]); // repetido no mesmo culto conta 1; cancelado não conta
+    const h = r.songHistory('s2', ev, items, new Date('2026-12-20T12:00'), 90);
+    expect(h).toEqual({ last: '2026-12-01T18:00', count: 1, next: '2026-12-27T18:00' });
+    const sch = [
+      { id: 'a', event_id: 'e1', user_id: 'u1', position_id: 'p1', status: 'confirmed' },
+      { id: 'b', event_id: 'e3', user_id: 'u1', position_id: 'p1', status: 'declined' },
+      { id: 'c', event_id: 'e3', user_id: 'u2', position_id: 'p2', status: 'pending' },
+    ] as never[];
+    const users = [{ id: 'u1', name: 'Ana' }, { id: 'u2', name: 'Beto' }] as never[];
+    const part = r.participationReport(ev, sch, [], users, {});
+    expect(part[0]).toMatchObject({ name: 'Ana', scheduled: 2, confirmed: 1, declined: 1 });
+    const pan = r.schedulePanorama(ev, sch, [], [{ id: 'p1', ministry_id: 'm', name: 'Bateria' }, { id: 'p2', ministry_id: 'm', name: 'Som' }], '2026-12-20T00:00');
+    expect(pan).toHaveLength(1);
+    expect(pan[0]).toMatchObject({ required: 2, filled: 1, pending: 1, declined: 1 });
+    expect(pan[0].missing.map((p) => p.name)).toEqual(['Bateria']);
+  });
+});
