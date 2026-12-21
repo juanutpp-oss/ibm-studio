@@ -1,3 +1,4 @@
+-- ATENÇÃO: NÃO rode este arquivo depois do 0008. O 0008 já inclui esta correção, e rodar o 0007 de novo voltaria o invite_code() para a regra antiga (sem o Pastor e sem líderes por área).
 -- Correção de segurança do 0006: sem login, invite_code() devolvia o código do dia.
 -- Causa 1: my_role() é NULL para quem não entrou, e "NULL not in (...)" não dispara o erro.
 -- Causa 2: o Supabase dá EXECUTE ao papel anon por padrão; "revoke ... from public" não tira isso.
