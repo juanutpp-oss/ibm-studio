@@ -41,7 +41,7 @@ supabase functions deploy telegram --no-verify-jwt --project-ref sycovumxafleazg
 Para gerar o `TELEGRAM_WEBHOOK_SECRET` sem que ele passe por chat, rode no **SQL Editor** do Supabase e copie o resultado:
 
 ```sql
-select encode(gen_random_bytes(24), 'hex');
+select replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
 ```
 
 Em *Edge Functions › Secrets* (ou `supabase secrets set ...`), crie:
