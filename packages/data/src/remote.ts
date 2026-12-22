@@ -25,6 +25,8 @@ export interface RemoteChange {
 export interface Remote {
   readonly kind: string;
   upsert(table: TableName, row: Record<string, unknown>): Promise<void>;
+  /** Várias linhas de uma vez (importações grandes). */
+  upsertMany?(table: TableName, rows: Record<string, unknown>[]): Promise<void>;
   remove(table: TableName, id: string): Promise<void>;
   pullAll(): Promise<Partial<Record<TableName, Record<string, unknown>[]>>>;
   subscribe(onChange: (c: RemoteChange) => void): () => void;

@@ -477,3 +477,49 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
   - transmitir para dois destinos ao mesmo tempo;
   - reconectar sozinho se a internet cair;
   - áudio de vídeos/da tela entrando no mixer.
+
+---
+
+## v0.19.0 — Importação do backup do Holyrics (.hbac) da igreja (22/12/2026)
+
+Testado com o backup real da igreja: 12 GB, 827 arquivos, ZIP64, CRC de todos os arquivos conferido. **O arquivo não está no repositório:** é grande e é da igreja.
+
+**O que o backup tem e o que entra**
+
+| Conteúdo | Quantidade | Entra no IBM Studio? |
+|---|---|---|
+| Fundos dos temas (vídeos/imagens + miniaturas) | 98 (233 MB) | ✅ Biblioteca deste computador (Projeção › Mídias e Temas) |
+| Imagens da igreja (`files/media/image`) | 105 (33 MB) | ✅ Biblioteca (Mostrar / Fundo / Roteiro) |
+| Vídeos da igreja (`files/media/video`) | 73 (10,1 GB) | ✅ O usuário escolhe quais; o espaço é conferido antes |
+| PDFs (`files/media/file`) | 4 | ✅ Viram slides (48, 11, 9 e 33 páginas) |
+| **Músicas** (`database.db`) | **1584** | 🟡 **Criptografadas pelo Holyrics.** Entram pelo `.json` que o próprio Holyrics exporta (script "Copiar script de exportação" na tela de importação). Não quebramos a proteção. |
+| **Temas** (`themes.hly`) | — | 🟡 Criptografados. Vêm no mesmo `.json`, já ligados aos fundos do .hbac |
+| Apresentações PowerPoint | 93 .pptx + 1 .pps | ❌ O app ainda não abre .pptx. Por enquanto: salvar como PDF no PowerPoint e importar |
+| Áudios | 4 | ❌ Ainda sem player de áudio na Projeção |
+| Bíblias `.bib`, `ffmpeg.exe`, plugin `.tmp`/`.jar`, backups internos | — | Nunca: direitos autorais e executáveis. Não são extraídos |
+
+**Feito**
+- ✅ `packages/core/src/holyrics.ts`:
+  - classifica o .hbac e confere os magic bytes;
+  - converte o JSON oficial (Lyrics/Theme) em Song/ProjectionTheme;
+  - traz o script de exportação. São 4 testes.
+- ✅ `apps/desktop/src/lib/zipStream.ts`: lê ZIP gigante **aos pedaços** (`File.slice` + `DecompressionStream`) e suporta ZIP64. O índice de 12 GB é lido em cerca de 90 ms.
+- ✅ Biblioteca de mídia local em IndexedDB (`mediaLibrary.ts`):
+  - refs `media:video:id`;
+  - o telão, o retorno e o tema tocam vídeo de fundo;
+  - os arquivos enviados em "Imagens / vídeos" agora também ficam guardados.
+- ✅ Tela de importação:
+  - checkboxes por grupo e por vídeo, total escolhido, aviso do que fica de fora;
+  - passo a passo para exportar as músicas do Holyrics.
+- ✅ Escala (1584 músicas):
+  - gravação em lote (`upsertMany`): 26 s → 0,4 s;
+  - envio à nuvem em blocos de 200;
+  - leitura da nuvem paginada (o Supabase devolve no máximo 1000 linhas por consulta);
+  - armazenamento local compactado acima de 1 MB e gravação agrupada (400 ms);
+  - listas desenham 150 músicas por vez ("Mostrar mais").
+
+**Falta / a validar**
+- 🟡 Rodar o script de exportação num Holyrics real. Não há Holyrics aqui: o nome do menu de JavaScript e se `GetSongs` traz os slides **não foram confirmados**.
+- 🟡 Importar os 10 GB de vídeos no PC da igreja: depende do espaço livre e da cota do WebView2 (não confirmada). O app avisa antes se não couber.
+- 🟡 A biblioteca de mídia fica **só no computador onde foi importada**. Temas sincronizados apontando para `media:` aparecem pretos em outro PC até importar lá também.
+- ❌ Abrir .pptx (converter em slides) e tocar áudio na Projeção.

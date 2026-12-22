@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { MediaLibraryGrid } from './MediaLibraryGrid';
+import { mediaRef } from './mediaLibrary';
 import { Copy, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { SEED_THEMES, uid, type ProjectionTheme, type ThemeStyle } from '@ibm/core';
 import { useStudio } from '@ibm/data';
@@ -264,7 +266,10 @@ function ThemeEditor({ theme, onClose }: { theme: ProjectionTheme; onClose: () =
                   {t.bg_media_url && <Button size="sm" variant="ghost" onClick={() => set({ bg_media_url: undefined })}><X size={13} /> Tirar</Button>}
                 </div>
               </Field>
-              {t.bg_media_url && <Slider label="Escurecer imagem" value={Math.round((st.bg_dim ?? 0) * 100)} min={0} max={80} onChange={(v) => setS({ bg_dim: v / 100 })} format={(v) => `${v}%`} />}
+              <Field label="Ou um fundo deste computador (vídeo ou imagem)">
+                <MediaLibraryGrid selected={t.bg_media_url} onPick={(m) => set({ bg_media_url: mediaRef(m) })} />
+              </Field>
+              {t.bg_media_url && <Slider label="Escurecer fundo" value={Math.round((st.bg_dim ?? 0) * 100)} min={0} max={80} onChange={(v) => setS({ bg_dim: v / 100 })} format={(v) => `${v}%`} />}
             </div>
           )}
         </div>

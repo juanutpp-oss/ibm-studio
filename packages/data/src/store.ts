@@ -1,5 +1,6 @@
 import { createStore } from 'zustand/vanilla';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
 import {
   type AppNotification, type AudioConsoleProfile, type AvailabilityStatus, type ChurchEvent, type DmxFixture, type DmxScene,
   type EventAvailability, type EventSchedule, type ID, type Ministry, type PhotoPreset, type Position, type ProjectionTheme,
@@ -82,6 +83,8 @@ export interface StudioActions {
   moveServiceItem(eventId: ID, from: number, to: number): void;
   // Coleções genéricas
   upsert<K extends CollectionKey>(key: K, row: StudioData[K][number]): void;
+  /** Muitas linhas de uma vez (ex.: importar 1500 músicas): uma só gravação local e envio em blocos. */
+  upsertMany<K extends CollectionKey>(key: K, rows: StudioData[K][number][]): void;
   remove(key: CollectionKey, id: ID): void;
   // Notificações
   notify(title: string, body: string, eventId?: ID): void;
@@ -134,17 +137,52 @@ let flushing = false;
 
 /** localStorage que não derruba o app quando enche (capas/fundos grandes): avisa uma vez e segue. */
 let quotaWarned = false;
-const safeLocalStorage = {
-  getItem: (k: string) => localStorage.getItem(k),
-  removeItem: (k: string) => localStorage.removeItem(k),
-  setItem: (k: string, v: string) => {
-    try { localStorage.setItem(k, v); quotaWarned = false; } catch (e) {
-      console.warn('[IBM Studio] armazenamento local cheio', e);
-      if (!quotaWarned && typeof window !== 'undefined') {
-        quotaWarned = true;
-        window.dispatchEvent(new CustomEvent('ibm-storage-full'));
-      }
+// Armazenamento local: o navegador dá ~5 MB (pode variar). Com repertórios grandes (ex.: 1500 músicas do Holyrics),
+// o texto é compactado (deflate) quando passa de 1 MB, e a gravação é agrupada (a cada 400 ms, e ao fechar).
+const Z = '\u0001z:';
+function packZ(v: string): string {
+  const b = deflateSync(strToU8(v), { level: 6 });
+  let bin = '';
+  for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return Z + btoa(bin);
+}
+function unpackZ(v: string): string {
+  const bin = atob(v.slice(Z.length));
+  const b = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+  return strFromU8(inflateSync(b));
+}
+const pendingWrites = new Map<string, string>();
+let writeTimer: ReturnType<typeof setTimeout> | null = null;
+function writeNow(k: string, v: string) {
+  try { localStorage.setItem(k, v.length > 1_000_000 ? packZ(v) : v); quotaWarned = false; } catch (e) {
+    console.warn('[IBM Studio] armazenamento local cheio', e);
+    if (!quotaWarned && typeof window !== 'undefined') {
+      quotaWarned = true;
+      window.dispatchEvent(new CustomEvent('ibm-storage-full'));
     }
+  }
+}
+function flushWrites() {
+  if (writeTimer) { clearTimeout(writeTimer); writeTimer = null; }
+  for (const [k, v] of pendingWrites) writeNow(k, v);
+  pendingWrites.clear();
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushWrites);
+  window.addEventListener('beforeunload', flushWrites);
+  document.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'hidden') flushWrites(); });
+}
+const safeLocalStorage = {
+  getItem: (k: string) => {
+    const v = pendingWrites.get(k) ?? localStorage.getItem(k);
+    if (v?.startsWith(Z)) { try { return unpackZ(v); } catch { return null; } }
+    return v;
+  },
+  removeItem: (k: string) => { pendingWrites.delete(k); localStorage.removeItem(k); },
+  setItem: (k: string, v: string) => {
+    pendingWrites.set(k, v);
+    writeTimer ??= setTimeout(flushWrites, 400);
   },
 };
 
@@ -165,6 +203,11 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
         function enqueue(entry: OutboxEntry) {
           const k = rowKey(entry);
           set((s) => ({ online: remote ? false : s.online, outbox: [...s.outbox.filter((e) => rowKey(e) !== k), entry].slice(-2000) }));
+        }
+        /** Várias entradas na fila numa só gravação. */
+        function enqueueMany(entries: OutboxEntry[]) {
+          const keys = new Set(entries.map(rowKey));
+          set((s) => ({ online: remote ? false : s.online, outbox: [...s.outbox.filter((e) => !keys.has(rowKey(e))), ...entries].slice(-2000) }));
         }
         function push(op: 'upsert' | 'delete', key: CollectionKey, row?: Record<string, unknown>, rowId?: ID) {
           const table = TABLE_OF[key];
@@ -310,6 +353,27 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
           },
 
           upsert: (key, row) => save(key, row),
+          upsertMany(key, rows) {
+            if (!rows.length) return;
+            const byId = new Map((rows as { id: ID }[]).map((r) => [r.id, r]));
+            set((s) => {
+              const list = s[key] as { id: ID }[];
+              const next = list.map((x) => byId.get(x.id) ?? x);
+              const known = new Set(list.map((x) => x.id));
+              for (const r of byId.values()) if (!known.has(r.id)) next.push(r);
+              return { [key]: next } as Partial<StudioState>;
+            });
+            if (key === 'notifications') return;
+            const table = TABLE_OF[key];
+            const list = [...byId.values()] as unknown as Record<string, unknown>[];
+            const queue = () => enqueueMany(list.map((r) => ({ id: uid('ob'), op: 'upsert' as const, table, row: r, at: Date.now() })));
+            if (!remote) { queue(); return; }
+            if (!remote.upsertMany) { list.forEach((r) => push('upsert', key, r)); return; }
+            remote.upsertMany(table, list).then(() => set({ online: true, lastSyncAt: Date.now() })).catch((err) => {
+              if (isPermanentError(err)) { reportPermanent(err); return; }
+              queue();
+            });
+          },
           remove: (key, id) => drop(key, id),
 
           notify(title, body, eventId) {

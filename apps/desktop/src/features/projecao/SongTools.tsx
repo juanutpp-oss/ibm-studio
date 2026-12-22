@@ -119,6 +119,7 @@ function SongSearch({ selectedId, onPick, onAdd }: { selectedId?: string; onPick
   const [err, setErr] = useState('');
   const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const local = songs.filter((x) => norm(`${x.title} ${x.artist}`).includes(norm(q)));
+  const [limit, setLimit] = useState(150); // repertórios grandes: desenha aos poucos
 
   async function searchDeezer() {
     if (!q.trim()) return;
@@ -148,7 +149,7 @@ function SongSearch({ selectedId, onPick, onAdd }: { selectedId?: string; onPick
         <Button type="submit" title="Buscar também no Deezer" disabled={!q.trim() || busy === 'deezer'}>{busy === 'deezer' ? <Loader2 size={14} className="animate-spin" /> : 'Deezer'}</Button>
       </form>
       <SectionTitle>Repertório ({local.length})</SectionTitle>
-      {local.map((x) => {
+      {local.slice(0, limit).map((x) => {
         const n = x.lyrics_slides.length;
         return (
           <div key={x.id} onContextMenu={(e) => menu.open(e, [
@@ -166,6 +167,7 @@ function SongSearch({ selectedId, onPick, onAdd }: { selectedId?: string; onPick
           </div>
         );
       })}
+      {local.length > limit && <button onClick={() => setLimit((n) => n + 300)} className="w-full rounded-lg border border-dashed border-line py-2 text-xs text-muted hover:text-fg">Mostrar mais ({local.length - limit}) — ou busque acima</button>}
       {editing && songs.find((x) => x.id === editing) && <SongForm song={songs.find((x) => x.id === editing)!} onClose={() => setEditing(null)} />}
       {menu.node}
       {q.trim() && hits === null && <p className="px-1 py-2 text-[11px] text-muted">Não achou? Aperte <b>Enter</b> para buscar no Deezer.</p>}

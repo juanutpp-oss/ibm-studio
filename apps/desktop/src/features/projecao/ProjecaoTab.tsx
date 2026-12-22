@@ -10,6 +10,8 @@ import { editSongSlides, itemsOfEvent, studioStore, upcomingEvents, useStudio } 
 import { Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON, todayISO, useAccess, useContextMenu } from '@ibm/ui';
 import { SlideEditDialog } from './SlideEdit';
 import { Stage } from './Stage';
+import { LibraryMediaList, MediaLibraryGrid } from './MediaLibraryGrid';
+import { mediaRef, parseMediaRef, saveMedia } from './mediaLibrary';
 import { BUILTIN_BACKGROUNDS, helloBus, useProjection, type BackgroundLayer, type MediaLayer, type TextLayer } from './state';
 import { listMonitors, openOutputWindow } from '../../lib/platform';
 import { useSticky } from '../../lib/sticky';
@@ -283,12 +285,12 @@ export function ProjecaoTab() {
   };
   const onFiles = (files: FileList | null) => {
     if (!files) return;
-    const added: MediaLayer[] = [];
     for (const f of Array.from(files)) {
       const kind = f.type.startsWith('video') ? 'video' : f.type.startsWith('image') ? 'image' : null;
-      if (kind) added.push({ kind, url: URL.createObjectURL(f), name: f.name, withAudio: kind === 'video' });
+      if (!kind) continue;
+      // guarda neste computador: continua disponível depois de fechar o app
+      void saveMedia({ id: `up_${f.name.replace(/[^\w.-]+/g, '_')}_${f.size}`, name: f.name.replace(/\.[^.]+$/, ''), kind, mime: f.type, blob: f, group: 'midia', size: f.size, source: 'upload', createdAt: Date.now() }).catch(() => setMedia((m) => [...m, { kind, url: URL.createObjectURL(f), name: f.name, withAudio: kind === 'video' }]));
     }
-    setMedia((m) => [...m, ...added]);
   };
 
   // ---- Roteiro do culto: adicionar na hora (música, leitura, mensagem, aviso, mídia) ----
@@ -447,7 +449,11 @@ export function ProjecaoTab() {
             {source && slides.length === 0 && !sourceSongId && <p className="col-span-full p-6 text-center text-sm text-muted">Nada para projetar neste item (verifique a referência ou a letra cadastrada).</p>}
             {sourceItem?.type === 'media' && !sourceItem.media_url?.startsWith('pdf:') && (
               <Card className="col-span-full flex items-center gap-3 p-3 text-sm">
-                <Film size={18} className="text-muted" /> Item de mídia: importe o vídeo em <b>Mídias</b> e clique em “Mostrar”. {autoDim && <Badge tone="warn">A luz do palco reduz 70% ao exibir vídeo</Badge>}
+                <Film size={18} className="text-muted" />
+                {parseMediaRef(sourceItem.media_url)
+                  ? <><span className="flex-1">{sourceItem.title}</span><Button size="sm" variant="primary" onClick={() => showMedia({ kind: parseMediaRef(sourceItem.media_url)!.kind, url: sourceItem.media_url!, name: sourceItem.title, withAudio: true })}>Mostrar no telão</Button></>
+                  : <>Item de mídia: importe o vídeo em <b>Mídias</b> e clique em “Mostrar”.</>}
+                {autoDim && <Badge tone="warn">A luz do palco reduz 70% ao exibir vídeo</Badge>}
               </Card>
             )}
           </div>
@@ -505,6 +511,10 @@ export function ProjecaoTab() {
                   </div>
                 ))}
                 {media.length === 0 && <p className="px-1 text-[11px] text-muted">Vídeos de avisos, slides da pregação (imagens) ou loops de fundo.</p>}
+                <SectionTitle>Vídeos e imagens deste computador</SectionTitle>
+                <LibraryMediaList onShow={showMedia} onBg={(m) => setBg({ kind: m.kind, value: mediaRef(m), name: m.name })} onRoteiro={(m) => addToRoteiro({ type: 'media', title: m.name, media_url: mediaRef(m), duration_sec: 120 })} />
+                <SectionTitle>Fundos deste computador</SectionTitle>
+                <MediaLibraryGrid group="fundo" allowDelete selected={proj.background?.value} onPick={(m) => setBg({ kind: m.kind, value: mediaRef(m), name: m.name })} />
                 <SectionTitle>Fundos</SectionTitle>
                 <div className="grid grid-cols-3 gap-1.5">
                   {BUILTIN_BACKGROUNDS.map((b) => (

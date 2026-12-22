@@ -23,7 +23,10 @@ function fakeClient(opts: { session?: { user: { email: string } } | null; profil
     },
     rpc: async (fn: string) => (fn === 'claim_profile' && ++calls.claim, await new Promise((r) => setTimeout(r, 5)), fn === 'claim_profile' ? { data: opts.profileId ?? null, error: null } : { data: null, error: { message: 'rpc?' } }),
     from: (table: string) => ({
-      select: async () => ({ data: opts.rows?.[table] ?? [], error: null }),
+      select: () => {
+        const res = { data: opts.rows?.[table] ?? [], error: null };
+        return Object.assign(Promise.resolve(res), { range: async () => res });
+      },
       upsert: async () => { upserts.push(table); return { error: null }; },
       delete: () => ({ eq: async () => ({ error: null }) }),
     }),

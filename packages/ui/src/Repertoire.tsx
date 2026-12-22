@@ -45,6 +45,7 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
 }) {
   const songs = useStudio((s) => s.songs);
   const [q, setQ] = useState('');
+  const [limit, setLimit] = useState(150); // desenha aos poucos (repertórios grandes, ex.: 1500 músicas)
   const [tab, setTab] = useState<Tab>('musicas');
   const [filter, setFilter] = useState<{ kind: 'folder' | 'artist'; value: string } | null>(null);
   const [adding, setAdding] = useState(false);
@@ -105,7 +106,7 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
       )}
 
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
-        {tab === 'musicas' && visible.map((s) => {
+        {tab === 'musicas' && visible.slice(0, limit).map((s) => {
           const vs = songVersions(s);
           const tags = [...new Set(vs.flatMap((v) => v.tags))];
           return (
@@ -130,6 +131,9 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
             </div>
           );
         })}
+        {tab === 'musicas' && visible.length > limit && (
+          <button onClick={() => setLimit((n) => n + 300)} className="w-full rounded-xl border border-dashed border-line py-2 text-xs text-muted hover:text-fg">Mostrar mais ({visible.length - limit} restantes) — ou use a busca</button>
+        )}
         {tab === 'musicas' && !visible.length && (
           <p className="py-8 text-center text-sm text-muted">{songs.length ? 'Nenhuma música encontrada.' : 'O repertório está vazio.'}{writable && ' Toque em "+ Música" para adicionar.'}</p>
         )}

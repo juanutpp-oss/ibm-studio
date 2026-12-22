@@ -3,6 +3,7 @@ import { formatDuration, type ProjectionTheme, type ThemeStyle } from '@ibm/core
 import { LogoMark } from '@ibm/ui';
 import type { ProjectionState } from './state';
 import { ensureGoogleFont } from '../../lib/googleFonts';
+import { parseMediaRef, useResolvedMedia } from './mediaLibrary';
 
 export type StageKind = 'main' | 'stage' | 'lower';
 
@@ -58,24 +59,31 @@ function MainOutput({ state, theme: themeProp, silent }: { state: ProjectionStat
   const align = st.text_align ?? 'center';
   const m = st.margin ?? { top: 80, right: 140, bottom: 80, left: 140 };
   useEffect(() => { if (st.google_font) void ensureGoogleFont(st.google_font); }, [st.google_font]);
+  // Fundos da biblioteca deste computador ("media:video:..."): vira blob: na hora.
+  const bgUrl = useResolvedMedia(bg && (bg.kind === 'image' || bg.kind === 'video') ? bg.value : undefined);
+  const themeUrl = useResolvedMedia(theme?.bg_media_url);
+  const mediaUrlR = useResolvedMedia(state.media?.url);
+  const themeIsVideo = parseMediaRef(theme?.bg_media_url)?.kind === 'video' || /^data:video|\.(mp4|webm|mov)(\?|$)/i.test(theme?.bg_media_url ?? '');
   const vertical = theme?.alignment === 'top' ? 'flex-start' : theme?.alignment === 'bottom' ? 'flex-end' : 'center';
   const themeBg = !bg && theme && (theme.bg_media_url || (theme.bg_color && theme.bg_color !== 'transparent'));
   return (
     <div style={{ ...fill, fontFamily: font, color: theme?.text_color ?? '#fff' }}>
       {/* Camada 1 — Fundo (manual; senão, o do tema) */}
       {bg && (bg.kind === 'video'
-        ? <video src={bg.value} autoPlay loop muted playsInline style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} />
+        ? (bgUrl ? <video key={bgUrl} src={bgUrl} autoPlay loop muted playsInline style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} /> : null)
         : bg.kind === 'image'
-          ? <img src={bg.value} style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} />
+          ? (bgUrl ? <img src={bgUrl} style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} /> : null)
           : <div style={{ ...fill, background: bg.value }} />)}
       {themeBg && (theme!.bg_media_url
-        ? <img src={theme!.bg_media_url} style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} />
+        ? (themeUrl ? (themeIsVideo
+          ? <video key={themeUrl} src={themeUrl} autoPlay loop muted playsInline style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} />
+          : <img src={themeUrl} style={{ ...fill, width: '100%', height: '100%', objectFit: 'cover' }} />) : <div style={{ ...fill, background: '#000' }} />)
         : <div style={{ ...fill, background: theme!.bg_color }} />)}
       {(bg?.kind === 'image' || bg?.kind === 'video' || theme?.bg_media_url) && !!st.bg_dim && <div style={{ ...fill, background: `rgba(0,0,0,${st.bg_dim})` }} />}
       {/* Camada 2 — Mídia */}
-      {state.media && (state.media.kind === 'video'
-        ? <video key={state.media.url} src={state.media.url} autoPlay playsInline muted={silent || !state.media.withAudio} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />
-        : <img src={state.media.url} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />)}
+      {state.media && mediaUrlR && (state.media.kind === 'video'
+        ? <video key={mediaUrlR} src={mediaUrlR} autoPlay playsInline muted={silent || !state.media.withAudio} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />
+        : <img src={mediaUrlR} style={{ ...fill, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />)}
       {/* Camada 3 — Texto */}
       {state.text && (
         <div style={{ ...fill, display: 'flex', alignItems: vertical, justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center', padding: `${m.top}px ${m.right}px ${m.bottom}px ${m.left}px` }}>

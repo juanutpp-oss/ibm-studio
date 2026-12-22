@@ -21,6 +21,8 @@ function stripMissing(table: string, row: Record<string, unknown>): Record<strin
   return out;
 }
 
+const PAGE = 1000;
+
 export function createSupabaseClient(opts: SupabaseRemoteOptions): SupabaseClient {
   return createClient(opts.url, opts.anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
 }
@@ -46,6 +48,20 @@ export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemot
       }
       throw new Error(`Muitas colunas ausentes em ${table}: rode os SQLs mais recentes no Supabase.`);
     },
+    async upsertMany(table, rows) {
+      // em blocos de 200 linhas (um envio por bloco, em vez de um por linha)
+      for (let i = 0; i < rows.length; i += 200) {
+        let chunk = rows.slice(i, i + 200).map((r) => stripMissing(table, r));
+        for (let tries = 0; ; tries++) {
+          const { error } = await client.from(table).upsert(chunk);
+          if (!error) break;
+          const col = /Could not find the '([^']+)' column/i.exec(error.message ?? '')?.[1];
+          if (!col || tries >= 6) throw error;
+          missingCols.add(`${table}.${col}`);
+          chunk = chunk.map((r) => stripMissing(table, r));
+        }
+      }
+    },
     async remove(table, id) {
       const { error } = await client.from(table).delete().eq('id', id);
       if (error) throw error;
@@ -54,8 +70,15 @@ export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemot
       const out: Partial<Record<TableName, Record<string, unknown>[]>> = {};
       await Promise.all(
         SYNC_TABLES.map(async (t) => {
-          const { data, error } = await client.from(t).select('*');
-          if (!error && data) out[t] = data as Record<string, unknown>[];
+          // O Supabase devolve no máximo 1000 linhas por consulta: busca em páginas (ex.: 1500+ músicas do Holyrics).
+          const all: Record<string, unknown>[] = [];
+          for (let from = 0; ; from += PAGE) {
+            const { data, error } = await client.from(t).select('*').range(from, from + PAGE - 1);
+            if (error || !data) return; // falhou no meio: não troca a lista local por uma parcial
+            all.push(...(data as Record<string, unknown>[]));
+            if (data.length < PAGE) break;
+          }
+          out[t] = all;
         }),
       );
       return out;
