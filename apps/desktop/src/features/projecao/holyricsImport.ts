@@ -134,7 +134,7 @@ export function applyHolyricsImport(p: JsonPreview, opts: { replace?: boolean } 
   for (const s of p.songs) {
     const same = st.songs.find((x) => x.id === s.id || isSameSong(x, s));
     if (same && !opts.replace) continue;
-    songs.push(same ? { ...same, ...s, id: same.id, cover_url: same.cover_url, versions: undefined } : s);
+    songs.push(same ? { ...same, ...s, id: same.id, cover_url: same.cover_url, versions: [] } : s);
   }
   st.upsertMany('songs', songs);
   st.upsertMany('themes', p.themes);

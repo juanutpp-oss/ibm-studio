@@ -158,7 +158,7 @@ export function songFromHolyrics(h: HolyricsSong): Song {
     lyrics_slides: slides.filter((s) => s.text),
     arrangement,
     chords_text: '',
-    notes: clip([h.note, h.copyright && `© ${h.copyright}`].filter(Boolean).join(' · '), 150) || undefined,
+    notes: clip([h.note, h.copyright && `© ${h.copyright}`].filter(Boolean).join(' · '), 150),
     folder: clip(h.groups?.[0]?.name, 60) || undefined,
     youtube_url: yt,
     spotify_url: sp,

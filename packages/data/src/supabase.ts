@@ -53,7 +53,8 @@ export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemot
       for (let i = 0; i < rows.length; i += 200) {
         let chunk = rows.slice(i, i + 200).map((r) => stripMissing(table, r));
         for (let tries = 0; ; tries++) {
-          const { error } = await client.from(table).upsert(chunk);
+          // defaultToNull: false → coluna ausente numa linha usa o padrão do banco (ex.: notes ''), não null
+          const { error } = await client.from(table).upsert(chunk, { defaultToNull: false });
           if (!error) break;
           const col = /Could not find the '([^']+)' column/i.exec(error.message ?? '')?.[1];
           if (!col || tries >= 6) throw error;
