@@ -1,3 +1,4 @@
+import { ServiceCheckButton } from './ServiceCheck';
 import { shortcutOk } from '../../lib/shortcuts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -329,6 +330,7 @@ export function ProjecaoTab() {
               <div className="text-sm font-bold">Roteiro do culto</div>
               <div className="truncate text-[11px] text-muted">{currentEvent ? `${currentEvent.title} · ${items.length} itens` : 'Nenhum culto escolhido'}</div>
             </div>
+            <ServiceCheckButton eventId={eventId} />
           </div>
           <div className="flex-1 overflow-y-auto px-2 pb-2">
             {items.map((it, idx) => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowLeft, ArrowRight, Camera, Check, Crown, Eye, EyeOff, KeyRound, Lightbulb, Loader2, LogOut, Mail, MailCheck, Music, Phone, RefreshCw, ShieldAlert, SlidersVertical, Sparkles, Ticket, User, Users,
+  ArrowLeft, ArrowRight, Baby, Camera, Check, Crown, Eye, EyeOff, KeyRound, Lightbulb, Loader2, LogOut, Mail, MailCheck, Music, Phone, RefreshCw, ShieldAlert, SlidersVertical, Sparkles, Ticket, User, Users,
 } from 'lucide-react';
 import { authActions, checkInviteCode, fetchPublicPositions, useAuth, type JoinData, type PublicPosition } from '@ibm/data';
 import { cn } from './cn';
@@ -53,9 +53,10 @@ const AREA_META: Record<string, { label: string; desc: string; icon: typeof Musi
   min_midia: { label: 'Mídia', desc: 'Projeção (data show), transmissão e fotografia', icon: Camera },
   min_som: { label: 'Sonoplastia', desc: 'Mesa de som', icon: SlidersVertical },
   min_luz: { label: 'Iluminação', desc: 'Luzes do palco', icon: Lightbulb },
+  min_infantil: { label: 'Ministério Infantil', desc: 'Professores e auxiliares das crianças', icon: Baby },
 };
 const areaLabel = (id: string, fallback: string) => AREA_META[id]?.label ?? fallback;
-const AREA_ORDER = ['min_louvor', 'min_midia', 'min_som', 'min_luz'];
+const AREA_ORDER = ['min_louvor', 'min_midia', 'min_som', 'min_luz', 'min_infantil'];
 
 function usePublicPositions() {
   const [positions, setPositions] = useState<PublicPosition[] | null>(null);

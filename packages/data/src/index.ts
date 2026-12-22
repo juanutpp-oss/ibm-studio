@@ -11,3 +11,5 @@ export * from './chat';
 export * from './voice';
 export * from './integrations';
 export * from './songSlides';
+export * from './liveService';
+export * from './liveVideo';

@@ -51,6 +51,8 @@ export interface StudioData {
   scenes: DmxScene[];
   audioProfiles: AudioConsoleProfile[];
   notifications: AppNotification[];
+  /** Notificações apagadas (não voltam na próxima sincronização). */
+  dismissedNotifs: ID[];
   settings: Settings;
   currentUserId: ID;
   activeEventId: ID | null;
@@ -89,6 +91,10 @@ export interface StudioActions {
   // Notificações
   notify(title: string, body: string, eventId?: ID): void;
   markAllRead(): void;
+  /** Apaga uma notificação (também na nuvem, se veio de lá). */
+  removeNotification(id: ID): void;
+  /** Apaga todas. */
+  clearNotifications(): void;
   // Configurações / ao vivo
   updateSettings<S extends keyof Settings>(section: S, patch: Partial<Settings[S]>): void;
   setLive(patch: Partial<LiveState>): void;
@@ -108,6 +114,7 @@ export function initialData(): StudioData {
     users: SEED_USERS, ministries: SEED_MINISTRIES, positions: SEED_POSITIONS, events: SEED_EVENTS,
     availabilities: SEED_AVAILABILITIES, schedules: SEED_SCHEDULES, serviceItems: SEED_SERVICE_ITEMS, songs: SEED_SONGS,
     themes: SEED_THEMES, presets: SEED_PRESETS, fixtures: SEED_FIXTURES, scenes: SEED_SCENES, audioProfiles: SEED_AUDIO_PROFILES,
+    dismissedNotifs: [],
     notifications: [
       { id: 'n_seed', title: 'Bem-vindo ao IBM Studio', body: 'Modo demonstração: os dados ficam salvos neste navegador.', created_at: new Date().toISOString(), read: false },
     ],
@@ -136,6 +143,9 @@ let unsubscribeRemote: (() => void) | null = null;
 let flushing = false;
 
 /** localStorage que não derruba o app quando enche (capas/fundos grandes): avisa uma vez e segue. */
+/** Notificação gravada na nuvem (gatilhos do banco) — as locais não têm user_id. */
+const isCloudNotif = (n: AppNotification) => !!(n as { user_id?: unknown }).user_id;
+
 let quotaWarned = false;
 // Armazenamento local: o navegador dá ~5 MB (pode variar). Com repertórios grandes (ex.: 1500 músicas do Holyrics),
 // o texto é compactado (deflate) quando passa de 1 MB, e a gravação é agrupada (a cada 400 ms, e ao fechar).
@@ -381,7 +391,22 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
             set((s) => ({ notifications: [n, ...s.notifications].slice(0, 200) }));
             notificationListeners.forEach((l) => l(n));
           },
-          markAllRead: () => set((s) => ({ notifications: s.notifications.map((n) => ({ ...n, read: true })) })),
+          markAllRead() {
+            const unread = get().notifications.filter((n) => !n.read);
+            set((s) => ({ notifications: s.notifications.map((n) => ({ ...n, read: true })) }));
+            // As que vieram da nuvem (têm user_id) também ficam lidas lá; senão voltariam a cada sincronização.
+            for (const n of unread) if (isCloudNotif(n)) remote?.upsert('notifications', { ...(n as unknown as Record<string, unknown>), read: true }).catch(() => {});
+          },
+          removeNotification(id) {
+            const n = get().notifications.find((x) => x.id === id);
+            set((s) => ({ notifications: s.notifications.filter((x) => x.id !== id), dismissedNotifs: [...s.dismissedNotifs, id].slice(-500) }));
+            if (n && isCloudNotif(n)) remote?.remove('notifications', id).catch(() => {});
+          },
+          clearNotifications() {
+            const all = get().notifications;
+            set((s) => ({ notifications: [], dismissedNotifs: [...s.dismissedNotifs, ...all.map((n) => n.id)].slice(-500) }));
+            for (const n of all) if (isCloudNotif(n)) remote?.remove('notifications', n.id).catch(() => {});
+          },
 
           updateSettings(section, patch) {
             set((s) => ({ settings: { ...s.settings, [section]: { ...s.settings[section], ...patch } } }));
@@ -399,6 +424,15 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
               const patch: Partial<StudioData> = {};
               for (const [table, rows] of Object.entries(data) as [TableName, Record<string, unknown>[]][]) {
                 if (Array.isArray(rows) && KEY_OF[table]) (patch as Record<string, unknown>)[KEY_OF[table]] = rows;
+              }
+              // Notificações: junta as da nuvem com as locais, sem ressuscitar as apagadas e sem desfazer "lida".
+              if (patch.notifications) {
+                const cur = get().notifications, gone = new Set(get().dismissedNotifs);
+                const readLocal = new Set(cur.filter((n) => n.read).map((n) => n.id));
+                const cloud = (patch.notifications as AppNotification[]).filter((n) => !gone.has(n.id)).map((n) => (readLocal.has(n.id) ? { ...n, read: true } : n));
+                const ids = new Set(cloud.map((n) => n.id));
+                patch.notifications = [...cloud, ...cur.filter((n) => !isCloudNotif(n) && !ids.has(n.id))]
+                  .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 200);
               }
               set({ ...patch, online: true, lastSyncAt: Date.now() });
             } catch {
@@ -436,6 +470,7 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
             if (!c.row) return;
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const row = c.row as any;
+            if (key === 'notifications' && get().dismissedNotifs.includes(String(row.id))) return;
             if (key === 'availabilities') {
               const a = row as EventAvailability;
               const prev = get().availabilities.find((x) => x.id === a.id);
@@ -454,7 +489,7 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
             if (get().mode === 'cloud') return;
             set({
               mode: 'cloud', outbox: [], users: [], events: [], availabilities: [], schedules: [], serviceItems: [], songs: [],
-              presets: [], fixtures: [], scenes: [], audioProfiles: [], notifications: [], activeEventId: null, currentUserId: '',
+              presets: [], fixtures: [], scenes: [], audioProfiles: [], notifications: [], dismissedNotifs: [], activeEventId: null, currentUserId: '',
               live: { eventId: null, itemIndex: 0, itemStartedAt: null, serviceStartedAt: null },
             });
           },

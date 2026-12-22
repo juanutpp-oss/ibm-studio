@@ -20,3 +20,4 @@ export * from './PastorPanel';
 export * from './TeamChat';
 export * from './Integrations';
 export * from './ContextMenu';
+export * from './CultoAoVivo';

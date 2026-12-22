@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { CalendarDays, Camera, Lightbulb, Radio, MonitorPlay, Settings, SlidersVertical } from 'lucide-react';
+import { CalendarDays, Camera, Lightbulb, Radio, MonitorPlay, Settings, SlidersVertical, Tv } from 'lucide-react';
 import { canRead, type TabKey } from '@ibm/core';
 import { currentUser, useAuth, useStudio } from '@ibm/data';
 import { EmptyState, LoginScreen, blockNativeContextMenu, LogoMark, PendingApproval, Segmented, cn, tint, useAccess } from '@ibm/ui';
@@ -15,6 +15,7 @@ import { EscalaTab } from './features/escala/EscalaTab';
 import { ProjecaoTab } from './features/projecao/ProjecaoTab';
 import { FotografiaTab } from './features/fotografia/FotografiaTab';
 import { TransmissaoTab } from './features/transmissao/TransmissaoTab';
+import { CultoAoVivo, useLivePublisher } from './features/aovivo/CultoAoVivo';
 import { useBroadcast } from './features/transmissao/studio';
 import { useProjection } from './features/projecao/state';
 import { IluminacaoTab } from './features/iluminacao/IluminacaoTab';
@@ -23,8 +24,8 @@ import { ConfigTab } from './features/config/ConfigTab';
 import { SongImportDropZone } from './components/SongImport';
 import { startDmxRuntime } from './features/iluminacao/runtime';
 
-type MainTab = 'escala' | 'midia' | 'iluminacao' | 'som' | 'admin';
-type MediaSub = 'projecao' | 'transmissao' | 'fotografia';
+type MainTab = 'escala' | 'aovivo' | 'midia' | 'transmissao' | 'iluminacao' | 'som' | 'admin';
+type MediaSub = 'projecao' | 'fotografia';
 
 export function App() {
   useEffect(() => blockNativeContextMenu(), []);
@@ -36,6 +37,7 @@ export function App() {
   // Todos os hooks ficam ANTES do return da tela de login (senão o React quebra com o erro #310 ao entrar).
   const recording = useBroadcast((x) => x.recording);
   const access = useAccess();
+  useLivePublisher();
   const visibleRef = useRef<MainTab[]>([]);
   // Proteção do culto: F5 / Ctrl+R / fechar a janela pedem confirmação enquanto algo está no ar ou gravando.
   useEffect(() => {
@@ -98,13 +100,15 @@ export function App() {
   }
 
   const allowed = (t: TabKey) => canRead(access, t);
-  const mediaSubs = (['projecao', 'transmissao', 'fotografia'] as MediaSub[]).filter((m) => allowed(m));
+  const mediaSubs = (['projecao', 'fotografia'] as MediaSub[]).filter((m) => allowed(m));
   const sub: MediaSub = mediaSubs.includes(mediaSub) ? mediaSub : mediaSubs[0] ?? 'projecao';
   const mediaAllowed = mediaSubs.length > 0;
 
   const tabs = ([
     { key: 'escala', label: 'Escala', title: 'Escala e Cultos', icon: CalendarDays, ok: allowed('escala'), color: '#4f8cff' },
-    { key: 'midia', label: 'Mídia', title: mediaSubs.length === 1 ? { projecao: 'Projeção', transmissao: 'Transmissão', fotografia: 'Fotografia' }[sub] : 'Mídia', icon: MonitorPlay, ok: mediaAllowed, color: '#8b5cf6' },
+    { key: 'aovivo', label: 'Ao vivo', title: 'Acompanhar o culto', icon: Tv, ok: allowed('escala'), color: '#ef4444' },
+    { key: 'midia', label: 'Mídia', title: mediaSubs.length === 1 ? { projecao: 'Projeção', fotografia: 'Fotografia' }[sub] : 'Mídia', icon: MonitorPlay, ok: mediaAllowed, color: '#8b5cf6' },
+    { key: 'transmissao', label: 'Transmissão', title: 'Transmissão', icon: Radio, ok: allowed('transmissao'), color: '#e11d48' },
     { key: 'iluminacao', label: 'Iluminação', title: 'Iluminação', icon: Lightbulb, ok: allowed('iluminacao'), color: '#f59e0b' },
     { key: 'som', label: 'Som', title: 'Som', icon: SlidersVertical, ok: allowed('som'), color: '#14b8a6' },
   ] as ModTab[]).filter((t) => t.ok); // cada pessoa vê só os módulos da sua área
@@ -125,13 +129,12 @@ export function App() {
       <header className="relative flex h-14 shrink-0 items-center gap-3 border-b px-3 transition-colors duration-300" style={{ background: tint(9), borderColor: tint(26, 'var(--line)') }}>
         <div className="flex items-center gap-2 pr-1" title="IBM Studio · Igreja Batista Memorial · Nova Friburgo">
           <LogoMark size={30} />
-          <div className="hidden leading-tight xl:block"><div className="text-sm font-bold">IBM Studio</div><div className="text-[10px] text-muted">Igreja Batista Memorial</div></div>
+          <div className="hidden leading-tight 2xl:block"><div className="text-sm font-bold">IBM Studio</div><div className="text-[10px] text-muted">Igreja Batista Memorial</div></div>
         </div>
         <ModuleNav tabs={tabs} value={shown} onChange={setTab} />
         {shown === 'midia' && mediaSubs.length > 1 && (
           <Segmented size="sm" className="anim-enter" value={sub} onChange={setMediaSub} options={[
             { value: 'projecao' as MediaSub, label: <span className="flex items-center gap-1.5"><MonitorPlay size={13} />Projeção</span> },
-            { value: 'transmissao' as MediaSub, label: <span className="flex items-center gap-1.5"><Radio size={13} className={recording ? 'animate-pulse text-danger' : ''} />Transmissão</span> },
             { value: 'fotografia' as MediaSub, label: <span className="flex items-center gap-1.5"><Camera size={13} />Fotografia</span> },
           ].filter((o) => mediaSubs.includes(o.value))} />
         )}
@@ -153,7 +156,8 @@ export function App() {
       <main key={shown === 'midia' ? sub : shown} className="anim-enter min-h-0 flex-1">
         {shown === 'escala' && (allowed('escala') ? <EscalaTab /> : denied)}
         {shown === 'midia' && sub === 'projecao' && (allowed('projecao') ? <ProjecaoTab /> : denied)}
-        {shown === 'midia' && sub === 'transmissao' && (allowed('transmissao') ? <TransmissaoTab /> : denied)}
+        {shown === 'transmissao' && (allowed('transmissao') ? <TransmissaoTab /> : denied)}
+        {shown === 'aovivo' && <CultoAoVivo />}
         {shown === 'midia' && sub === 'fotografia' && (allowed('fotografia') ? <FotografiaTab /> : denied)}
         {shown === 'iluminacao' && (allowed('iluminacao') ? <IluminacaoTab /> : denied)}
         {shown === 'som' && (allowed('som') ? <SomTab /> : denied)}
@@ -188,9 +192,9 @@ function ModuleNav({ tabs, value, onChange }: { tabs: ModTab[]; value: MainTab; 
         const on = t.key === value;
         return (
           <button key={t.key} onClick={() => onChange(t.key)} aria-current={on ? 'page' : undefined} title={`${t.title} · Ctrl+${i + 1}${t.ok ? '' : ' (sem permissão)'}`}
-            className={cn('pressable relative flex h-8 items-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors', !t.ok && 'opacity-40', !on && 'text-muted hover:text-fg')}
+            className={cn('pressable relative flex h-8 items-center gap-2 rounded-lg px-3 text-sm font-semibold whitespace-nowrap transition-colors', !t.ok && 'opacity-40', !on && 'text-muted hover:text-fg')}
             style={on ? { color: t.color } : undefined}>
-            <t.icon size={16} strokeWidth={on ? 2.4 : 2} />{t.label}
+            <t.icon size={16} strokeWidth={on ? 2.4 : 2} /><span className={on ? '' : 'max-xl:hidden'}>{t.label}</span>
           </button>
         );
       })}

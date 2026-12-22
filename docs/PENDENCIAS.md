@@ -480,6 +480,26 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.20.0 — Ao vivo (Ministério Infantil), Transmissão como aba, notificações e culto sem internet (22/12/2026)
+
+**Rodar no Supabase:** `supabase/migrations/20261223000013_infantil_ao_vivo.sql` (depois do 0012; pode rodar mais de uma vez). Não rode o 0007 de novo.
+
+- ✅ **Notificações:** "marcar como lidas" e "apagar" agora valem também na nuvem; a sincronização não traz mais de volta as lidas/apagadas. Botão de apagar (uma ou todas) no desktop e no celular. Teste automatizado.
+- ✅ **Transmissão** virou aba própria no topo (saiu de Mídia). A Projeção continua com o retorno "Transmissão (OBS)".
+- ✅ **Ministério Infantil:** área nova com as funções Professor(a) e Auxiliar (só escala). SQL 0013 + seed + inscrição + painel de equipe.
+- ✅ **Aba "Ao vivo"** (desktop e celular): 75% vídeo interno + 25% liturgia em tempo real (item atual, tempo, próximos, previsão de término), aviso de encerramento (automático no penúltimo bloco ou pelo botão da equipe), status da conexão e "PC do culto parou de atualizar". Só visualização. Se o vídeo cair, a liturgia continua.
+  - Andamento: tabela `live_status` (uma linha) com RLS: lê todo membro ativo, escreve Projeção/Transmissão/líder do Louvor/Pastor/Admin. Testado no Postgres local (membro não escreve, não se passa por outro, anon não lê).
+  - Vídeo interno: WebRTC direto do PC da Transmissão (cartão "Vídeo interno" na aba Transmissão; escolher câmera ou "OBS Virtual Camera"), até 8 aparelhos, ~0,9 Mbit/s cada. Usa a sinalização da chamada (SQL 0010). Testado entre duas janelas com câmera falsa.
+  - 🟡 **Sem servidor TURN:** na mesma rede Wi-Fi da igreja deve funcionar; entre redes diferentes (4G) pode não conectar. Validar no culto real (celular no Wi-Fi da igreja).
+  - 🟡 Áudio vai junto (o espectador liga o som). Validar se a câmera escolhida tem o áudio certo ou se é melhor sem áudio.
+- ✅ **Culto sem internet (estudo do PDF, pontos 01, 02 e 05):**
+  - Entrar sem internet só para quem já entrou neste aparelho (até 30 dias); "Modo offline" na barra; alterações ficam na fila; ao voltar a rede, revalida em silêncio (conta removida/desligada → sai). Erro que não é de rede não usa a sessão offline. Teste automatizado.
+  - Botão **Checar** no Roteiro da Projeção: músicas sem letra/fora do repertório, mídias que não estão no computador, links que dependem da internet, itens sem duração.
+  - Reiniciar o app restaura o andamento da liturgia, mas não dispara nada sozinho (telão, luz, live).
+- **Análise do PDF (resumo):** a estrutura proposta é boa e coerente. Já existiam: dados e mídias locais, fila de alterações, módulos locais (Art-Net, OBS, mesa) que não dependem da internet e que só mandam comandos na hora em que alguém aciona. Faltava: entrar offline e a checagem antes do culto (feitos). ❌ Ficou para depois: central de diagnóstico completa (aparelhos, cache, fila em uma tela só) e o teste de 2 horas desligando a internet no meio (precisa ser feito no PC da igreja).
+
+---
+
 ## v0.19.0 — Importação do backup do Holyrics (.hbac) da igreja (22/12/2026)
 
 Testado com o backup real da igreja: 12 GB, 827 arquivos, ZIP64, CRC de todos os arquivos conferido. **O arquivo não está no repositório:** é grande e é da igreja.

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { authActions, initAuth, translateAuthError, useAuth, type AuthClient } from '../src/auth';
+import { authActions, clearOfflineSession, initAuth, translateAuthError, useAuth, type AuthClient } from '../src/auth';
 import { studioStore } from '../src/react';
 
 type Rows = Record<string, Record<string, unknown>[]>;
@@ -115,5 +115,32 @@ describe('autenticação Supabase', () => {
     expect(await authActions.signIn('a@b.com', 'errada')).toBe(false);
     expect(useAuth.getState().error).toBe('E-mail ou senha incorretos.');
     expect(translateAuthError('Email not confirmed')).toMatch(/Confirme seu e-mail/);
+  });
+
+  it('sem internet: entra só quem já entrou neste aparelho, e sai se a conta foi desligada', async () => {
+    if (typeof globalThis.localStorage?.setItem !== 'function') {
+      const m = new Map<string, string>();
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) } });
+    }
+    clearOfflineSession();
+    const session = { user: { email: 'eu@igreja.org' } };
+    const users = [{ id: 'usr_eu', name: 'Eu', role: 'volunteer', status: 'active', position_ids: [], email: 'eu@igreja.org' }];
+    // nunca entrou neste aparelho + sem rede = tela de login
+    const noNet = (err: string) => { const f = fakeClient({ session }); (f.client as unknown as { rpc: unknown }).rpc = async () => ({ data: null, error: { message: err } }); return f.client; };
+    await initAuth(noNet('TypeError: Failed to fetch'), opts);
+    expect(useAuth.getState().status).toBe('signed_out');
+    // entrou com internet uma vez
+    await initAuth(fakeClient({ session, profileId: 'usr_eu', rows: { users } }).client, opts);
+    expect(useAuth.getState().status).toBe('signed_in');
+    // abriu sem internet: entra com os dados guardados
+    useAuth.setState({ status: 'loading', offline: false });
+    await initAuth(noNet('TypeError: Failed to fetch'), opts);
+    expect(useAuth.getState()).toMatchObject({ status: 'signed_in', offline: true });
+    expect(studioStore.getState().currentUserId).toBe('usr_eu');
+    // erro que não é de rede (ex.: conta bloqueada) não usa a sessão offline
+    useAuth.setState({ status: 'loading', offline: false });
+    await initAuth(noNet('JWT expired'), opts);
+    expect(useAuth.getState().status).toBe('signed_out');
+    clearOfflineSession();
   });
 });

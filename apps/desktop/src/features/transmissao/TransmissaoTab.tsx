@@ -1,3 +1,4 @@
+import { InternalVideoCard } from '../aovivo/CultoAoVivo';
 import { shortcutOk } from '../../lib/shortcuts';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -174,6 +175,7 @@ export function TransmissaoTab() {
           </Card>
           <AudioMixer mics={mics} onError={fail} onDevices={refreshDevices} />
           <ObsPanel onError={fail} />
+          <InternalVideoCard />
         </div>
       </div>
     </div>

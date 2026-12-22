@@ -9,7 +9,7 @@ import { cn } from './cn';
 import { Avatar, Badge, Button, Card, Dialog, Field, Input, Select } from './primitives';
 import { InviteCodeCard } from './AccountDialog';
 
-const AREAS = ['min_louvor', 'min_midia', 'min_som', 'min_luz'];
+const AREAS = ['min_louvor', 'min_midia', 'min_som', 'min_luz', 'min_infantil'];
 
 /** Tela de quem acabou de se inscrever e espera o líder/pastor aprovar. */
 export function PendingApproval({ name }: { name: string }) {

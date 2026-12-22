@@ -1,19 +1,20 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Bell, MessagesSquare, CalendarCheck, CalendarDays, Cake, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, FolderOpen, Inbox, ListOrdered, MapPin, Moon, Music, Pencil, Plus, Sun, Users, X, XCircle,
+  Bell, MessagesSquare, Tv, CalendarCheck, CalendarDays, Cake, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, FolderOpen, Inbox, ListOrdered, MapPin, Moon, Music, Pencil, Plus, Sun, Users, X, XCircle,
 } from 'lucide-react';
-import { accessLabel, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, formatDateBR, formatDateLong, pollTitle, songVersions, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
-import { currentUser, positionName, startChat, unreadCount, upcomingEvents, useAuth, useChat, useStudio, watchVoice } from '@ibm/data';
+import { accessLabel, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, MIN_INFANTIL, formatDateBR, formatDateLong, pollTitle, songVersions, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
+import { currentUser, positionName, startChat, unreadCount, upcomingEvents, useAuth, useChat, useStudio, watchVoice, useLiveStatus, watchLive } from '@ibm/data';
 import { consumeDialogPop,
   AccountDialog, AvailabilityBadge, DriveCifras, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
-  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, TeamChat, TeamPanel, TelegramPollButton, useAccess,
+  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, CultoAoVivo, TeamChat, TeamPanel, TelegramPollButton, useAccess,
 } from '@ibm/ui';
 
-type Tab = 'minhas' | 'eventos' | 'repertorio' | 'chat' | 'notificacoes';
+type Tab = 'minhas' | 'aovivo' | 'eventos' | 'repertorio' | 'chat' | 'notificacoes';
 
 /** Cada aba tem sua cor: o cabeçalho, o indicador da barra inferior e os destaques mudam junto. */
 const TABS: { key: Tab; label: string; title: string; Icon: typeof Bell; color: string }[] = [
   { key: 'minhas', label: 'Início', title: 'Minhas Escalas', Icon: CalendarCheck, color: '#4f8cff' },
+  { key: 'aovivo', label: 'Ao vivo', title: 'Acompanhar o culto', Icon: Tv, color: '#ef4444' },
   { key: 'eventos', label: 'Eventos', title: 'Eventos', Icon: CalendarDays, color: '#8b5cf6' },
   { key: 'repertorio', label: 'Repertório', title: 'Repertório', Icon: Music, color: '#f59e0b' },
   { key: 'chat', label: 'Chat', title: 'Chat da equipe', Icon: MessagesSquare, color: '#10b981' },
@@ -70,7 +71,11 @@ export function MobileApp() {
   const [accountOpen, setAccountOpen] = useState(false);
   const user = useStudio(currentUser);
   const access = useAccess();
-  const tabsVisible = TABS.filter((t) => t.key !== 'repertorio' || access.supreme || access.areas.includes(MIN_LOUVOR));
+  const liveOn = useLiveStatus((l) => !!l.status.event_id);
+  useEffect(() => watchLive(), []);
+  // "Ao vivo": sempre para o Ministério Infantil (e Pastor/Admin); para os outros, só enquanto há culto ao vivo.
+  const tabsVisible = TABS.filter((t) => (t.key !== 'repertorio' || access.supreme || access.areas.includes(MIN_LOUVOR))
+    && (t.key !== 'aovivo' || access.supreme || access.areas.includes(MIN_INFANTIL) || liveOn || tab === 'aovivo'));
   const unread = useStudio((s) => s.notifications.filter((n) => !n.read).length);
   const authStatus = useAuth((a) => a.status);
   const chatUnread = useChat((c) => unreadCount(c, user.id));
@@ -158,6 +163,7 @@ export function MobileApp() {
             {songId ? <SongView id={songId} itemId={songItem} /> : eventId ? <EventDetail id={eventId} onSong={openSong} /> : (
               <>
                 {tab === 'minhas' && <MySchedules onOpen={openEvent} />}
+                {tab === 'aovivo' && <CultoAoVivo compact />}
                 {tab === 'eventos' && <EventsList onOpen={openEvent} />}
                 {tab === 'repertorio' && <SongsList onOpen={openSong} />}
                 {tab === 'chat' && <TeamChat className="h-full" />}
@@ -175,6 +181,7 @@ export function MobileApp() {
                 <span className="relative flex h-8 w-14 items-center justify-center rounded-full transition-[background-color,transform] duration-300" style={{ background: active ? `color-mix(in oklab, ${c} 20%, transparent)` : 'transparent', transform: active ? 'scale(1)' : 'scale(.92)' }}>
                   <Icon size={20} strokeWidth={active ? 2.4 : 2} />
                   {key === 'chat' && chatUnread > 0 && tab !== 'chat' && <span className="absolute -top-0.5 right-2 min-w-[18px] rounded-full border-2 border-surface bg-danger px-1 text-center text-[10px] leading-[14px] text-white">{chatUnread > 9 ? '9+' : chatUnread}</span>}
+                  {key === 'aovivo' && liveOn && <span aria-label="ao vivo agora" className="absolute top-0.5 right-3 h-2.5 w-2.5 animate-pulse rounded-full border-2 border-surface bg-danger" />}
                   {key === 'notificacoes' && unread > 0 && <span key={unread} className="anim-pop absolute -top-0.5 right-2 min-w-[18px] rounded-full border-2 border-surface bg-danger px-1 text-center text-[10px] leading-[14px] text-white">{unread}</span>}
                 </span>
                 {label}
@@ -586,6 +593,8 @@ function AvisosTab({ onOpen }: { onOpen: (id: ID) => void }) {
 function Notifications({ onOpen }: { onOpen: (id: ID) => void }) {
   const notifications = useStudio((s) => s.notifications);
   const markAllRead = useStudio((s) => s.markAllRead);
+  const removeNotification = useStudio((s) => s.removeNotification);
+  const clearNotifications = useStudio((s) => s.clearNotifications);
   const [seen] = useState(() => new Set(notifications.filter((n) => !n.read).map((n) => n.id)));
   useEffect(() => { const t = setTimeout(markAllRead, 1500); return () => clearTimeout(t); }, [markAllRead]);
   const sorted = [...notifications].sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -607,12 +616,18 @@ function Notifications({ onOpen }: { onOpen: (id: ID) => void }) {
         {isNew && <span aria-label="novo" className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: 'var(--tab)' }} />}
       </Card>
     );
-    return n.event_id ? <button onClick={() => onOpen(n.event_id!)} className="pressable block w-full text-left">{body}</button> : body;
+    return (
+      <div className="relative">
+        {n.event_id ? <button onClick={() => onOpen(n.event_id!)} className="pressable block w-full pr-8 text-left">{body}</button> : <div className="pr-8">{body}</div>}
+        <button aria-label={`Apagar aviso ${n.title}`} onClick={() => removeNotification(n.id)} className="absolute top-1/2 right-0 -translate-y-1/2 rounded-full p-2 text-muted active:text-danger"><X size={16} /></button>
+      </div>
+    );
   };
 
   return (
     <div className="space-y-5">
       {fresh.length > 0 && <Section title="Novos" count={fresh.length}><div className="stagger space-y-2">{fresh.map((n) => <Item key={n.id} n={n} isNew />)}</div></Section>}
+      <div className="flex justify-end"><button onClick={() => { if (confirm('Apagar todos os avisos?')) clearNotifications(); }} className="text-xs text-muted underline">Apagar todos</button></div>
       {old.length > 0 && <Section title={fresh.length ? 'Anteriores' : 'Avisos'}><div className="stagger space-y-2">{old.map((n) => <Item key={n.id} n={n} isNew={false} />)}</div></Section>}
     </div>
   );

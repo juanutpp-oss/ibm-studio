@@ -14,6 +14,7 @@ export const SEED_MINISTRIES: Ministry[] = [
   { id: 'min_midia', name: 'Mídia' },
   { id: 'min_som', name: 'Som' },
   { id: 'min_luz', name: 'Iluminação' },
+  { id: 'min_infantil', name: 'Ministério Infantil' },
 ];
 
 export const SEED_POSITIONS: Position[] = [
@@ -42,6 +43,8 @@ export const SEED_POSITIONS: Position[] = [
   { id: 'pos_foto', ministry_id: 'min_midia', name: 'Fotografia' },
   { id: 'pos_transmissao', ministry_id: 'min_midia', name: 'Transmissão' },
   { id: 'pos_som', ministry_id: 'min_som', name: 'Sonoplasta' },
+  { id: 'pos_inf_professor', ministry_id: 'min_infantil', name: 'Professor(a)' },
+  { id: 'pos_inf_auxiliar', ministry_id: 'min_infantil', name: 'Auxiliar' },
   { id: 'pos_luz', ministry_id: 'min_luz', name: 'Iluminação' },
 ];
 

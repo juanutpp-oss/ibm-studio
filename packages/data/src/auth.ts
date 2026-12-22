@@ -12,6 +12,8 @@ export interface AuthState {
   email: string | null;
   error: string | null;
   info: string | null;
+  /** Entrou sem internet com a sessão guardada deste aparelho (revalida quando a rede voltar). */
+  offline?: boolean;
 }
 
 export const useAuth = create<AuthState>(() => ({ status: 'demo', email: null, error: null, info: null }));
@@ -57,6 +59,56 @@ export async function resolveProfile(c: AuthClient): Promise<ID | null> {
   return (data as string | null) ?? null;
 }
 
+/* ---------------------------------------------------------------- sessão offline (culto sem internet)
+ * Só para quem JÁ entrou neste aparelho: guarda e-mail + cadastro do último login bom. Sem internet ao abrir,
+ * entra com os dados locais (a nuvem continua protegida pela RLS; nada sobe até revalidar). Quando a rede volta,
+ * revalida a conta em silêncio: se ela foi removida/desligada, sai.
+ */
+const OFFLINE_KEY = 'ibm-offline-session';
+const OFFLINE_MAX_DAYS = 30;
+interface OfflineSession { email: string | null; profileId: ID; at: number }
+function saveOffline(email: string | null, profileId: ID) {
+  try { localStorage.setItem(OFFLINE_KEY, JSON.stringify({ email, profileId, at: Date.now() } satisfies OfflineSession)); } catch { /* sem espaço: segue sem sessão offline */ }
+}
+function readOffline(email?: string | null): OfflineSession | null {
+  try {
+    const o = JSON.parse(localStorage.getItem(OFFLINE_KEY) ?? 'null') as OfflineSession | null;
+    if (!o?.profileId || Date.now() - o.at > OFFLINE_MAX_DAYS * 86_400_000) return null;
+    if (email !== undefined && email !== null && o.email !== email) return null;
+    return o;
+  } catch { return null; }
+}
+export function clearOfflineSession() { try { localStorage.removeItem(OFFLINE_KEY); } catch { /* ignora */ } }
+
+/** Falha de rede (não de senha/permissão)? */
+export function isNetworkError(msg: string): boolean {
+  return msg === CLOUD_TIMEOUT_MSG || /failed to fetch|network|fetch failed|load failed|timeout|tempo|ERR_INTERNET|ENOTFOUND|ECONN/i.test(msg)
+    || (typeof navigator !== 'undefined' && navigator.onLine === false);
+}
+
+let revalidateTimer: ReturnType<typeof setInterval> | null = null;
+function enterOffline(o: OfflineSession, c: AuthClient, remoteOpts: SupabaseRemoteOptions) {
+  const store = studioStore.getState();
+  store.enterCloudMode(); // já estava em nuvem neste aparelho: mantém os dados guardados
+  store.setCurrentUser(o.profileId);
+  useAuth.setState({ status: 'signed_in', email: o.email, error: null, offline: true });
+  const retry = async () => {
+    if (!useAuth.getState().offline || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    try {
+      const { data, error } = await withTimeout(c.auth.getSession(), 15_000);
+      if (error) return; // nuvem ainda fora: segue offline
+      if (!data.session) { clearOfflineSession(); leaveOffline(); useAuth.setState({ status: 'signed_out', error: 'Sua sessão expirou. Entre de novo.' }); return; }
+      await afterSignIn(c, data.session.user.email ?? o.email, remoteOpts, true);
+    } catch { /* ainda sem rede */ }
+  };
+  if (typeof window !== 'undefined') window.addEventListener('online', () => void retry(), { once: true });
+  if (!revalidateTimer) revalidateTimer = setInterval(() => void retry(), 30_000);
+}
+function leaveOffline() {
+  if (revalidateTimer) { clearInterval(revalidateTimer); revalidateTimer = null; }
+  if (useAuth.getState().offline) useAuth.setState({ offline: false });
+}
+
 let inFlight: Promise<void> | null = null;
 /** true enquanto a pessoa veio pelo link de "esqueci minha senha" e ainda não criou a nova senha. */
 let recovering = false;
@@ -97,17 +149,19 @@ export function withTimeout<T>(p: Promise<T>, ms: number, msg = CLOUD_TIMEOUT_MS
 }
 
 /** Ao recarregar, getSession e o evento SIGNED_IN chegam quase juntos: roda uma vez só. */
-function afterSignIn(c: AuthClient, email: string | null, remoteOpts: SupabaseRemoteOptions): Promise<void> {
-  if (!inFlight) inFlight = doAfterSignIn(c, email, remoteOpts).finally(() => { inFlight = null; });
+function afterSignIn(c: AuthClient, email: string | null, remoteOpts: SupabaseRemoteOptions, quiet = false): Promise<void> {
+  if (!inFlight) inFlight = doAfterSignIn(c, email, remoteOpts, quiet).finally(() => { inFlight = null; });
   return inFlight;
 }
 
-async function doAfterSignIn(c: AuthClient, email: string | null, remoteOpts: SupabaseRemoteOptions) {
+async function doAfterSignIn(c: AuthClient, email: string | null, remoteOpts: SupabaseRemoteOptions, quiet = false) {
   if (recovering) { showRecovery(email); return; }
-  useAuth.setState({ status: 'loading', email, error: null });
+  // quiet: revalidando uma sessão offline no meio do uso — não troca a tela por "carregando".
+  if (!quiet) useAuth.setState({ status: 'loading', email, error: null });
   try {
     const profileId = await withTimeout(resolveProfile(c), 25_000);
     if (!profileId) {
+      clearOfflineSession(); leaveOffline();
       useAuth.setState({ status: 'no_profile' });
       return;
     }
@@ -116,9 +170,15 @@ async function doAfterSignIn(c: AuthClient, email: string | null, remoteOpts: Su
     await withTimeout(store.attachRemote(createSupabaseRemote(c as SupabaseClient, remoteOpts)), 45_000);
     studioStore.getState().setCurrentUser(profileId);
     if (recovering) { showRecovery(email); return; } // o link de nova senha chegou durante o login
+    saveOffline(email, profileId);
+    leaveOffline();
     useAuth.setState({ status: 'signed_in' });
   } catch (e) {
     const msg = (e as Error).message;
+    const cached = isNetworkError(msg) ? readOffline(email) : null;
+    if (cached) { if (!quiet) enterOffline(cached, c, remoteOpts); return; } // sem internet: entra com o que já tem
+    if (quiet && isNetworkError(msg)) return; // ainda sem rede: continua offline
+    leaveOffline();
     useAuth.setState({ status: 'signed_out', error: msg === CLOUD_TIMEOUT_MSG ? msg : translateAuthError(msg) });
   }
 }
@@ -135,7 +195,7 @@ export async function initAuth(c: AuthClient | null, remoteOpts: SupabaseRemoteO
     // Evita chamar o Supabase de dentro do callback (recomendação da biblioteca): agenda.
     setTimeout(() => {
       if (event === 'PASSWORD_RECOVERY') { showRecovery(session?.user.email ?? null); return; }
-      if (event === 'SIGNED_OUT') { void studioStore.getState().attachRemote(null); useAuth.setState({ status: 'signed_out', email: null }); return; }
+      if (event === 'SIGNED_OUT') { clearOfflineSession(); leaveOffline(); void studioStore.getState().attachRemote(null); useAuth.setState({ status: 'signed_out', email: null }); return; }
       if (event === 'SIGNED_IN' && session && useAuth.getState().status !== 'signed_in') void afterSignIn(c, session.user.email ?? null, remoteOpts);
     }, 0);
   });
@@ -143,11 +203,15 @@ export async function initAuth(c: AuthClient | null, remoteOpts: SupabaseRemoteO
   try {
     ({ data } = await withTimeout(c.auth.getSession(), 20_000));
   } catch (e) {
-    useAuth.setState({ status: 'signed_out', error: (e as Error).message });
+    const msg = (e as Error).message;
+    const cached = isNetworkError(msg) ? readOffline() : null;
+    if (cached) { enterOffline(cached, c, remoteOpts); return; }
+    useAuth.setState({ status: 'signed_out', error: msg });
     return;
   }
   if (recovering) showRecovery(data.session?.user.email ?? null);
   else if (data.session) await afterSignIn(c, data.session.user.email ?? null, remoteOpts);
+  else if (typeof navigator !== 'undefined' && navigator.onLine === false && readOffline()) enterOffline(readOffline()!, c, remoteOpts); // token venceu e não deu para renovar sem rede
   else useAuth.setState({ status: 'signed_out' });
   if (flags.urlError && useAuth.getState().status === 'signed_out') useAuth.setState({ error: translateAuthError(flags.urlError) });
 }
@@ -242,7 +306,12 @@ export const authActions = {
       return translateAuthError((e as Error).message);
     }
   },
-  signOut: async () => { recovering = false; await need().auth.signOut(); },
+  signOut: async () => {
+    recovering = false; clearOfflineSession();
+    const wasOffline = useAuth.getState().offline; leaveOffline();
+    try { await need().auth.signOut(); } catch { /* sem rede: a sessão local some mesmo assim */ }
+    if (wasOffline) useAuth.setState({ status: 'signed_out', email: null });
+  },
   retryProfile: async () => {
     const { data } = await need().auth.getSession();
     if (data.session) await afterSignIn(need(), data.session.user.email ?? null, lastOpts);

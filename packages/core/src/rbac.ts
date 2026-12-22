@@ -25,10 +25,11 @@ export const MIN_LOUVOR = 'min_louvor';
 export const MIN_MIDIA = 'min_midia';
 export const MIN_SOM = 'min_som';
 export const MIN_LUZ = 'min_luz';
+export const MIN_INFANTIL = 'min_infantil';
 
 /** Nome das áreas como a igreja chama. */
 export const AREA_LABELS: Record<string, string> = {
-  [MIN_LOUVOR]: 'Louvor', [MIN_MIDIA]: 'Mídia', [MIN_SOM]: 'Sonoplastia', [MIN_LUZ]: 'Iluminação',
+  [MIN_LOUVOR]: 'Louvor', [MIN_MIDIA]: 'Mídia', [MIN_SOM]: 'Sonoplastia', [MIN_LUZ]: 'Iluminação', [MIN_INFANTIL]: 'Infantil',
 };
 
 /** Na Mídia cada função abre só o seu módulo. */
@@ -61,7 +62,8 @@ const NONE: Record<TabKey, Access> = { escala: 'none', projecao: 'none', transmi
 export function computeAccess(user: User, positions: Position[]): AccessProfile {
   if (isSupreme(user)) {
     const all = Object.fromEntries(Object.keys(NONE).map((k) => [k, 'write'])) as Record<TabKey, Access>;
-    return { supreme: true, areas: [MIN_LOUVOR, MIN_MIDIA, MIN_SOM, MIN_LUZ], leads: [MIN_LOUVOR, MIN_MIDIA, MIN_SOM, MIN_LUZ], tabs: all };
+    const every = [MIN_LOUVOR, MIN_MIDIA, MIN_SOM, MIN_LUZ, MIN_INFANTIL];
+    return { supreme: true, areas: every, leads: every, tabs: all };
   }
   if ((user.status ?? 'active') !== 'active') return { supreme: false, areas: [], leads: [], tabs: { ...NONE } };
   const tabs = { ...NONE };
@@ -130,6 +132,14 @@ export function accessLabel(user: Pick<User, 'role' | 'status'>, a: AccessProfil
 export function canDeleteEvent(a: AccessProfile): boolean {
   return a.supreme || a.leads.includes('min_louvor');
 }
+
+/** Pode publicar o andamento do culto (liturgia ao vivo) para quem acompanha de fora — espelha a RLS live_status (0013). */
+export function canPublishLive(a: AccessProfile): boolean {
+  return a.supreme || a.tabs.projecao === 'write' || a.tabs.transmissao === 'write' || a.leads.includes(MIN_LOUVOR);
+}
+
+/** Pode ligar o vídeo interno (câmera do culto para o Infantil): equipe de Transmissão. */
+export function canBroadcastInternal(a: AccessProfile): boolean { return a.supreme || a.tabs.transmissao === 'write'; }
 
 /** Pode colocar música direto no roteiro do culto (Pastor/Admin ou qualquer líder — espelha a RLS items_write). */
 export function canAddToService(a: AccessProfile): boolean {
