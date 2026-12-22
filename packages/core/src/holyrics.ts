@@ -81,12 +81,20 @@ export function holyricsBackgroundName(name: string): string {
 // ----------------------------------------------------------------------------------------- JSON exportado
 
 /** Script para colar no JavaScript do Holyrics: só LÊ (GetSongs/GetThemes/GetSongGroups) e salva um .json. */
-export const HOLYRICS_EXPORT_SCRIPT = `// IBM Studio — exportar músicas e temas do Holyrics (só leitura; não altera nada no Holyrics)
-var songs = h.hly('GetSongs').data;
-var themes = h.hly('GetThemes').data;
-var groups = [];
-try { groups = h.hly('GetSongGroups').data; } catch (e) {}
-h.exportJSON({ format: 'holyrics-export', version: 1, exported_at: new Date().toISOString(), songs: songs, themes: themes, groups: groups }, { name: 'ibm-studio-holyrics', pretty: true });`;
+export const HOLYRICS_EXPORT_SCRIPT = `function scriptAction(obj) {
+  // IBM Studio — exportar músicas (com letras) e temas do Holyrics. Só leitura: não altera nada no Holyrics.
+  var list = h.hly('GetSongs').data; // GetSongs não traz as letras: busca cada música com GetLyrics
+  var songs = [];
+  for (var i = 0; i < list.length; i++) {
+    try { var r = h.hly('GetLyrics', { id: list[i].id }); songs.push(r.data != null ? r.data : list[i]); }
+    catch (e) { songs.push(list[i]); }
+  }
+  var themes = h.hly('GetThemes').data;
+  var groups = [];
+  try { groups = h.hly('GetSongGroups').data; } catch (e) {}
+  h.exportJSON({ format: 'holyrics-export', version: 2, exported_at: new Date().toISOString(), songs: songs, themes: themes, groups: groups }, { name: 'ibm-studio-holyrics', pretty: true });
+  return songs.length + ' músicas exportadas';
+}`;
 
 /* Formato da documentação oficial do Holyrics (classes Lyrics/Theme). Campos opcionais: versões diferem. */
 interface HSlide { text?: string; slide_description?: string }
