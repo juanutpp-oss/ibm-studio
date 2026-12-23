@@ -480,6 +480,30 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.22.0 — Importar cifras ajustado com as cifras reais da igreja (23/12/2026)
+
+**Nenhum SQL novo.** (O `0013` da v0.20.0 continua valendo, se ainda não rodou.)
+
+- ✅ Testado com as cifras da pasta do Drive: 250 PDF/DOCX → 233 com cifra no formato dos modelos (A Bênção, 154 CC Firme nas Promessas), 9 só letra, 6 PDFs escaneados, 1 PDF corrompido, 326 .doc antigos (não lidos).
+- ✅ Leitor ajustado para o formato do Ministério de Música:
+  - título na mesma linha da intro ("A BENÇÃO - Intro: | F#m7 | ...") e capo ("capo na 1ª casa");
+  - rodapé (e-mail, telefone, "Ministério de Música –") e links fora da cifra;
+  - compassos com letra ("|F#m | D | A | E | Amém...") viram slide próprio; vozes "Bar >", "Sop >", "Todos >" sem repetir;
+  - observações da banda (• ➢, "ENTRA A BANDA...", "1ª vez...", "segue para...") não vão para o telão;
+  - hinos com estrofes intercaladas ("1A -", "1a)") viram Estrofe 1, 2, 3 + Refrão na ordem certa; "154 CC"/"HCC 433" vira "Cantor Cristão 154"/"Hinário para o Culto Cristão 433";
+  - acordes com espaço perdido no PDF ("A 9", "C #m/B", "E7(4/9)", "C7M/9"); tom pelo campo harmônico (com peso no 1º e último acorde) quando não há "Tom:";
+  - sem rótulo de parte: o trecho que mais volta vira Refrão, os outros Verso 1, 2...;
+  - letras espaçadas ("G R A Ç A") e ritmo ("____", "U_sa") limpos; título em maiúsculas vira "Título Normal" (siglas ficam).
+- ✅ Importador:
+  - aceita **.zip** (pasta do Drive baixada inteira);
+  - pula sozinho: só letra, cópia igual (PDF + DOCX da mesma música), já importado antes, .doc antigo — com "Importar mesmo assim";
+  - mesma música em outro tom/arranjo vira **versão** dela ("Tom G", "Base harmônica"...);
+  - teste no navegador: .zip com 251 arquivos lido em ~85 s, "Salvar todas" gravou 160 (141 músicas + 19 versões) em ~5 s, sem erros.
+- 🟡 Revisar no app: medleys e "repertórios" (várias músicas num arquivo) entram como uma música só; letras espaçadas no meio de frase podem grudar ("Grandeéo"); PDFs em duas colunas (ex.: Agradeço – PC Baruk) saem embaralhados.
+- ❌ Não feito: OCR de PDF escaneado; .doc antigo (salvar como .docx/PDF).
+
+---
+
 ## v0.21.0 — Importar cifras (PDF/DOCX) no lugar do Drive de Cifras (23/12/2026)
 
 **Nenhum SQL novo.** Continua valendo rodar o `20261223000013_infantil_ao_vivo.sql` (da v0.20.0), se ainda não rodou.

@@ -18,7 +18,33 @@ interface PdfPage {
 let pdfLoader: (() => Promise<unknown>) | null = null;
 export function configureCifraPdf(loader: () => Promise<unknown>) { pdfLoader = loader; }
 
-export const CIFRA_ACCEPT = '.pdf,.docx,.txt,.cho,.chordpro,.crd,.pro';
+export const CIFRA_ACCEPT = '.pdf,.docx,.doc,.txt,.cho,.chordpro,.crd,.pro,.zip';
+const CIFRA_EXT = /\.(pdf|docx|doc|txt|cho|chordpro|crd|pro)$/i;
+const MAX_ZIP = 300 * 1024 * 1024;
+
+/**
+ * Abre os .zip (por exemplo, a pasta do Google Drive baixada inteira) e devolve os arquivos de cifra de dentro,
+ * junto com os soltos. Ignora temporários do Word (~$...) e pastas de sistema.
+ */
+export async function expandCifraFiles(files: File[]): Promise<File[]> {
+  const out: File[] = [];
+  for (const f of files) {
+    if (!/\.zip$/i.test(f.name)) { if (CIFRA_EXT.test(f.name) && !/(^|\/)~\$/.test(f.name)) out.push(f); continue; }
+    if (f.size > MAX_ZIP) throw new Error(`${f.name}: .zip maior que 300 MB. Divida em partes.`);
+    let entries: Record<string, Uint8Array>;
+    try {
+      entries = unzipSync(new Uint8Array(await f.arrayBuffer()), {
+        filter: (e) => CIFRA_EXT.test(e.name) && !/(^|\/)(~\$|\._)|__MACOSX\//.test(e.name) && e.originalSize <= MAX_BYTES,
+      });
+    } catch { throw new Error(`${f.name}: não consegui abrir o .zip.`); }
+    // nomes com acento: zip sem a marca de UTF-8 chega como latin1
+    const fixName = (n: string) => { if (!/[\u0080-\u00ff]/.test(n) || /[^\u0000-\u00ff]/.test(n)) return n; try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(n, (c) => c.charCodeAt(0))); } catch { return n; } };
+    for (const [name, data] of Object.entries(entries).sort(([a], [b]) => a.localeCompare(b))) {
+      out.push(new File([data as BlobPart], fixName(name).replace(/^.*\//, ''), { lastModified: f.lastModified }));
+    }
+  }
+  return out;
+}
 const MAX_BYTES = 25 * 1024 * 1024;
 
 export interface CifraFileResult { draft: CifraDraft; hash: string }

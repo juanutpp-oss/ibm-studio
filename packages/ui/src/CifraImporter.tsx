@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowLeftRight, Check, ChevronLeft, ChevronRight, FilePlus2, FileText, Loader2, Minus, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
-import { ALL_KEYS, canEditSongs, chordsInKey, findSimilarSongs, parseOrder, slidesToText, songVersions, textToSlides, transposeKey, type CifraDraft, type ID, type SongMatch } from '@ibm/core';
-import { CIFRA_ACCEPT, findImportedHash, readCifraFile, saveCifra, studioStore, useStudio, type CifraTarget } from '@ibm/data';
+import { ALL_KEYS, baseTitle, canEditSongs, chordsInKey, findSimilarSongs, textSimilarity, parseOrder, slidesToText, slugify, songVersions, textToSlides, transposeKey, type CifraDraft, type ID, type SongMatch } from '@ibm/core';
+import { CIFRA_ACCEPT, expandCifraFiles, findImportedHash, readCifraFile, saveCifra, studioStore, useStudio, type CifraTarget } from '@ibm/data';
 import { useAccess } from './access';
 import { Badge, Button, Input, Segmented, Select, Textarea } from './primitives';
 import { ChordSheet } from './SongStudy';
@@ -13,7 +13,9 @@ const METERS = ['4/4', '3/4', '6/8', '2/4', '12/8'];
 interface Item {
   id: string;
   file: File;
-  status: 'lendo' | 'pronto' | 'erro' | 'salvo';
+  status: 'lendo' | 'pronto' | 'pulado' | 'erro' | 'salvo';
+  /** Por que foi pulado (só letra, repetido no lote, já importado). */
+  skip?: string;
   error?: string;
   warnings: string[];
   hash?: string;
@@ -24,6 +26,8 @@ interface Item {
   /** Já importado antes (mesmo arquivo). */
   dup?: { songTitle: string };
   savedSongId?: ID;
+  /** Outra versão de uma música que veio neste mesmo lote (id do item). */
+  versionOf?: string;
 }
 
 const uidLocal = () => Math.random().toString(36).slice(2, 10);
@@ -49,11 +53,19 @@ export function CifraImporter({ className, onDone }: { className?: string; onDon
   const [mobileList, setMobileList] = useState(true);
   const [drag, setDrag] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const itemsRef = useRef<Item[]>([]);
+  itemsRef.current = items;
   const update = useCallback((id: string, patch: Partial<Item>) => setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...patch } : x))), []);
 
-  const addFiles = useCallback((files: FileList | File[]) => {
-    const list = [...files].filter((f) => /\.(pdf|docx|txt|cho|chordpro|crd|pro)$/i.test(f.name));
-    if (!list.length) return;
+  const [notice, setNotice] = useState('');
+  const addFiles = useCallback(async (picked: FileList | File[]) => {
+    let list: File[];
+    try { list = await expandCifraFiles([...picked]); } catch (e) { setNotice((e as Error).message); return; }
+    // PDF antes do Word: quando a mesma música vem nos dois, fica a do PDF (acordes mais bem alinhados)
+    const rank = (f: File) => (/\.pdf$/i.test(f.name) ? 0 : /\.docx$/i.test(f.name) ? 1 : /\.doc$/i.test(f.name) ? 3 : 2);
+    list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'pt-BR'));
+    if (!list.length) { setNotice('Nenhum arquivo de cifra (PDF, Word ou texto) encontrado.'); return; }
+    setNotice('');
     const fresh: Item[] = list.map((file) => ({
       id: uidLocal(), file, status: 'lendo', warnings: [], title: '', artist: '', writtenKey: '', versionKey: '', bpm: '', meter: '4/4',
       versionName: 'Arranjo IBM', chords: '', slidesText: '', orderText: '', matches: [], target: { mode: 'new' },
@@ -63,10 +75,32 @@ export function CifraImporter({ className, onDone }: { className?: string; onDon
     setMobileList(false);
     // lê um por vez (PDFs grandes não travam o aparelho)
     void (async () => {
+      // mesma música em outro arquivo: igual → pula; diferente (outro tom/arranjo) → vira versão
+      const seen = new Map<string, Item>();
+      for (const x of itemsRef.current) if (x.status !== 'erro' && x.title && !x.versionOf) seen.set(slugify(baseTitle(x.title)), x);
+      const sig = (c: string) => c.replace(/\s+/g, ' ').toLowerCase();
       for (const it of fresh) {
+        if (/\.doc$/i.test(it.file.name)) { setItems((xs) => xs.map((x) => (x.id === it.id ? { ...x, status: 'erro', error: 'Word antigo (.doc): abra no Word e salve como .docx ou PDF.' } : x))); continue; }
         try {
           const { draft, hash } = await readCifraFile(it.file);
-          setItems((xs) => xs.map((x) => (x.id === it.id ? fromDraft(x, draft, hash) : x)));
+          const key = slugify(baseTitle(draft.title));
+          const next = fromDraft(it, draft, hash);
+          if (next.dup) next.skip = `Já importado antes (${next.dup.songTitle})`;
+          else if (seen.has(key)) {
+            const first = seen.get(key)!;
+            if (first.writtenKey === next.writtenKey && textSimilarity(sig(first.chords), sig(next.chords)) >= 0.8) next.skip = `Cópia de “${first.title}” (outro arquivo igual)`;
+            else {
+              next.versionOf = first.id;
+              const tag = it.file.name.replace(/\.[^.]+$/, '').split(/\s+[-–—]\s+|_/).slice(1).find((p) => !/^(pdf|cifra|docx?)$/i.test(p.trim()))?.trim();
+              next.versionName = (next.writtenKey !== first.writtenKey ? `Tom ${next.writtenKey}` : tag || 'Outra versão').slice(0, 20);
+              if (next.warnings.some((w) => w.startsWith('Não achei acordes'))) next.skip = 'Só letra, sem acordes';
+            }
+          }
+          else if (draft.warnings.some((w) => w.startsWith('Não achei acordes'))) next.skip = 'Só letra, sem acordes';
+          else if (!draft.slides.length) next.skip = 'Sem letra';
+          if (next.skip) next.status = 'pulado';
+          if (!seen.has(key)) seen.set(key, next);
+          setItems((xs) => xs.map((x) => (x.id === it.id ? { ...next, id: x.id, file: x.file } : x)));
         } catch (e) {
           setItems((xs) => xs.map((x) => (x.id === it.id ? { ...x, status: 'erro', error: (e as Error).message } : x)));
         }
@@ -77,20 +111,29 @@ export function CifraImporter({ className, onDone }: { className?: string; onDon
   const idx = items.findIndex((x) => x.id === sel);
   const cur = idx >= 0 ? items[idx] : null;
   const go = (d: number) => { const n = items[idx + d]; if (n) setSel(n.id); };
-  const nextPending = (from: number) => items.slice(from + 1).find((x) => x.status !== 'salvo') ?? items.find((x, i) => i !== from && x.status !== 'salvo');
+  const pending = (x: Item) => x.status === 'pronto' || x.status === 'lendo';
+  const nextPending = (from: number) => items.slice(from + 1).find(pending) ?? items.find((x, i) => i !== from && pending(x));
 
-  const save = (it: Item): string | null => {
+  const save = (it: Item, saved: Map<string, ID> = new Map()): string | null => {
     const slides = textToSlides(it.slidesText);
     if (!it.title.trim()) return 'Falta o título.';
     if (!it.writtenKey) return 'Escolha o tom em que a cifra está escrita.';
     if (!it.chords.trim() && !slides.length) return 'Nada para salvar: a cifra e a letra estão vazias.';
     const order = parseOrder(it.orderText, slides.length);
+    let target = it.target;
+    if (it.versionOf && target.mode === 'new') {
+      const parent = items.find((x) => x.id === it.versionOf);
+      const songId = saved.get(it.versionOf) ?? parent?.savedSongId;
+      if (!songId) return `Salve primeiro “${parent?.title ?? 'a música principal'}”: esta é outra versão dela.`;
+      target = { mode: 'version', songId };
+    }
     try {
-      const songId = saveCifra(it.target, {
+      const songId = saveCifra(target, {
         title: it.title, artist: it.artist, writtenKey: it.writtenKey, versionKey: it.versionKey || it.writtenKey,
         bpm: parseInt(it.bpm, 10) || null, timeSignature: it.meter, chords: it.chords, slides, arrangement: order,
         versionName: it.versionName, hash: it.hash,
       });
+      saved.set(it.id, songId);
       update(it.id, { status: 'salvo', savedSongId: songId, error: undefined });
       return null;
     } catch (e) { return (e as Error).message; }
@@ -106,9 +149,10 @@ export function CifraImporter({ className, onDone }: { className?: string; onDon
 
   const ready = items.filter((x) => x.status === 'pronto' && x.writtenKey && x.title.trim());
   const saveAll = () => {
-    const nNew = ready.filter((x) => x.target.mode === 'new').length;
+    const nNew = ready.filter((x) => x.target.mode === 'new' && !x.versionOf).length;
     if (!confirm(`Salvar ${ready.length} cifra(s) como estão?\n${nNew} música(s) nova(s), ${ready.length - nNew} versão(ões) de músicas que já existem.`)) return;
-    for (const it of ready) { const err = save(it); if (err) update(it.id, { error: err }); }
+    const saved = new Map<string, ID>();
+    for (const it of ready) { const err = save(it, saved); if (err) update(it.id, { error: err }); }
   };
 
   // atalhos: Ctrl+Enter salva e vai para a próxima; Alt+↑/↓ troca de arquivo
@@ -127,9 +171,9 @@ export function CifraImporter({ className, onDone }: { className?: string; onDon
   const drop = {
     onDragOver: (e: React.DragEvent) => { e.preventDefault(); setDrag(true); },
     onDragLeave: () => setDrag(false),
-    onDrop: (e: React.DragEvent) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); },
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); setDrag(false); void addFiles([...e.dataTransfer.files]); },
   };
-  const picker = <input ref={input} type="file" multiple accept={CIFRA_ACCEPT} className="hidden" aria-label="Escolher arquivos de cifra" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />;
+  const picker = <input ref={input} type="file" multiple accept={CIFRA_ACCEPT} className="hidden" aria-label="Escolher arquivos de cifra" onChange={(e) => { if (e.target.files) void addFiles([...e.target.files]); e.target.value = ''; }} />;
 
   if (!items.length) {
     return (
@@ -139,8 +183,10 @@ export function CifraImporter({ className, onDone }: { className?: string; onDon
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/15 text-accent"><Upload size={26} /></span>
           <span className="text-base font-bold">Arraste os PDFs das cifras aqui</span>
           <span className="max-w-md text-sm text-muted">Pode jogar vários de uma vez (PDF digital, Word .docx ou texto). O app lê a cifra no próprio aparelho, separa a letra em slides, descobre o tom e procura se a música já existe no repertório.</span>
+          <span className="max-w-md text-xs text-muted">Dica: no Google Drive, clique com o botão direito na pasta › <b>Fazer download</b> e jogue o <b>.zip</b> aqui. O app abre o .zip, pula os arquivos que são só letra e as cópias repetidas.</span>
           <span className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-white"><FilePlus2 size={15} />Escolher arquivos</span>
         </button>
+        {notice && <p className="mt-2 text-center text-sm text-danger">{notice}</p>}
       </div>
     );
   }
@@ -148,19 +194,22 @@ export function CifraImporter({ className, onDone }: { className?: string; onDon
   const queue = (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex items-center gap-2">
-        <span className="flex-1 text-sm font-semibold">{items.length} arquivo(s) · {items.filter((x) => x.status === 'salvo').length} salvo(s)</span>
+        <span className="flex-1 text-sm font-semibold">{items.length} arquivo(s) · {items.filter((x) => x.status === 'salvo').length} salvo(s)
+          {items.some((x) => x.status === 'lendo') && <span className="block text-xs font-normal text-muted">Lendo {items.filter((x) => x.status !== 'lendo').length}/{items.length}…</span>}
+          {items.some((x) => x.status === 'pulado') && <span className="block text-xs font-normal text-muted">{items.filter((x) => x.status === 'pulado').length} pulado(s): só letra ou repetidos</span>}
+        </span>
         <Button size="sm" variant="ghost" onClick={() => input.current?.click()} title="Adicionar arquivos"><Plus size={14} /></Button>
       </div>
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
         {items.map((x) => (
           <button key={x.id} onClick={() => { setSel(x.id); setMobileList(false); }}
-            className={cn('flex w-full items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors', x.id === sel ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-surface-2')}>
-            <span className="mt-0.5">{x.status === 'lendo' ? <Loader2 size={14} className="animate-spin text-muted" /> : x.status === 'salvo' ? <Check size={14} className="text-ok" /> : x.status === 'erro' ? <AlertTriangle size={14} className="text-danger" /> : <FileText size={14} className="text-accent" />}</span>
+            className={cn('flex w-full items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors', x.status === 'pulado' && 'text-muted', x.id === sel ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-surface-2')}>
+            <span className={cn('mt-0.5', x.status === 'pulado' && 'opacity-50')}>{x.status === 'pulado' ? <ChevronRight size={14} className="text-muted" /> : x.status === 'lendo' ? <Loader2 size={14} className="animate-spin text-muted" /> : x.status === 'salvo' ? <Check size={14} className="text-ok" /> : x.status === 'erro' ? <AlertTriangle size={14} className="text-danger" /> : <FileText size={14} className="text-accent" />}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold">{x.title || x.file.name}</span>
               <span className="block truncate text-muted">
-                {x.status === 'erro' ? x.error : x.status === 'salvo' ? 'Salvo no repertório' : x.status === 'lendo' ? 'Lendo…'
-                  : x.dup ? 'Já importado antes' : x.target.mode === 'new' ? `Música nova${x.writtenKey ? ` · ${x.writtenKey}` : ''}` : `Versão de ${studioStore.getState().songs.find((s) => s.id === (x.target as { songId: ID }).songId)?.title ?? '?'}`}
+                {x.status === 'pulado' ? x.skip : x.status === 'erro' ? x.error : x.status === 'salvo' ? 'Salvo no repertório' : x.status === 'lendo' ? 'Lendo…'
+                  : x.dup ? 'Já importado antes' : x.versionOf && x.target.mode === 'new' ? `Outra versão (${x.versionName}) de ${items.find((y) => y.id === x.versionOf)?.title ?? '?'}` : x.target.mode === 'new' ? `Música nova${x.writtenKey ? ` · ${x.writtenKey}` : ''}` : `Versão de ${studioStore.getState().songs.find((s) => s.id === (x.target as { songId: ID }).songId)?.title ?? '?'}`}
               </span>
             </span>
           </button>
@@ -177,7 +226,7 @@ export function CifraImporter({ className, onDone }: { className?: string; onDon
       {drag && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-accent/10 text-sm font-bold">Solte para adicionar</div>}
       <aside className={cn('w-full shrink-0 flex-col lg:flex lg:w-72', mobileList ? 'flex' : 'hidden')}>{queue}</aside>
       <section className={cn('min-h-0 min-w-0 flex-1 pr-1 lg:block lg:overflow-y-auto', mobileList ? 'hidden' : 'block')}>
-        {cur && <Review key={cur.id} it={cur} pos={`${idx + 1}/${items.length}`} update={(p) => update(cur.id, p)} onSave={saveCurrent}
+        {cur && <Review key={cur.id} it={cur} parentTitle={cur.versionOf ? items.find((y) => y.id === cur.versionOf)?.title : undefined} pos={`${idx + 1}/${items.length}`} update={(p) => update(cur.id, p)} onSave={saveCurrent}
           onPrev={idx > 0 ? () => go(-1) : undefined} onNext={idx < items.length - 1 ? () => go(1) : undefined} onBack={() => setMobileList(true)}
           onRemove={() => { setItems((xs) => xs.filter((x) => x.id !== cur.id)); setSel(items[idx + 1]?.id ?? items[idx - 1]?.id ?? null); }} />}
       </section>
@@ -185,8 +234,8 @@ export function CifraImporter({ className, onDone }: { className?: string; onDon
   );
 }
 
-function Review({ it, pos, update, onSave, onPrev, onNext, onBack, onRemove }: {
-  it: Item; pos: string; update: (p: Partial<Item>) => void; onSave: () => void; onPrev?: () => void; onNext?: () => void; onBack: () => void; onRemove: () => void;
+function Review({ it, pos, update, onSave, onPrev, onNext, onBack, onRemove, parentTitle }: {
+  it: Item; pos: string; parentTitle?: string; update: (p: Partial<Item>) => void; onSave: () => void; onPrev?: () => void; onNext?: () => void; onBack: () => void; onRemove: () => void;
 }) {
   const songs = useStudio((s) => s.songs);
   const [tab, setTab] = useState<'cifra' | 'letra' | 'telao'>('cifra');
@@ -223,6 +272,7 @@ function Review({ it, pos, update, onSave, onPrev, onNext, onBack, onRemove }: {
   );
 
   if (it.status === 'lendo') return <div className="space-y-3">{nav}<p className="flex items-center gap-2 p-8 text-sm text-muted"><Loader2 size={16} className="animate-spin" />Lendo o arquivo…</p></div>;
+  if (it.status === 'pulado') return <div className="space-y-3">{nav}<div className="rounded-xl border border-line bg-surface-2 p-4 text-sm"><p className="font-semibold">Pulado: {it.skip}</p><p className="mt-1 text-muted">“{it.title}”{it.writtenKey ? ` · ${it.writtenKey}` : ''} · {it.file.name}</p><Button className="mt-3" size="sm" onClick={() => update({ status: 'pronto', skip: undefined })}>Importar mesmo assim</Button></div></div>;
   if (it.status === 'erro') return <div className="space-y-3">{nav}<p className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger">{it.error}</p></div>;
   if (it.status === 'salvo') return <div className="space-y-3">{nav}<p className="flex items-center gap-2 rounded-xl border border-ok/40 bg-ok/10 p-4 text-sm text-ok"><Check size={16} />“{it.title}” está no repertório.</p></div>;
 
@@ -265,7 +315,8 @@ function Review({ it, pos, update, onSave, onPrev, onNext, onBack, onRemove }: {
       <div className="rounded-xl border border-line p-2.5">
         <div className={cn(field, 'mb-1.5')}>Salvar como</div>
         <div className="flex flex-wrap gap-1.5">
-          <Chip on={it.target.mode === 'new'} onClick={() => update({ target: { mode: 'new' } })}>Música nova</Chip>
+          <Chip on={it.target.mode === 'new' && !it.versionOf} onClick={() => update({ target: { mode: 'new' }, versionOf: undefined })}>Música nova</Chip>
+          {parentTitle && <Chip on={it.target.mode === 'new' && !!it.versionOf} onClick={() => update({ target: { mode: 'new' } })}>Versão de <b>{parentTitle}</b> <span className="text-muted">· deste lote</span></Chip>}
           {it.matches.map((m) => (
             <Chip key={m.song.id} on={it.target.mode !== 'new' && targetSong?.id === m.song.id} onClick={() => update({ target: { mode: 'version', songId: m.song.id } })}>
               Versão de <b>{m.song.title}</b> <span className="text-muted">· {Math.round(m.score * 100)}% {m.why}</span>
@@ -297,7 +348,7 @@ function Review({ it, pos, update, onSave, onPrev, onNext, onBack, onRemove }: {
       ]} />
       {tab === 'cifra' && (
         <div className="grid min-h-0 gap-2 lg:grid-cols-2">
-          <Textarea aria-label="Cifra" spellCheck={false} value={it.chords} onChange={(e) => update({ chords: e.target.value })} className="min-h-[340px] font-mono text-[12px] leading-relaxed" />
+          <Textarea aria-label="Cifra" spellCheck={false} wrap="off" value={it.chords} onChange={(e) => update({ chords: e.target.value })} className="min-h-[340px] overflow-x-auto whitespace-pre font-mono text-[12px] leading-relaxed" />
           <div className="max-h-[480px] overflow-auto rounded-lg border border-line bg-bg p-3">
             <div className="mb-1 text-[11px] text-muted">{it.writtenKey && it.versionKey && it.writtenKey !== it.versionKey ? `Prévia no tom da versão (${it.versionKey})` : 'Prévia'}</div>
             <ChordSheet text={preview} />

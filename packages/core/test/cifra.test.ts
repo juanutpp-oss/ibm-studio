@@ -103,3 +103,64 @@ describe('motor de cifras', () => {
     expect(parseOrder('1 2 2 9 x 1', 2)).toEqual([0, 1, 1, 0]);
   });
 });
+
+describe('modelos da igreja', () => {
+  it('título na linha da intro, capo, compassos "|F#m | D |" e vozes "Bar >"', () => {
+    const txt = [
+      'A BENÇÃO - Intro: | F#m7 | D7M | A | E | (capo na 1ª casa) https://youtu.be/x',
+      '______________________________',
+      'A                 D/F#       A/E             E       Fº     F#m7',
+      '____Que o Senhor te abençoe      e faça brilhar seu rosto em ti',
+      '|F#m | D | A | E | Amém, amém, amém ! |F#m | D | A | E |Amém, amém, amém!',
+      'A                 D/F#       A/E             E       Fº     F#m7',
+      '____Que o Senhor te abençoe      e faça brilhar seu rosto em ti',
+      '|F#m | D | A | E | Amém, amém, amém ! |F#m | D | A | E |Amém, amém, amém!',
+      '            F#m                 D            A/C#           E',
+      'Bar      > Que a bênção se derrame até mil gerações',
+      'Sop      > Que a bênção se derrame até mil gerações',
+      '    • Banda crescente até entrar em apoteose no refrão',
+      'Ministério de Música – Igreja X – (22) 99999 9999 – fulano@gmail.com',
+    ].join('\n');
+    const d = parseCifra('A BENÇÃO - A.pdf', txt);
+    expect(d.title).toBe('A Benção');
+    expect(d.writtenKey).toBe('A');
+    expect(d.capo).toBe(1);
+    expect(d.slides.map((s) => s.text)).toEqual(['Que o Senhor te abençoe e faça brilhar seu rosto em ti', 'Amém, amém, amém! Amém, amém, amém!', 'Que a bênção se derrame até mil gerações']);
+    expect(d.slides[1].label).toBe('Refrão');
+    expect(d.arrangement).toEqual([0, 1, 0, 1, 2]);
+    expect(d.chords).not.toMatch(/gmail|youtu/);
+  });
+
+  it('hino com estrofes intercaladas "1A - ..." e refrão no fim', () => {
+    const txt = [
+      '154 FIRME NAS PROMESSAS', 'Intro:  Base do refrão', '',
+      '             A', '1A  -  Firme nas promessas do meu Salvador,', '2A  -  Firme nas promessas, sempre vejo assim', '',
+      '            D        A     E', '1B  -  Cantarei louvores ao meu Criador.', '2B  -  Purificação   no  sangue   para mim;', '', '',
+      ' A          D           E                   E/G#               A               E7(4/9)', 'Firme, firme, firme nas promessas de Jesus, meu Mestre.',
+      'A    A/C#      D   Bm7            A/E     A                      E7              A', ' F i r m e ,  firme______,    sim  firme nas promessas de Jesus.',
+    ].join('\n');
+    const d = parseCifra('154 CC - Firme nas Promessas.docx', txt);
+    expect(d.title).toBe('Firme nas Promessas');
+    expect(d.artist).toBe('Cantor Cristão 154');
+    expect(d.writtenKey).toBe('A');
+    expect(d.slides.map((s) => s.label)).toEqual(['Refrão', 'Estrofe 1', 'Estrofe 2']);
+    expect(d.slides[0].text).toBe('Firme, firme, firme nas promessas de Jesus, meu Mestre.\nFirme, firme, sim firme nas promessas de Jesus.');
+    expect(d.slides[1].text).toBe('Firme nas promessas do meu Salvador,\nCantarei louvores ao meu Criador.');
+    expect(d.arrangement).toEqual([1, 0, 2, 0]);
+  });
+
+  it('acordes com espaço perdido no PDF e tom pelo campo harmônico', () => {
+    const d = parseCifra('x.pdf', 'Louvor\n\nA 9   A7M        Dm/A     A 7M\nGrande é o Senhor e mui digno\nC #m/B   B m 7  E7(4/9)  A\nNa cidade do nosso Deus');
+    expect(d.slides[0].text).toBe('Grande é o Senhor e mui digno\nNa cidade do nosso Deus');
+    expect(d.writtenKey).toBe('A');
+  });
+});
+
+describe('títulos', () => {
+  it('letras espaçadas no título e tom depois de "_" no nome do arquivo', () => {
+    const d = parseCifra('A Ele a glória - Min. Diante do Trono _ Em.docx', 'A  E L E  A   G L Ó R I A\n\nEm      C\nPorque dele e por Ele');
+    expect(d.title).toBe('A Ele a Glória');
+    expect(d.artist).toBe('Min. Diante do Trono');
+    expect(d.writtenKey).toBe('Em');
+  });
+});

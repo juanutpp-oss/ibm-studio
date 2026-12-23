@@ -39,13 +39,14 @@ export function transposeNote(note: string, semitones: number, preferFlats = fal
   return (preferFlats ? FLATS : SHARPS)[j];
 }
 
-const CHORD_RE = /^([A-G][#b]?)([^/\s]*)(?:\/([A-G][#b]?))?$/;
+// sufixo pode ter "/9", "(4/9)" (C7M/9, E7(4/9)); depois da barra com letra é o baixo (D/F#)
+const CHORD_RE = /^([A-G][#b]?)((?:[^/\s]|\/(?=[0-9]))*)(?:\/([A-G][#b]?))?$/;
 
 export function isChord(token: string): boolean {
   if (!CHORD_RE.test(token)) return false;
   const suffix = CHORD_RE.exec(token)![2];
   // sufixos aceitos: m, maj7, 7, 9, sus4, dim, aug, add9, º, °, (9), +, -, M7 etc
-  return /^(m|M|maj|min|dim|aug|sus|add|º|°|\+|-|\(|\)|[0-9]|b|#|\/)*$/.test(suffix);
+  return /^(m|M|maj|min|dim|aug|sus|add|º|°|ø|\+|-|\(|\)|[0-9]|b|#|\/)*$/.test(suffix);
 }
 
 export function transposeChord(chord: string, semitones: number, preferFlats = false): string {
@@ -58,7 +59,7 @@ export function transposeChord(chord: string, semitones: number, preferFlats = f
 }
 
 /** Enfeites que aparecem nas linhas de acordes: | || : - % (2x) x2 etc. */
-const DECOR_RE = /^(\|+|:|\|:|:\||-+|%|\.+|\(?\d+x\)?|\(?x\d+\)?|\(|\))$/i;
+const DECOR_RE = /^(\|+|:|\|:|:\||-+|%|~|>|\.+|\(?\d+x\)?|\(?x\d+\)?|\(|\))$/i;
 /** Rótulo de parte no começo da linha: [Intro], [Refrão], Intro:, Solo: ... */
 const LABEL_RE = /^(\s*)(\[[^\]]+\]|[A-Za-zÀ-ú][A-Za-zÀ-ú0-9 ]{1,20}:)(\s*)/;
 
@@ -74,7 +75,7 @@ export function isChordLine(line: string): boolean {
   const rest = splitLabel(line).rest;
   const tokens = rest.trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return false;
-  const clean = (t: string) => t.replace(/^\|+|\|+$/g, '');
+  const clean = (t: string) => t.replace(/^[|(]+|[|)]+$/g, '');
   const ok = tokens.every((t) => isChord(clean(t)) || DECOR_RE.test(t) || clean(t) === '');
   const chords = tokens.filter((t) => isChord(clean(t)));
   if (!ok || !chords.length) return false;
@@ -102,7 +103,7 @@ export function transposeChordSheet(text: string, semitones: number, targetKey?:
       if (km) return line.replace(KEY_LINE_RE, (_, pre: string, k: string) => pre + (targetKey ?? transposeKey(k, semitones)));
       if (isChordLine(line)) {
         const { label, rest } = splitLabel(line);
-        return label + rest.replace(/[^\s|]+/g, (tok) => (isChord(tok) ? tc(tok) : tok));
+        return label + rest.replace(/[^\s|]+/g, (tok) => { const m = /^(\(?)(.*?)(\)?)$/.exec(tok)!; return isChord(m[2]) ? m[1] + tc(m[2]) + m[3] : tok; });
       }
       return line.replace(/\[([^\]]+)\]/g, (_, c: string) => `[${isChord(c) ? tc(c) : c}]`);
     })
