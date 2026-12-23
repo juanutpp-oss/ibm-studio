@@ -36,6 +36,28 @@ function stripMissing(table: string, row0: Record<string, unknown>): Record<stri
 
 const PAGE = 1000;
 
+type PgResult = { data: unknown; error: { code?: string; message?: string } | null; status: number };
+/** Erro passageiro (servidor ocupado, fila de conexões cheia, rede caiu): vale tentar de novo. */
+export function isTransient(r: { error: { code?: string } | null; status: number }): boolean {
+  return !!r.error && (r.status === 0 || r.status >= 500 || r.status === 429 || r.error.code === 'PGRST003');
+}
+/** Até 3 tentativas, esperando 1–2 s, 2–4 s (com sorteio, para não voltarem todos juntos). */
+export async function withRetry(run: () => PromiseLike<PgResult>, tries = 3): Promise<Record<string, unknown>[] | null> {
+  for (let i = 0; ; i++) {
+    let r: PgResult;
+    try { r = await run(); } catch { r = { data: null, error: { code: 'network' }, status: 0 }; }
+    if (!r.error && Array.isArray(r.data)) return r.data as Record<string, unknown>[];
+    if (i >= tries - 1 || !isTransient(r)) return null;
+    await new Promise((res) => setTimeout(res, 1000 * 2 ** i * (1 + Math.random())));
+  }
+}
+export async function eachLimited<T>(items: T[], limit: number, fn: (x: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) await fn(items[next++]);
+  }));
+}
+
 export function createSupabaseClient(opts: SupabaseRemoteOptions): SupabaseClient {
   return createClient(opts.url, opts.anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
 }
@@ -101,22 +123,46 @@ export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemot
       const { error } = await client.from(table).delete().eq('id', id);
       if (error) throw error;
     },
-    async pullAll() {
+    async pullAll(opts) {
       const out: Partial<Record<TableName, Record<string, unknown>[]>> = {};
-      await Promise.all(
-        SYNC_TABLES.map(async (t) => {
-          // O Supabase devolve no máximo 1000 linhas por consulta: busca em páginas (ex.: 1500+ músicas do Holyrics).
-          const all: Record<string, unknown>[] = [];
-          for (let from = 0; ; from += PAGE) {
-            const { data, error } = await client.from(t).select('*').range(from, from + PAGE - 1);
-            if (error || !data) return; // falhou no meio: não troca a lista local por uma parcial
-            all.push(...(data as Record<string, unknown>[]));
-            if (data.length < PAGE) break;
-          }
-          out[t] = all;
-        }),
-      );
+      const tables = SYNC_TABLES.filter((t) => !opts?.skip?.includes(t));
+      // Poucas tabelas por vez (não 14 juntas): com muita gente abrindo o app ao mesmo tempo, isso evita
+      // esgotar as conexões do servidor (medido no teste de carga). Servidor ocupado: tenta de novo.
+      await eachLimited(tables, 3, async (t) => {
+        // O Supabase devolve no máximo 1000 linhas por consulta: busca em páginas (ex.: 1500+ músicas do Holyrics).
+        const all: Record<string, unknown>[] = [];
+        if (t === 'notifications') {
+          // O app mostra só as 200 mais recentes; as antigas se acumulam no servidor e não precisam vir.
+          const data = await withRetry(() => client.from(t).select('*').order('created_at', { ascending: false }).limit(200));
+          if (data) out[t] = data;
+          return;
+        }
+        for (let from = 0; ; from += PAGE) {
+          const data = await withRetry(() => client.from(t).select('*').range(from, from + PAGE - 1));
+          if (!data) return; // falhou no meio: não troca a lista local por uma parcial
+          all.push(...data);
+          if (data.length < PAGE) break;
+        }
+        out[t] = all;
+      });
       return out;
+    },
+    async pullChangedSongs(since) {
+      const ids: string[] = [];
+      for (let from = 0; ; from += 5000) {
+        const r = await client.from('songs').select('id').range(from, from + 4999);
+        if (r.error) return null;
+        ids.push(...(r.data as { id: string }[]).map((x) => x.id));
+        if ((r.data?.length ?? 0) < 5000) break;
+      }
+      const changed: Record<string, unknown>[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const r = await client.from('songs').select('*').gt('updated_at', since).range(from, from + PAGE - 1);
+        if (r.error) return null; // sem a coluna updated_at (SQL 0017 ainda não rodou)
+        changed.push(...(r.data as Record<string, unknown>[]));
+        if ((r.data?.length ?? 0) < PAGE) break;
+      }
+      return { ids, changed };
     },
     subscribe(onChange) {
       const channel = client.channel(`ibm-studio-sync-${Math.random().toString(36).slice(2, 10)}`);

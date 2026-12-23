@@ -60,6 +60,8 @@ export interface StudioData {
   outbox: OutboxEntry[];
   online: boolean;
   lastSyncAt: number | null;
+  /** Até quando as músicas locais estão em dia (updated_at do servidor). Na próxima abertura, só vêm as mudadas. */
+  songsCursor: string | null;
   /** 'demo' = dados de demonstração locais; 'cloud' = dados vindos do Supabase. */
   mode: 'demo' | 'cloud';
 }
@@ -135,6 +137,7 @@ export function initialData(): StudioData {
     outbox: [],
     online: true,
     lastSyncAt: null,
+    songsCursor: null,
     mode: 'demo',
   };
 }
@@ -205,6 +208,15 @@ const safeLocalStorage = {
 export function isPermanentError(err: unknown): boolean {
   const code = String((err as { code?: unknown })?.code ?? '');
   return ['23505', '23503', '23514', '23502', '22P02', '42501', 'PGRST301', 'PGRST204', 'BULK'].includes(code);
+}
+
+/** Maior updated_at das músicas, com 2 min de folga (gravações simultâneas). Sem a coluna (SQL 0017): null. */
+export function songsCursorOf(rows: Record<string, unknown>[]): string | null {
+  let max = '';
+  for (const r of rows) { const u = r.updated_at; if (typeof u === 'string' && u > max) max = u; }
+  if (!max) return null;
+  const t = Date.parse(max);
+  return Number.isFinite(t) ? new Date(t - 120_000).toISOString() : null;
 }
 
 export function createStudioStore(opts: { persistKey?: string } = {}) {
@@ -455,7 +467,16 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
             if (!r) return;
             await get().flushOutbox();
             try {
-              const data = await r.pullAll();
+              // Músicas: se já tenho no aparelho, peço só as mudadas (economiza ~3 MB por abertura).
+              const cursor = get().songsCursor;
+              const delta = cursor && get().songs.length && r.pullChangedSongs ? await r.pullChangedSongs(cursor).catch(() => null) : null;
+              const data = await r.pullAll(delta ? { skip: ['songs'] } : undefined);
+              if (delta) {
+                const keep = new Set(delta.ids);
+                const changed = new Map(delta.changed.map((x) => [x.id as string, x]));
+                const merged = get().songs.filter((x) => keep.has(x.id) && !changed.has(x.id)) as unknown as Record<string, unknown>[];
+                data.songs = [...merged, ...changed.values()];
+              }
               const patch: Partial<StudioData> = {};
               for (const [table, rows] of Object.entries(data) as [TableName, Record<string, unknown>[]][]) {
                 if (Array.isArray(rows) && KEY_OF[table]) (patch as Record<string, unknown>)[KEY_OF[table]] = rows;
@@ -469,7 +490,7 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
                 patch.notifications = [...cloud, ...cur.filter((n) => !isCloudNotif(n) && !ids.has(n.id))]
                   .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 200);
               }
-              set({ ...patch, online: true, lastSyncAt: Date.now() });
+              set({ ...patch, online: true, lastSyncAt: Date.now(), ...(data.songs ? { songsCursor: songsCursorOf(data.songs) } : {}) });
             } catch {
               set({ online: false });
             }

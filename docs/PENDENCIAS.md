@@ -480,6 +480,40 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.27.0 — Aba Estudos (músicos) + teste de carga e reforço de estabilidade (23/12/2026)
+
+**SQL novos: 0016 (`20261223000016_estudos_faixas.sql`) e 0017 (`20261223000017_sincronia_leve.sql`)** — rodar na ordem.
+
+### Aba Estudos (só músicos: área Música + Pastor/Admin)
+- ✅ Botão "Estudar" em qualquer música (Repertório, música do culto, chat) abre a aba Estudos.
+- ✅ Separação de faixas NO COMPUTADOR, grátis: modelo SCNet (pesos MIT, pacote @audio/neural-separate MIT), arquivo do modelo conferido por SHA-256, baixado do Hugging Face na 1ª vez (~13 MB). Faixas: Voz, Bateria, Baixo, Harmonia (guitarra/violão/teclado juntos — o modelo grátis não separa esses três).
+- ✅ Faixas viram Opus/Ogg (~2 MB cada, 96 kbps) e ficam no Storage privado (`song-files/stems/<música>/`) + tabela `song_stems`. Só Líder do louvor/Pastor/Admin guardam para a equipe; músicos podem separar "só para mim".
+- ✅ Player: tocar/pausar, ±5 s, repetir trecho A–B, tom ±7 semitons e velocidade 50–125% independentes (Signalsmith Stretch, MIT), volume/mudo/solo por faixa; cifra transposta junto com o tom.
+- ✅ "Abrir meu arquivo" (MP3/WAV/M4A/OGG) em qualquer aparelho; separar só no computador.
+- ✅ Link do YouTube da música: tocado embutido, só como referência (o app NÃO baixa áudio do YouTube — os termos do YouTube proíbem).
+- 🟡 Velocidade medida aqui (4 núcleos, sem placa de vídeo): ~4× a duração da música (uma música de 4 min ≈ 15 min). Num PC mais novo deve ser mais rápido — não medido.
+- 🟡 Ideias para depois: usar a placa de vídeo (WebGPU) para separar mais rápido; acordes detectados automaticamente do áudio (hoje mostra a cifra cadastrada).
+- 🟡 Instalador ficou ~43 MB maior (arquivos .wasm do onnxruntime).
+
+### Teste de carga (simulado, banco local idêntico; produção NÃO foi tocada)
+- Ferramenta: Postgres 16 + PostgREST 13 (o mesmo servidor de API do Supabase) com todas as migrações, 1638 músicas reais, 60 pessoas, 120 cultos, 2000 mensagens; simulador em Node fazendo o que o app faz.
+- Antes: cada abertura baixava ~3,7 MB e consultava 14 tabelas juntas; cada aparelho parado consultava a chamada a cada 1,5 s e a presença a cada 4 s.
+  - 100 pessoas abrindo em 30 s: 31 erros, abertura p95 7,9 s. 200: 2271 erros.
+- ✅ Reforços:
+  - músicas: só as mudadas desde a última abertura (SQL 0017, coluna updated_at);
+  - tabelas baixadas 3 por vez;
+  - tentar de novo com espera crescente quando o servidor está ocupado;
+  - avisos: só os 200 mais recentes;
+  - recados da chamada só são consultados durante a chamada;
+  - presença a cada 20 s fora da chamada (nada com o app escondido);
+  - índices novos.
+- Depois: 100 pessoas → 0 erros, abertura p95 1,0 s, ~5× menos dados. 200 abrindo em 30 s ainda satura a máquina de teste (4 núcleos rodando banco + API + simulador juntos).
+- 🟡 Limites do plano do Supabase (conexões de tempo real, transferência mensal) não foram medidos: dependem do plano contratado.
+- 🟡 Próximo passo possível: abrir o app baixando só cultos recentes/futuros (roteiros e disponibilidades crescem com o tempo).
+- ✅ Corrigido antes de publicar: a aba nova quebrava o app do celular depois do login (hook do React depois de um return).
+
+---
+
 ## v0.26.0 — Ao vivo/chamada presos no modo demonstração, escala por setor, ordem das abas (23/12/2026)
 
 **SQL novo: 0015 (`20261223000015_setores_escala.sql`)** — `my_leads()`: quem lidera a Mídia também escala a Iluminação.

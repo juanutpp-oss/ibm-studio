@@ -11,7 +11,8 @@ const POLL_MS = 1500;
 let seq = 0;
 
 /** Escuta os recados mandados para `peer`. Devolve a função que para de escutar. */
-export function listenSignals(peer: string, onSignal: (s: Signal) => void, demoChannel: string): () => void {
+/** `active`: só consulta o servidor enquanto der verdade (ex.: só durante a chamada). O tempo real continua ligado. */
+export function listenSignals(peer: string, onSignal: (s: Signal) => void, demoChannel: string, active: () => boolean = () => true): () => void {
   const db = cloudDb();
   if (!db) {
     if (typeof BroadcastChannel === 'undefined') return () => {};
@@ -33,7 +34,7 @@ export function listenSignals(peer: string, onSignal: (s: Signal) => void, demoC
     .subscribe();
   let busy = false;
   const poll = async () => {
-    if (busy || !alive) return;
+    if (busy || !alive || !active()) return;
     busy = true;
     try {
       const { data } = await db.from('voice_signals').select('*').eq('to_peer', peer).gt('id', lastId).order('id').limit(200);

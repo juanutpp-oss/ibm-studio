@@ -74,6 +74,9 @@ export function MobileApp() {
   const access = useAccess();
   const liveOn = useLiveStatus((l) => !!l.status.event_id);
   useEffect(() => watchLive(), []);
+  // "Estudar" numa música abre a aba Estudos (hook antes de qualquer return).
+  const studyNonce = useStudyNav((s) => s.nonce);
+  useEffect(() => { if (studyNonce) { setTab('estudos'); setEventId(null); setSongId(null); } }, [studyNonce]);
   // "Ao vivo": sempre para o Ministério Infantil (e Pastor/Admin); para os outros, só enquanto há culto ao vivo.
   const tabsVisible = TABS.filter((t) => ((t.key !== 'repertorio' && t.key !== 'estudos') || canStudy(access))
     && (t.key !== 'aovivo' || access.supreme || access.areas.includes(MIN_INFANTIL) || liveOn || tab === 'aovivo'));
@@ -124,8 +127,6 @@ export function MobileApp() {
     setTab(k); setEventId(null); setSongId(null); haptic();
     mainRef.current?.scrollTo({ top: 0 });
   };
-  const studyNonce = useStudyNav((s) => s.nonce);
-  useEffect(() => { if (studyNonce) go('estudos'); }, [studyNonce]); // eslint-disable-line react-hooks/exhaustive-deps
   // Deslizar o dedo para o lado troca de aba (fora das telas de detalhe e de áreas com rolagem lateral).
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];

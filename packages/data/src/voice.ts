@@ -61,7 +61,11 @@ function cloudTransport(): Transport | null {
       if (error) throw new Error(/voice_presence/.test(error.message) ? 'A chamada ainda não foi ativada na nuvem: rode o SQL 0010.' : error.message);
       // Reserva: se o tempo real não avisar, confere quem está na chamada a cada 4 s.
       let known = new Set(((data ?? []) as VoicePeer[]).map((p) => p.peer_id));
+      // Fora da chamada, basta conferir a cada 20 s (e nada com o app escondido): era ~0,25 consulta/s por aparelho parado.
+      let tick = 0;
       const t = setInterval(async () => {
+        const joined = useVoice.getState().joined;
+        if (!joined && (++tick % 5 !== 0 || (typeof document !== 'undefined' && document.hidden))) return;
         const { data: now } = await db.from('voice_presence').select('*');
         if (!now) return;
         const list = now as VoicePeer[];
@@ -74,7 +78,8 @@ function cloudTransport(): Transport | null {
       return (data ?? []) as VoicePeer[];
     },
     listen(onSignal) {
-      stops.push(listenSignals(myPeer, onSignal, 'ibm-voice-sig'));
+      // Recados (oferta/resposta/ICE) só chegam a quem está na chamada: fora dela, não consulta o servidor.
+      stops.push(listenSignals(myPeer, onSignal, 'ibm-voice-sig', () => { const v = useVoice.getState(); return v.joined || v.joining; }));
     },
     async announce(p) {
       const { error } = p
