@@ -44,3 +44,23 @@ describe('Holyrics', () => {
     expect(th.style).toMatchObject({ weight: 700, outline_width: 6, google_font: 'Montserrat', bg_dim: 0.3, margin: { top: 54, bottom: 108, left: 96, right: 96 } });
   });
 });
+
+describe('arquivo mesclado (Holyrics + Jardel + Deezer)', () => {
+  it('lê versões, capa e artista do campo ibm e valida o que chega', () => {
+    const [s] = songsFromHolyrics(parseHolyricsExport({ songs: [{
+      id: 7, title: 'Graça', slides: [{ text: 'Amor maior se revelou' }], key: 'C',
+      ibm: { cover_url: 'https://x/c.jpg', artist: 'Davi Silva', deezer_id: '123', versions: [
+        { name: 'Jardel', key: 'C', chords_key: 'C', chords_text: 'C  F\nAmor maior', bpm: 70 },
+        { name: 'Original (Deezer)', key: 'Zz', duration_sec: 245, refs: { audio: 'https://deezer.com/track/123', video: 'javascript:x' } },
+      ] },
+    }] }));
+    expect(s.versions!.map((v) => v.name)).toEqual(['Jardel', 'Original (Deezer)']);
+    expect(s.versions![1].key).toBe('C');
+    expect(s.versions![1].refs).toEqual({ audio: 'https://deezer.com/track/123' });
+    expect(s.chords_text).toBe('C  F\nAmor maior');
+    expect(s.bpm).toBe(70);
+    expect(s.cover_url).toBe('https://x/c.jpg');
+    expect(s.artist).toBe('Davi Silva');
+    expect(s.lyrics_slides[0].text).toBe('Amor maior se revelou');
+  });
+});

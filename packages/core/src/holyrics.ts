@@ -4,7 +4,8 @@
 // mas as MÚSICAS e os TEMAS ficam criptografados pelo próprio Holyrics. Não quebramos essa proteção: músicas e
 // temas vêm do JSON que o próprio Holyrics exporta (script `HOLYRICS_EXPORT_SCRIPT`, ações oficiais de leitura
 // GetSongs/GetThemes do JavaScript interno / API Server). As mídias vêm do .hbac.
-import type { LyricSlide, ProjectionTheme, Song, ThemeStyle } from './types';
+import type { LyricSlide, ProjectionTheme, Song, SongVersion, ThemeStyle } from './types';
+import { NOTES_MAX, VERSION_NAME_MAX, newVersion, syncLegacyFields } from './songs';
 import { uid } from './util';
 
 // ----------------------------------------------------------------------------------------- .hbac (zip)
@@ -103,6 +104,8 @@ export interface HolyricsSong {
   key?: string; bpm?: number | string; time_sig?: string; order?: string; archived?: boolean;
   slides?: HSlide[]; groups?: { name?: string }[];
   streaming?: { audio?: { youtube?: string; spotify?: string } };
+  /** Extra do IBM Studio (arquivo mesclado): versões prontas (cifra do Jardel, original do Deezer), capa e artista. */
+  ibm?: { versions?: Partial<SongVersion>[]; cover_url?: string; deezer_id?: string; artist?: string };
 }
 export interface HolyricsTheme {
   id?: string | number; name?: string; base_color?: string;
@@ -162,12 +165,40 @@ export function songFromHolyrics(h: HolyricsSong): Song {
     folder: clip(h.groups?.[0]?.name, 60) || undefined,
     youtube_url: yt,
     spotify_url: sp,
+    ...ibmExtras(h, key),
+  };
+}
+
+/** Versões, capa e artista vindos do arquivo mesclado (validados: nada inválido chega ao banco). */
+function ibmExtras(h: HolyricsSong, key: string): Partial<Song> {
+  const x = h.ibm;
+  if (!x) return {};
+  const versions: SongVersion[] = (x.versions ?? []).filter((v) => v && typeof v === 'object').slice(0, 10).map((v, i) => newVersion({
+    id: `${h.id != null ? `hly_${String(h.id).replace(/[^\w-]/g, '')}` : 'v'}-v${i + 1}`,
+    name: clip(v.name, VERSION_NAME_MAX) || `Versão ${i + 1}`,
+    tags: Array.isArray(v.tags) ? v.tags.filter((t) => typeof t === 'string').slice(0, 6) : [],
+    notes: clip(v.notes, NOTES_MAX),
+    key: v.key && KEYS.has(v.key) ? v.key : key,
+    bpm: Number(v.bpm) > 0 ? Math.round(Number(v.bpm)) : 0,
+    time_signature: v.time_signature && TIME.has(v.time_signature) ? v.time_signature : undefined,
+    duration_sec: Number(v.duration_sec) > 0 ? Math.round(Number(v.duration_sec)) : 0,
+    refs: v.refs && typeof v.refs === 'object' ? Object.fromEntries(Object.entries(v.refs).filter(([, u]) => typeof u === 'string' && /^https:\/\//.test(u))) : {},
+    chords_text: typeof v.chords_text === 'string' ? v.chords_text.slice(0, 20000) : undefined,
+    chords_key: v.chords_key && KEYS.has(v.chords_key) ? v.chords_key : undefined,
+    source_hash: typeof v.source_hash === 'string' ? v.source_hash.slice(0, 80) : undefined,
+  }));
+  const cover = typeof x.cover_url === 'string' && /^https:\/\//.test(x.cover_url) ? x.cover_url : undefined;
+  return {
+    ...(versions.length ? { versions } : {}),
+    ...(cover ? { cover_url: cover } : {}),
+    ...(x.deezer_id ? { deezer_id: String(x.deezer_id).replace(/\D/g, '').slice(0, 20) || undefined } : {}),
+    ...(x.artist && !h.artist ? { artist: clip(x.artist, 200) } : {}),
   };
 }
 
 /** Músicas do export (sem as arquivadas, a menos que peça), só as que têm letra. */
 export function songsFromHolyrics(exp: HolyricsExport, opts: { includeArchived?: boolean } = {}): Song[] {
-  return exp.songs.filter((h) => opts.includeArchived || !h.archived).map(songFromHolyrics).filter((s) => s.lyrics_slides.length);
+  return exp.songs.filter((h) => opts.includeArchived || !h.archived).map(songFromHolyrics).filter((s) => s.lyrics_slides.length).map((s) => (s.versions?.length ? syncLegacyFields(s) : s));
 }
 
 const W = 1920, H = 1080;

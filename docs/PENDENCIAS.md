@@ -480,6 +480,22 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.24.0 — Repertório mesclado: Holyrics + cifras do Jardel + Deezer (23/12/2026)
+
+**Nenhum SQL novo.**
+
+- ✅ O importador do Holyrics (.json) lê o campo extra `ibm` de cada música: versões prontas, capa, artista e id do Deezer. Tudo é validado antes de salvar (tom, compasso, links só https, tamanhos).
+- ✅ "Atualizar as que já existem" agora troca as versões pelas do arquivo (antes zerava).
+- ✅ Arquivo `ibm-studio-holyrics-mesclado.json` (gerado fora do repositório, entregue ao usuário):
+  - letra sempre a do Holyrics;
+  - Versão 1 "Jardel": cifra do Drive (tom da cifra, BPM, compasso, capo e nome do arquivo na observação); tons diferentes viram "Jardel G" etc.;
+  - Versão 2 "Original (Deezer)": artista, capa, duração, BPM (quando o Deezer informa) e link; tom = o do Holyrics (o Deezer não informa tom);
+  - cifras do Jardel sem música no Holyrics entram como músicas novas (pasta "Cifras do Jardel");
+  - ligação automática só com título igual ou letra parecida; medleys/repertórios e títulos só parecidos ficam na lista de dúvidas.
+- 🟡 Revisar a lista de dúvidas e as ligações pela letra (ex.: "Em Espírito e Em Verdade" ⇐ "Meu prazer").
+
+---
+
 ## v0.23.1 — Importação do Holyrics mais segura na nuvem (23/12/2026)
 
 **Nenhum SQL novo.**
