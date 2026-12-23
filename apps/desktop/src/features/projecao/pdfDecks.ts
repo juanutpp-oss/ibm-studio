@@ -1,6 +1,6 @@
 // PDF → slides: cada página vira uma imagem (JPEG) guardada neste computador (IndexedDB).
 // pdf.js só carrega quando alguém importa um PDF (versão "legacy", compatível com WebView2 mais antigos).
-async function loadPdfjs() {
+export async function loadPdfjs() {
   const [pdfjs, worker] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
   return pdfjs;

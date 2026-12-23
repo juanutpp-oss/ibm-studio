@@ -15,3 +15,4 @@ export * from './songs';
 export * from './broadcast';
 export * from './reports';
 export * from './holyrics';
+export * from './cifra';

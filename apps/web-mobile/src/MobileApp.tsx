@@ -5,7 +5,7 @@ import {
 import { accessLabel, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, MIN_INFANTIL, formatDateBR, formatDateLong, pollTitle, songVersions, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
 import { currentUser, positionName, startChat, unreadCount, upcomingEvents, useAuth, useChat, useStudio, watchVoice, useLiveStatus, watchLive } from '@ibm/data';
 import { consumeDialogPop,
-  AccountDialog, AvailabilityBadge, DriveCifras, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
+  AccountDialog, AvailabilityBadge, CifraImporter, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
   RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, CultoAoVivo, TeamChat, TeamPanel, TelegramPollButton, useAccess,
 } from '@ibm/ui';
 
@@ -541,15 +541,18 @@ function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID, itemId?: ID) => 
 /* ---------- Repertório ---------- */
 function SongsList({ onOpen }: { onOpen: (id: ID) => void }) {
   const access = useAccess();
-  const [view, setView] = useState<'rep' | 'drive'>('rep');
+  const [view, setView] = useState<'rep' | 'importar'>('rep');
+  const canImport = canEditSongs(access);
   return (
     <div className="space-y-3">
-      <Segmented className="w-full [&>button]:flex-1" value={view} onChange={(v) => { setView(v); haptic(); }} options={[
-        { value: 'rep', label: <span className="inline-flex items-center gap-1.5"><Music size={14} />Repertório</span> },
-        { value: 'drive', label: <span className="inline-flex items-center gap-1.5"><FolderOpen size={14} />Drive de Cifras</span> },
-      ]} />
+      {canImport && (
+        <Segmented className="w-full [&>button]:flex-1" value={view} onChange={(v) => { setView(v); haptic(); }} options={[
+          { value: 'rep', label: <span className="inline-flex items-center gap-1.5"><Music size={14} />Repertório</span> },
+          { value: 'importar', label: <span className="inline-flex items-center gap-1.5"><FolderOpen size={14} />Importar cifras</span> },
+        ]} />
+      )}
       <div key={view} className="anim-enter">
-        {view === 'rep' ? <RepertoireList writable={canEditSongs(access)} onOpen={onOpen} /> : <DriveCifras className="h-[70vh]" />}
+        {view === 'rep' || !canImport ? <RepertoireList writable={canImport} onOpen={onOpen} /> : <CifraImporter className="min-h-[70vh]" onDone={(id) => { setView('rep'); if (id) onOpen(id); }} />}
       </div>
     </div>
   );

@@ -174,6 +174,8 @@ export interface SongVersion {
   chords_text?: string;
   /** Tom em que a CIFRA está escrita (pode ser diferente de `key`, o tom de execução). Vazio = detectar. */
   chords_key?: string;
+  /** SHA-256 do arquivo de cifra importado (evita importar o mesmo arquivo duas vezes). */
+  source_hash?: string;
   attachments: SongAttachment[];
 }
 

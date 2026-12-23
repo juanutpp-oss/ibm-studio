@@ -13,3 +13,4 @@ export * from './integrations';
 export * from './songSlides';
 export * from './liveService';
 export * from './liveVideo';
+export * from './cifraFiles';

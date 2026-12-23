@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, FolderOpen, KeyRound, Send } from 'lucide-react';
+import { CheckCircle2, KeyRound, Send } from 'lucide-react';
 import {
-  currentUser, driveFolderId, loadAppConfig, sendTelegramPoll, setAppConfig, setupTelegramBot, telegramConnectLink, telegramUnlink,
+  currentUser, loadAppConfig, sendTelegramPoll, setupTelegramBot, telegramConnectLink, telegramUnlink,
   useAppConfig, useAuth, useStudio,
 } from '@ibm/data';
 import type { ID } from '@ibm/core';
-import { Badge, Button, Card, Field, Input, SectionTitle } from './primitives';
+import { Badge, Button, Card, SectionTitle } from './primitives';
 import { openExternal } from './external';
 import { cn } from './cn';
 
@@ -77,22 +77,13 @@ export function TelegramPollButton({ eventId, sent }: { eventId: ID; sent?: bool
 
 const iconBox = (icon: React.ReactNode) => <span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: 'color-mix(in oklab, var(--tab) 18%, transparent)', color: 'var(--tab)' }}>{icon}</span>;
 
-/** Ajustes (Pastor/Admin): Drive de Cifras e bot do Telegram. */
+/** Ajustes (Pastor/Admin): bot do Telegram. */
 export function IntegrationsSettings() {
   useConfigLoaded();
   const cfg = useAppConfig((c) => c);
   const demo = useAuth((a) => a.status) === 'demo';
-  const [folder, setFolder] = useState('');
-  const [msg, setMsg] = useState<{ drive?: string; tg?: string }>({});
+  const [msg, setMsg] = useState<{ tg?: string }>({});
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setFolder(cfg.values.drive_folder_url ?? ''); }, [cfg.values.drive_folder_url]);
-  const saveDrive = async () => {
-    try {
-      await setAppConfig('drive_folder_url', folder.trim());
-      localStorage.setItem('ibm.cifras.drive', folder.trim());
-      setMsg({ drive: 'Salvo.' });
-    } catch (e) { setMsg({ drive: (e as Error).message }); }
-  };
   const setup = async () => {
     setBusy(true);
     const r = await setupTelegramBot();
@@ -101,23 +92,6 @@ export function IntegrationsSettings() {
   const v = cfg.values;
   return (
     <>
-      <Card className="anim-enter space-y-3 p-5">
-        <SectionTitle right={<Badge tone={driveFolderId(v.drive_folder_url ?? '') ? 'ok' : 'warn'}>{driveFolderId(v.drive_folder_url ?? '') ? 'Pasta definida' : 'Sem pasta'}</Badge>}>
-          <span className="flex items-center gap-2 text-sm font-bold">{iconBox(<FolderOpen size={15} />)}Drive de Cifras</span>
-        </SectionTitle>
-        {cfg.error && <p className="text-xs text-warn">{cfg.error}</p>}
-        <Field label="Link da pasta (qualquer pessoa com o link)"><Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="https://drive.google.com/drive/folders/..." /></Field>
-        <ol className="list-decimal space-y-0.5 pl-4 text-[11px] text-muted">
-          <li>No Google Drive, clique com o botão direito na pasta › Compartilhar › “Qualquer pessoa com o link” (Leitor).</li>
-          <li>Copie o link e cole aqui. Todos os aparelhos passam a ver a mesma pasta.</li>
-          <li>Não usa a API do Google nem chave paga: a lista vem do próprio Drive.</li>
-        </ol>
-        <div className="flex items-center gap-2">
-          <Button variant="primary" disabled={!!folder && !driveFolderId(folder)} onClick={() => void saveDrive()}>Salvar</Button>
-          {msg.drive && <span className="text-xs text-muted">{msg.drive}</span>}
-        </div>
-      </Card>
-
       <Card className="anim-enter space-y-3 p-5">
         <SectionTitle right={<Badge tone={v.telegram_bot_username && v.telegram_group_chat_id ? 'ok' : 'warn'}>{v.telegram_bot_username ? (v.telegram_group_chat_id ? 'Pronto' : 'Falta o grupo') : 'Desligado'}</Badge>}>
           <span className="flex items-center gap-2 text-sm font-bold">{iconBox(<Send size={15} />)}Bot do Telegram (enquetes de escala)</span>

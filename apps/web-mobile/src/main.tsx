@@ -1,5 +1,8 @@
 import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { configureCifraPdf } from '@ibm/data';
+import { loadPdfjs } from './pdf';
+configureCifraPdf(loadPdfjs);
 import '@fontsource-variable/inter';
 import './index.css';
 import { MobileApp } from './MobileApp';

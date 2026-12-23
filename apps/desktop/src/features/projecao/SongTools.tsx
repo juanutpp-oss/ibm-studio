@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ExternalLink, FolderOpen, ListPlus, Loader2, Music, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
-import { canEditSongs, isChordLine, isSameSong, lyricsFromChords, lyricsTextToSlides, suggestReferences, syncLegacyFields, type Song } from '@ibm/core';
-import { emptySong, searchLyrics, searchTracks, songFromHit, useStudio, type LyricsHit, type TrackHit } from '@ibm/data';
-import { Button, Card, DriveCifras, Input, SectionTitle, Segmented, SongForm, Textarea, cn, deleteSongConfirm, openExternal, useAccess, useContextMenu } from '@ibm/ui';
+import { ExternalLink, ListPlus, Loader2, Music, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { canEditSongs, isSameSong, lyricsTextToSlides, suggestReferences, syncLegacyFields, type Song } from '@ibm/core';
+import { searchLyrics, searchTracks, songFromHit, useStudio, type LyricsHit, type TrackHit } from '@ibm/data';
+import { Button, Card, Input, SectionTitle, SongForm, Textarea, cn, deleteSongConfirm, openExternal, useAccess, useContextMenu } from '@ibm/ui';
 
 /** Busca a letra no LRCLIB e devolve a melhor correspondência (ou null). */
 export async function autoLyrics(song: Pick<Song, 'title' | 'artist'>): Promise<LyricsHit | null> {
@@ -56,54 +56,9 @@ export function LyricsFixer({ song }: { song: Song }) {
   );
 }
 
-/** Painel "Músicas" da Projeção: repertório + pesquisa no Deezer (adiciona já com a letra, se achar). */
-/** Músicas na Projeção: repertório + Deezer, ou o Drive de Cifras com cadastro rápido. `onAdd` põe a música no roteiro do culto. */
-export function SongSearchPanel({ selectedId, onPick, onAdd, onPdf }: { selectedId?: string; onPick: (id: string) => void; onAdd?: (id: string) => void; onPdf?: (f: File) => void }) {
-  const [view, setView] = useState<'rep' | 'drive'>('rep');
-  return (
-    <div className="space-y-2">
-      <Segmented size="sm" className="w-full [&>button]:flex-1" value={view} onChange={setView} options={[
-        { value: 'rep', label: <span className="flex items-center justify-center gap-1.5"><Music size={13} />Repertório e Deezer</span> },
-        { value: 'drive', label: <span className="flex items-center justify-center gap-1.5"><FolderOpen size={13} />Drive de Cifras</span> },
-      ]} />
-      <div key={view} className="anim-enter">
-        {view === 'rep' ? <SongSearch selectedId={selectedId} onPick={onPick} onAdd={onAdd} /> : <DriveQuickAdd onPdf={onPdf} onAdd={(id) => { onPick(id); onAdd?.(id); }} />}
-      </div>
-    </div>
-  );
-}
-
-/** Pasta do Drive dentro do app (PDF vai direto para a Projeção) + cadastrar a música achada lá colando a letra/cifra. */
-function DriveQuickAdd({ onAdd, onPdf }: { onAdd: (id: string) => void; onPdf?: (f: File) => void }) {
-  const upsert = useStudio((s) => s.upsert);
-  const [title, setTitle] = useState('');
-  const [artist, setArtist] = useState('');
-  const [text, setText] = useState('');
-  const hasChords = text.split('\n').some((l) => l.trim() && isChordLine(l));
-  const save = () => {
-    const base = emptySong(title.trim(), artist.trim());
-    const lyrics = hasChords ? lyricsFromChords(text) : text;
-    const song: Song = { ...base, lyrics_slides: lyricsTextToSlides(lyrics), chords_text: hasChords ? text : '', versions: base.versions?.map((v, i) => (i === 0 && hasChords ? { ...v, chords_text: text } : v)) };
-    upsert('songs', syncLegacyFields(song));
-    onAdd(song.id);
-    setTitle(''); setArtist(''); setText('');
-  };
-  return (
-    <div className="space-y-3">
-      <DriveCifras className="h-[44vh] shrink-0" onProjectPdf={onPdf} />
-      <Card className="space-y-2 p-3">
-        <div className="text-sm font-semibold">Achou a música no Drive?</div>
-        <p className="text-[11px] text-muted">Abra o arquivo, copie a letra ou a cifra e cole aqui. Ela entra no repertório e no roteiro do culto.</p>
-        <div className="grid grid-cols-2 gap-1.5">
-          <Input placeholder="Título" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Título da música" />
-          <Input placeholder="Artista (opcional)" value={artist} onChange={(e) => setArtist(e.target.value)} aria-label="Artista" />
-        </div>
-        <Textarea rows={6} placeholder="Cole a letra ou a cifra aqui (deixe uma linha em branco entre as partes)" value={text} onChange={(e) => setText(e.target.value)} aria-label="Letra ou cifra" />
-        {text.trim() && <p className="text-[11px] text-muted">{hasChords ? 'Cifra detectada: os acordes ficam guardados e o telão mostra só a letra.' : `${lyricsTextToSlides(text).length} slide(s).`}</p>}
-        <Button variant="primary" className="w-full justify-center" disabled={!title.trim() || !text.trim()} onClick={save}><ListPlus size={14} /> Salvar e pôr no roteiro</Button>
-      </Card>
-    </div>
-  );
+/** Painel "Músicas" da Projeção: repertório + pesquisa no Deezer (adiciona já com a letra, se achar). `onAdd` põe a música no roteiro. */
+export function SongSearchPanel({ selectedId, onPick, onAdd }: { selectedId?: string; onPick: (id: string) => void; onAdd?: (id: string) => void; onPdf?: (f: File) => void }) {
+  return <SongSearch selectedId={selectedId} onPick={onPick} onAdd={onAdd} />;
 }
 
 function SongSearch({ selectedId, onPick, onAdd }: { selectedId?: string; onPick: (id: string) => void; onAdd?: (id: string) => void }) {

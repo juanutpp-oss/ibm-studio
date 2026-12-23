@@ -480,6 +480,23 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.21.0 — Importar cifras (PDF/DOCX) no lugar do Drive de Cifras (23/12/2026)
+
+**Nenhum SQL novo.** Continua valendo rodar o `20261223000013_infantil_ao_vivo.sql` (da v0.20.0), se ainda não rodou.
+
+- ✅ **Drive de Cifras removido** (Repertório, Projeção, celular e Configurações).
+- ✅ **Importar cifras** (Escala › Repertório › "Importar cifras (PDF)" no desktop; Repertório › "Importar cifras" na web/celular), só para quem edita o repertório (Pastor/Admin/líder do Louvor):
+  - Vários arquivos de uma vez (PDF digital, Word .docx, TXT/ChordPro). Lido no próprio aparelho, nada vai para fora.
+  - Descobre título, artista, tom ("Tom:" ou 1º acorde), BPM, compasso; separa a letra em slides por parte (Verso/Refrão/Ponte...), entende "(2x)" e o refrão chamado de novo, e não repete slide igual.
+  - Procura música parecida no repertório (título e letra) e sugere "Versão de X". Também dá para procurar outra música, adicionar como nova versão ou trocar a cifra de uma versão existente. Arquivo repetido é reconhecido (impressão digital SHA-256 na versão).
+  - Revisão: cifra editável com prévia no tom da versão (−½/+½), letra/slides e ordem editáveis, prévia do telão (setas). Ctrl+Enter salva e vai para a próxima; Alt+↑/↓ troca de arquivo; "Salvar todas as prontas" para lote.
+  - Motor em TypeScript (`packages/core/src/cifra.ts`), inspirado no protótipo do Codex (Rust), para funcionar também na web. Testes: 7 do motor + 1 de salvar; teste no navegador com PDFs gerados (fonte monoespaçada e comum), DOCX, desktop e celular (390 px).
+  - 🟡 Validar com os PDFs reais da igreja: layouts de duas colunas, cabeçalhos repetidos por página e PDFs escaneados (imagem) não são lidos — escaneado precisa digitar/colar.
+  - 🟡 Em PDF com fonte comum (não monoespaçada) o alinhamento dos acordes sobre a letra fica aproximado; a letra e os slides não são afetados.
+  - ❌ Não feito: OCR de PDF escaneado, separar coletânea (várias músicas num PDF) automaticamente, .doc antigo (salvar como .docx).
+
+---
+
 ## v0.20.0 — Ao vivo (Ministério Infantil), Transmissão como aba, notificações e culto sem internet (22/12/2026)
 
 **Rodar no Supabase:** `supabase/migrations/20261223000013_infantil_ao_vivo.sql` (depois do 0012; pode rodar mais de uma vez). Não rode o 0007 de novo.
