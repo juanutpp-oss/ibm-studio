@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useStudio } from '@ibm/data';
-import { Button, CifraImporter, Card, RepertoireList, Segmented, SongForm, SongStudy } from '@ibm/ui';
+import { Button, CifraImporter, Card, AddToServiceButton, RepertoireList, Segmented, SongForm, SongStudy } from '@ibm/ui';
 
 export function SongLibrary({ writable }: { writable: boolean }) {
   const songs = useStudio((s) => s.songs);
@@ -18,7 +18,7 @@ export function SongLibrary({ writable }: { writable: boolean }) {
       <Card className="min-w-0 flex-1 overflow-y-auto p-5">
         {song ? (
           <>
-            {writable && <div className="mb-2 flex justify-end"><Button size="sm" onClick={() => setEditing(true)}><Pencil size={13} /> Editar</Button></div>}
+            {writable && <div className="mb-2 flex justify-end gap-2"><AddToServiceButton song={song} /><Button size="sm" onClick={() => setEditing(true)}><Pencil size={13} /> Editar</Button></div>}
             <SongStudy key={song.id + (song.versions?.length ?? 0)} song={song} />
           </>
         ) : <p className="text-sm text-muted">Selecione uma música.</p>}

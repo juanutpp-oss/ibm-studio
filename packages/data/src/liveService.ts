@@ -36,22 +36,24 @@ interface LiveWatchState {
 export const useLiveStatus = create<LiveWatchState>(() => ({ status: EMPTY_LIVE, link: 'connecting', error: null }));
 
 const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('ibm-live') : null;
-bc?.addEventListener('message', (e: MessageEvent<{ t: string; s?: LiveStatus }>) => {
-  if (e.data.t === 'status' && e.data.s && !cloudDb()) useLiveStatus.setState({ status: e.data.s, link: 'connected' });
-  if (e.data.t === 'who' && !cloudDb() && lastPublished) bc.postMessage({ t: 'status', s: lastPublished });
+bc?.addEventListener('message', (e: MessageEvent<{ t: string; s?: Partial<LiveStatus> }>) => {
+  if (cloudDb()) return;
+  if (e.data.t === 'patch' && e.data.s) useLiveStatus.setState((st) => ({ status: { ...st.status, ...e.data.s }, link: 'connected' }));
+  if (e.data.t === 'who') bc.postMessage({ t: 'patch', s: useLiveStatus.getState().status });
 });
 
-let lastPublished: LiveStatus | null = null;
-
-/** Grava o andamento (quem opera o culto). Falhas (sem internet, sem permissão) não atrapalham o culto. */
+/**
+ * Grava o andamento (quem opera o culto). Manda SÓ os campos que mudaram: assim o PC da Projeção
+ * (liturgia) e o PC da Transmissão (vídeo interno) não apagam o que o outro gravou.
+ * Falhas (sem internet, sem permissão) não atrapalham o culto.
+ */
 export async function publishLive(patch: Partial<LiveStatus>): Promise<void> {
-  const next: LiveStatus = { ...(lastPublished ?? useLiveStatus.getState().status), ...patch, updated_at: new Date().toISOString() };
-  lastPublished = next;
-  useLiveStatus.setState({ status: next }); // quem publica também vê na hora
+  const change: Partial<LiveStatus> = { ...patch, updated_at: new Date().toISOString() };
+  useLiveStatus.setState((st) => ({ status: { ...st.status, ...change } })); // quem publica também vê na hora
   const db = cloudDb();
-  if (!db) { bc?.postMessage({ t: 'status', s: next }); return; }
+  if (!db) { bc?.postMessage({ t: 'patch', s: change }); return; }
   const me = studioStore.getState().currentUserId;
-  const { error } = await db.from('live_status').upsert({ id: 'igreja', ...next, updated_by: me });
+  const { error } = await db.from('live_status').upsert({ id: 'igreja', ...change, updated_by: me });
   if (error) {
     const msg = /live_status/.test(error.message) ? 'O "Culto ao vivo" ainda não foi ativado na nuvem: rode o SQL 0013.' : error.message;
     useLiveStatus.setState({ error: msg });

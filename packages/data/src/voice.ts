@@ -7,6 +7,7 @@ import type { ID } from '@ibm/core';
 import { cloudDb } from './auth';
 import { studioStore } from './react';
 import { currentUser } from './selectors';
+import { listenSignals, sendSignal, type Signal } from './signals';
 
 export const VOICE_MAX = 10;
 const HEARTBEAT_MS = 10_000;
@@ -14,7 +15,6 @@ const STALE_MS = 25_000;
 const ICE_SERVERS: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 
 export interface VoicePeer { peer_id: string; user_id: ID; muted: boolean; last_seen: string }
-interface Signal { from_peer: string; to_peer: string; from_user: ID; to_user: ID; kind: 'offer' | 'answer' | 'ice'; payload: unknown }
 
 interface VoiceState {
   watching: boolean;
@@ -47,9 +47,10 @@ function cloudTransport(): Transport | null {
   const db = cloudDb();
   if (!db) return null;
   const channels: ReturnType<typeof db.channel>[] = [];
+  const stops: (() => void)[] = [];
   return {
     async watch(onPresence, onGone) {
-      const ch = db.channel(`ibm-voice-p-${myPeer.slice(0, 8)}`)
+      const ch = db.channel(`ibm-voice-p-${myPeer.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'voice_presence' }, (p) => {
           if (p.eventType === 'DELETE') onGone((p.old as { peer_id: string }).peer_id);
           else onPresence(p.new as VoicePeer);
@@ -58,13 +59,22 @@ function cloudTransport(): Transport | null {
       channels.push(ch);
       const { data, error } = await db.from('voice_presence').select('*');
       if (error) throw new Error(/voice_presence/.test(error.message) ? 'A chamada ainda não foi ativada na nuvem: rode o SQL 0010.' : error.message);
+      // Reserva: se o tempo real não avisar, confere quem está na chamada a cada 4 s.
+      let known = new Set(((data ?? []) as VoicePeer[]).map((p) => p.peer_id));
+      const t = setInterval(async () => {
+        const { data: now } = await db.from('voice_presence').select('*');
+        if (!now) return;
+        const list = now as VoicePeer[];
+        for (const p of list) onPresence(p);
+        const ids = new Set(list.map((p) => p.peer_id));
+        for (const id of known) if (!ids.has(id) && id !== myPeer) onGone(id);
+        known = ids;
+      }, 4000);
+      stops.push(() => clearInterval(t));
       return (data ?? []) as VoicePeer[];
     },
     listen(onSignal) {
-      const ch = db.channel(`ibm-voice-s-${myPeer.slice(0, 8)}`)
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'voice_signals', filter: `to_peer=eq.${myPeer}` }, (p) => onSignal(p.new as Signal))
-        .subscribe();
-      channels.push(ch);
+      stops.push(listenSignals(myPeer, onSignal, 'ibm-voice-sig'));
     },
     async announce(p) {
       const { error } = p
@@ -72,11 +82,8 @@ function cloudTransport(): Transport | null {
         : await db.from('voice_presence').delete().eq('peer_id', myPeer);
       if (error) throw new Error(error.message);
     },
-    async send(s) {
-      const { error } = await db.from('voice_signals').insert(s);
-      if (error) throw new Error(error.message);
-    },
-    stop() { for (const c of channels.splice(0)) void db.removeChannel(c); },
+    async send(s) { await sendSignal(s, 'ibm-voice-sig'); },
+    stop() { for (const c of channels.splice(0)) void db.removeChannel(c); for (const f of stops.splice(0)) f(); },
   };
 }
 
@@ -150,7 +157,9 @@ function createPc(peer: { peer_id: string; user_id: ID }, initiator: boolean): R
   pcs.set(peer.peer_id, pc);
   local?.getTracks().forEach((t) => pc.addTrack(t, local!));
   const send = (kind: Signal['kind'], payload: unknown) => void transport?.send({ from_peer: myPeer, to_peer: peer.peer_id, from_user: me.id, to_user: peer.user_id, kind, payload }).catch(() => {});
-  pc.onicecandidate = (e) => { if (e.candidate) send('ice', e.candidate.toJSON()); };
+  // Quem oferta só manda ICE depois da oferta (senão o outro lado recebe ICE de uma conexão que ainda não existe).
+  let ready = !initiator; const early: unknown[] = [];
+  pc.onicecandidate = (e) => { if (!e.candidate) return; if (ready) send('ice', e.candidate.toJSON()); else early.push(e.candidate.toJSON()); };
   pc.ontrack = (e) => {
     const stream = e.streams[0] ?? new MediaStream([e.track]);
     let a = audios.get(peer.peer_id);
@@ -170,7 +179,8 @@ function createPc(peer: { peer_id: string; user_id: ID }, initiator: boolean): R
     void (async () => {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      send('offer', pc.localDescription!.toJSON());
+      await transport?.send({ from_peer: myPeer, to_peer: peer.peer_id, from_user: me.id, to_user: peer.user_id, kind: 'offer', payload: pc.localDescription!.toJSON() }).catch(() => {});
+      ready = true; for (const c of early.splice(0)) send('ice', c);
     })();
   }
   return pc;
@@ -226,7 +236,8 @@ export async function watchVoice(): Promise<void> {
   try {
     const list = await transport.watch(onPresence, onGone);
     setPeers(() => list.filter(isFresh));
-    transport.listen((s) => void onSignal(s));
+    let chain = Promise.resolve();
+    transport.listen((s) => { chain = chain.then(() => onSignal(s)).catch(() => {}); });
   } catch (e) {
     useVoice.setState({ error: (e as Error).message });
   }

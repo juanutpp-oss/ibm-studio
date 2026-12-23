@@ -5,7 +5,7 @@ import { Avatar, cn } from '@ibm/ui';
 /** Matriz mensal (pessoas × cultos), no estilo de planejamento por mês. */
 export function ScheduleMatrix() {
   const s = useStudio((x) => x);
-  const events = upcomingEvents(s, '2026-12-01').slice(0, 8);
+  const events = upcomingEvents(s, '2026-12-01', true).slice(0, 8);
   const people = s.users.filter((u) => s.schedules.some((x) => x.user_id === u.id) || u.role === 'volunteer');
   return (
     <div className="overflow-x-auto rounded-xl border border-line">

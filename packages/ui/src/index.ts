@@ -21,3 +21,4 @@ export * from './Integrations';
 export * from './ContextMenu';
 export * from './CultoAoVivo';
 export * from './CifraImporter';
+export * from './AddToService';

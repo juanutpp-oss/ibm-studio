@@ -6,7 +6,7 @@ import { accessLabel, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, MIN_INF
 import { currentUser, positionName, startChat, unreadCount, upcomingEvents, useAuth, useChat, useStudio, watchVoice, useLiveStatus, watchLive } from '@ibm/data';
 import { consumeDialogPop,
   AccountDialog, AvailabilityBadge, CifraImporter, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
-  RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, CultoAoVivo, TeamChat, TeamPanel, TelegramPollButton, useAccess,
+  AddToServiceButton, RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, CultoAoVivo, TeamChat, TeamPanel, TelegramPollButton, useAccess,
 } from '@ibm/ui';
 
 type Tab = 'minhas' | 'aovivo' | 'eventos' | 'repertorio' | 'chat' | 'notificacoes';
@@ -567,7 +567,7 @@ function SongView({ id, itemId }: { id: ID; itemId?: ID | null }) {
   if (!song) return <p className="text-sm text-muted">Música não encontrada.</p>;
   return (
     <div className="space-y-3">
-      {canEditSongs(access) && <div className="flex justify-end"><Button size="sm" onClick={() => setEditing(true)}><Pencil size={13} /> Editar</Button></div>}
+      {canEditSongs(access) && <div className="flex justify-end gap-2"><AddToServiceButton song={song} /><Button size="sm" onClick={() => setEditing(true)}><Pencil size={13} /> Editar</Button></div>}
       <SongStudy key={song.id + (song.versions?.length ?? 0) + (item?.song_key ?? '') + (item?.version_id ?? '')} song={song} serviceKey={item?.song_key || undefined} versionId={item?.version_id} />
       {editing && <SongForm song={song} onClose={() => setEditing(false)} />}
     </div>

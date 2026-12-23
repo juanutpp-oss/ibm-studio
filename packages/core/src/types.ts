@@ -91,6 +91,8 @@ export interface ServiceItem {
   id: ID;
   event_id: ID;
   order_index: number;
+  /** Bloco ao qual este item pertence (ex.: música dentro de "Bloco de Louvor"). Vazio = é um bloco. */
+  parent_id?: ID | null;
   type: ServiceItemType;
   title: string;
   duration_sec: number;

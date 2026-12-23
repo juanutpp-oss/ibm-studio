@@ -480,6 +480,26 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.25.0 — Vídeo interno e chamada entre contas, histórico de cultos, roteiro em blocos (23/12/2026)
+
+**SQL novo: 0014 (`20261223000014_roteiro_grupos.sql`)** — coluna `parent_id` em `service_items`. Antes de rodar, o app funciona, mas o agrupamento não vai para a nuvem.
+
+- ✅ Vídeo interno (Ministério Infantil):
+  - o PC que manda o vídeo agora vê a própria câmera na aba Ao vivo (antes ficava "Conectando…" para sempre, tentando ligar para si mesmo);
+  - quem atualiza o andamento grava só os campos que mudou. Antes, o PC da liturgia apagava o aviso de vídeo do PC da Transmissão a cada 30 s;
+  - ICE guardado até a oferta ser gravada; recados tratados um de cada vez.
+- ✅ Chamada de voz e vídeo: sinalização com tempo real + conferência a cada 1,5 s (recados) e 4 s (quem está na chamada), para quando o tempo real do Supabase não entrega. Canais com nome único.
+- 🟡 Sem servidor TURN: entre redes muito fechadas (ex.: celular no 4G de algumas operadoras × PC atrás de firewall) a conexão direta pode falhar. Na mesma rede Wi-Fi deve funcionar. Para garantir em qualquer rede: contratar/instalar um TURN (ex.: coturn) e pôr o endereço no app.
+- ✅ Culto encerrado ("Encerrar ao vivo") vira status `done`: sai da lista e do roteiro em todos os aparelhos e vai para **Histórico** (Mídia › Roteiro). Cada culto é uma pasta que abre o roteiro (blocos e itens) e o que passou no telão neste PC. Botões "Ver na Escala" e "Reabrir".
+- ✅ Ordem de Culto em blocos:
+  - "+ Blocos" escolhe vários de uma vez (e um com outro nome);
+  - clicando no bloco, abre e dá para pôr Louvor (busca por nome), Versículo, Imagem/vídeo (no desktop, escolhe o arquivo e guarda na biblioteca) e Anotação;
+  - acabou a lista com todas as músicas do repertório;
+  - item antigo pode ir para dentro de um bloco em Editar › "Dentro do bloco".
+- ✅ Repertório: "Ordem de culto" (botão ao lado de Editar e no menu ⋮) escolhe o culto e o momento (ex.: Bloco de Louvor).
+
+---
+
 ## v0.24.0 — Repertório mesclado: Holyrics + cifras do Jardel + Deezer (23/12/2026)
 
 **Nenhum SQL novo.**

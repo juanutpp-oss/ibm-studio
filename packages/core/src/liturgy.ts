@@ -17,16 +17,41 @@ export function buildTimeline(items: ServiceItem[], startISO: string): TimelineE
       const e: TimelineEntry = {
         item,
         startOffsetSec: acc,
-        endOffsetSec: acc + item.duration_sec,
+        endOffsetSec: acc + effectiveDuration(item, items),
         clockStart: new Date(start + acc * 1000),
       };
-      acc += item.duration_sec;
+      acc = e.endOffsetSec;
       return e;
     });
 }
 
 export function totalDuration(items: ServiceItem[]): number {
-  return items.reduce((s, i) => s + (i.duration_sec || 0), 0);
+  return items.reduce((s, i) => s + effectiveDuration(i, items), 0);
+}
+
+/** Bloco com itens dentro: o tempo é o dos itens (a duração do próprio bloco não conta duas vezes). */
+export function effectiveDuration(item: ServiceItem, items: ServiceItem[]): number {
+  if (!item.parent_id && items.some((x) => x.parent_id === item.id)) return 0;
+  return item.duration_sec || 0;
+}
+
+export interface ServiceGroup { block: ServiceItem; children: ServiceItem[]; duration: number }
+/** Roteiro em grupos: cada bloco com os itens dele (na ordem). Item órfão (bloco apagado) vira bloco. */
+export function groupServiceItems(items: ServiceItem[]): ServiceGroup[] {
+  const sorted = [...items].sort((a, b) => a.order_index - b.order_index);
+  const ids = new Set(sorted.map((i) => i.id));
+  const top = sorted.filter((i) => !i.parent_id || !ids.has(i.parent_id));
+  return top.map((block) => {
+    const children = sorted.filter((i) => i.parent_id === block.id);
+    return { block, children, duration: children.length ? children.reduce((a, c) => a + (c.duration_sec || 0), 0) : block.duration_sec || 0 };
+  });
+}
+
+/** Ordem plana coerente com os grupos (bloco, seus itens, próximo bloco...), com order_index 0..n-1. */
+export function normalizeServiceOrder(items: ServiceItem[]): ServiceItem[] {
+  const out: ServiceItem[] = [];
+  for (const g of groupServiceItems(items)) out.push(g.block, ...g.children);
+  return out.map((x, i) => (x.order_index === i ? x : { ...x, order_index: i }));
 }
 
 /** Reordena (drag-and-drop) e reindexa order_index. */

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, Copy, ExternalLink, FileUp, Folder, Hand, ImagePlus, Loader2, Paperclip, Pencil, Plus, Search, Trash2, User, X, Zap,
-  MoreVertical,
+  MoreVertical, ListPlus,
 } from 'lucide-react';
 import {
   ALL_KEYS, NOTES_MAX, SONG_TAGS, isSameSong, VERSION_NAME_MAX, formatClock, newVersion, parseImportLines, songVersions, suggestReferences,
@@ -20,6 +20,7 @@ import { ChordSheet } from './SongStudy';
 import { lyricsToSlides, slidesToLyrics } from './SongEditor';
 import { useContextMenu } from './ContextMenu';
 import { AttachmentButton, REF_META, RefIcons, SongCover } from './songBits';
+import { AddToServiceDialog } from './AddToService';
 
 const KEYS = ALL_KEYS.flatMap((k) => [k, `${k}m`]);
 const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -51,9 +52,11 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<Song | null>(null);
   const [edit, setEdit] = useState<Song | null>(null);
+  const [toService, setToService] = useState<Song | null>(null);
   const menu = useContextMenu();
   const songMenu = (x: Song) => [
     { label: 'Abrir', icon: <Search size={14} />, onClick: () => onOpen(x.id) },
+    { label: 'Adicionar à ordem de culto', icon: <ListPlus size={14} />, onClick: () => setToService(x) },
     { label: 'Editar música', icon: <Pencil size={14} />, onClick: () => setEdit(x) },
     { label: 'Excluir do repertório', icon: <Trash2 size={14} />, danger: true, onClick: () => { deleteSongConfirm(x); } },
   ];
@@ -125,7 +128,7 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
               </button>
               {writable && (
                 <button className="mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-3 hover:text-fg"
-                  aria-label={`Opções de ${s.title}`} title="Editar ou excluir"
+                  aria-label={`Opções de ${s.title}`} title="Ordem de culto, editar ou excluir"
                   onClick={(e) => menu.open(e, songMenu(s))}><MoreVertical size={18} /></button>
               )}
             </div>
@@ -153,6 +156,7 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
       <AddSongDialog open={adding} onClose={() => setAdding(false)} onPick={(s) => { setAdding(false); setDraft(s); }} />
       {draft && <SongForm song={draft} isNew onClose={() => setDraft(null)} onSaved={(id) => { setDraft(null); onOpen(id); }} />}
       {edit && <SongForm song={edit} onClose={() => setEdit(null)} />}
+      {toService && <AddToServiceDialog song={toService} onClose={() => setToService(null)} />}
       {menu.node}
     </div>
   );

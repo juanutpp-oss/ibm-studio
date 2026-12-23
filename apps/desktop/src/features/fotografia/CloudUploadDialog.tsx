@@ -11,7 +11,7 @@ import { demoProvider, localProvider, teraboxProvider, type CloudProvider, type 
 export function CloudUploadDialog({ onClose }: { onClose: () => void }) {
   const s = useStudio((x) => x);
   const ses = usePhotoSession();
-  const events = upcomingEvents(s, '2026-01-01');
+  const events = upcomingEvents(s, '2026-01-01', true);
   // fotos costumam ser enviadas depois do culto: sugere o último evento até amanhã
   const recent = [...events].reverse().find((e) => e.date_time.slice(0, 10) <= new Date(Date.now() + 864e5).toISOString().slice(0, 10));
   const [eventId, setEventId] = useState(s.activeEventId ?? recent?.id ?? events[0]?.id ?? '');

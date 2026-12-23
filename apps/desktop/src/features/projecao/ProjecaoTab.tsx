@@ -21,7 +21,9 @@ import { setStageDim, triggerScene } from '../iluminacao/runtime';
 import { useLiturgyLive } from '../../components/LiveClock';
 import { LyricsFixer, SongSearchPanel } from './SongTools';
 import { ThemesPanel, useActiveTheme } from './Themes';
-import { ArrangeButton, ArrangementDialog, AutoAdvance, HistoryList, useAutoAdvance, usePresenterPrefs, type HistoryEntry } from './Presenter';
+import { ArrangeButton, ArrangementDialog, AutoAdvance, useAutoAdvance, usePresenterPrefs } from './Presenter';
+import { ServiceHistory } from './ServiceHistory';
+import { useServiceLog } from './serviceLog';
 import { BibleBrowser, RelatedPanel, refToVerse, useBibleText, type VerseId } from './BibleSource';
 import { deleteDeck, listDecks, pdfToDeck, saveDeck, type PdfDeck } from './pdfDecks';
 
@@ -56,7 +58,8 @@ export function ProjecaoTab() {
   const [prefs, setPrefs] = usePresenterPrefs();
   const [autoRun, setAutoRun] = useSticky('proj.autoRun', false);
   const [arranging, setArranging] = useState(false);
-  const [played, setPlayed] = useSticky<HistoryEntry[]>('proj.played', []);
+  const played = useServiceLog((x) => x.played);
+  const setPlayed = useServiceLog((x) => x.setPlayed);
   const [media, setMedia] = useSticky<MediaLayer[]>('proj.media', []);
   const [alertText, setAlertText] = useSticky('proj.alertText', '');
   const [alertTo, setAlertTo] = useSticky<'telao' | 'retorno'>('proj.alertTo', 'telao');
@@ -68,7 +71,9 @@ export function ProjecaoTab() {
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
   useEffect(() => { listDecks().then(setDecks).catch(() => {}); }, []);
   // Sem culto escolhido na Escala: usa o próximo culto (igual à aba Escala).
-  const eventId = s.activeEventId ?? upcomingEvents(s, todayISO())[0]?.id ?? null;
+  const activeEv = s.events.find((e) => e.id === s.activeEventId);
+  // Culto encerrado sai do roteiro (vai para o Histórico): mostra o próximo.
+  const eventId = (activeEv && activeEv.status !== 'done' ? activeEv.id : null) ?? upcomingEvents(s, todayISO())[0]?.id ?? null;
   const items = itemsOfEvent(s, eventId);
   const [lyricTheme, setLyricTheme] = useActiveTheme('lyric');
   const [bibleTheme, setBibleTheme] = useActiveTheme('bible');
@@ -341,14 +346,14 @@ export function ProjecaoTab() {
                 <div key={it.id} data-item={it.id} draggable={roteiroEditable} onDragStart={() => setDragIdx(idx)} onDragEnd={() => { setDragIdx(null); setOverIdx(null); }}
                   onDragOver={(e) => { e.preventDefault(); setOverIdx(idx); }}
                   onDrop={(e) => { e.preventDefault(); if (eventId && dragIdx !== null && dragIdx !== idx) s.moveServiceItem(eventId, dragIdx, idx); setDragIdx(null); setOverIdx(null); }}
-                  className={cn('group relative mb-1 flex items-center rounded-lg border transition-[background-color,border-color,opacity]', dragIdx === idx && 'opacity-40',
+                  className={cn('group relative mb-1 flex items-center rounded-lg border transition-[background-color,border-color,opacity]', dragIdx === idx && 'opacity-40', it.parent_id && 'ml-4',
                     selected ? 'border-[color-mix(in_oklab,var(--tab)_55%,var(--line))] bg-[color-mix(in_oklab,var(--tab)_12%,var(--surface))]' : 'border-transparent hover:bg-surface-2',
                     justAdded === it.id && 'anim-pop')}>
                   {overIdx === idx && dragIdx !== null && dragIdx !== idx && <span className="absolute inset-x-1 -top-0.5 h-0.5 rounded-full" style={{ background: 'var(--tab)' }} />}
                   <GripVertical size={13} className="ml-0.5 shrink-0 cursor-grab text-muted/40 group-hover:text-muted" />
                   <button onClick={() => selectItem(it)} className={cn('flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-1 pl-1 text-left text-sm', selected && 'font-semibold')}>
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface-2 text-muted"><Icon size={14} /></span>
-                    <span className="flex-1 truncate">{it.title}</span>
+                    <span className={cn('flex shrink-0 items-center justify-center rounded-md bg-surface-2 text-muted', it.parent_id ? 'h-6 w-6' : 'h-7 w-7')}><Icon size={it.parent_id ? 12 : 14} /></span>
+                    <span className={cn('flex-1 truncate', !it.parent_id && items.some((x) => x.parent_id === it.id) && 'text-[11px] font-bold tracking-wide text-muted uppercase')}>{it.title}</span>
                   </button>
                   {isLive && (outputs.main
                     ? <Badge tone="danger" className="mr-1"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-danger" />NO AR</Badge>
@@ -364,7 +369,7 @@ export function ProjecaoTab() {
                 {eventId ? 'O roteiro está vazio. Adicione músicas e leituras pela coluna da direita, ou escreva uma mensagem abaixo.' : 'Escolha um culto na aba Escala.'}
               </div>
             )}
-            <HistoryList entries={played} onOpen={(k) => setSource(JSON.parse(k) as Source)} onChange={setPlayed} />
+            <ServiceHistory onOpen={(k) => setSource(JSON.parse(k) as Source)} canEdit={roteiroEditable} />
           </div>
           <form className="space-y-1.5 border-t border-line p-2" onSubmit={(e) => { e.preventDefault(); const t = quickText.trim(); if (t) { addToRoteiro({ type: 'note', title: quickKind === 'msg' ? `Mensagem: ${t}` : t, duration_sec: quickKind === 'msg' ? 1800 : 180 }); setQuickText(''); } }}>
             <Segmented size="sm" className="w-full [&>button]:flex-1" value={quickKind} onChange={setQuickKind} options={[{ value: 'msg', label: 'Mensagem' }, { value: 'aviso', label: 'Aviso' }]} />

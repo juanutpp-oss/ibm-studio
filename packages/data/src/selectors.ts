@@ -11,5 +11,9 @@ export const itemsOfEvent = (s: StudioData, id: ID | null | undefined) =>
 export const schedulesOfEvent = (s: StudioData, id: ID | null | undefined) => s.schedules.filter((x) => x.event_id === id);
 export const positionName = (s: StudioData, id: ID) => s.positions.find((p) => p.id === id)?.name ?? id;
 export const userName = (s: StudioData, id: ID) => s.users.find((u) => u.id === id)?.name ?? '—';
-export const upcomingEvents = (s: StudioData, fromISO = new Date().toISOString().slice(0, 10)) =>
-  [...s.events].filter((e) => e.date_time.slice(0, 10) >= fromISO && e.status !== 'cancelled').sort((a, b) => a.date_time.localeCompare(b.date_time));
+/** Cultos de `fromISO` em diante (sem os cancelados e, por padrão, sem os já realizados/encerrados). */
+export const upcomingEvents = (s: StudioData, fromISO = new Date().toISOString().slice(0, 10), includeDone = false) =>
+  [...s.events].filter((e) => e.date_time.slice(0, 10) >= fromISO && e.status !== 'cancelled' && (includeDone || e.status !== 'done')).sort((a, b) => a.date_time.localeCompare(b.date_time));
+/** Cultos já realizados (encerrados no ao vivo), do mais recente para o mais antigo. */
+export const pastServices = (s: StudioData) =>
+  s.events.filter((e) => e.status === 'done').sort((a, b) => b.date_time.localeCompare(a.date_time));

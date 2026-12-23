@@ -7,7 +7,7 @@ import {
   type ScheduleStatus, type ServiceItem, type Song, type User,
   SEED_AUDIO_PROFILES, SEED_AVAILABILITIES, SEED_EVENTS, SEED_FIXTURES, SEED_MINISTRIES, SEED_POSITIONS, SEED_PRESETS,
   SEED_SCENES, SEED_SCHEDULES, SEED_SERVICE_ITEMS, SEED_SONGS, SEED_THEMES, SEED_USERS,
-  expandRecurrence, pollTitle, reorder, uid,
+  expandRecurrence, groupServiceItems, normalizeServiceOrder, pollTitle, reorder, uid,
 } from '@ibm/core';
 import type { OutboxEntry, Remote, RemoteChange, TableName } from './remote';
 
@@ -79,10 +79,15 @@ export interface StudioActions {
   unassign(scheduleId: ID): void;
   respondSchedule(scheduleId: ID, status: ScheduleStatus, reason?: string): void;
   // Liturgia
-  addServiceItem(eventId: ID, item: Partial<ServiceItem> & Pick<ServiceItem, 'title' | 'type'>): void;
+  /** Devolve o id do item criado. */
+  addServiceItem(eventId: ID, item: Partial<ServiceItem> & Pick<ServiceItem, 'title' | 'type'>): ID;
   updateServiceItem(id: ID, patch: Partial<ServiceItem>): void;
   removeServiceItem(id: ID): void;
   moveServiceItem(eventId: ID, from: number, to: number): void;
+  /** Move um bloco inteiro (com os itens dele) na lista de blocos. */
+  moveServiceBlock(eventId: ID, fromBlock: number, toBlock: number): void;
+  /** Recoloca a ordem coerente com os blocos (depois de mudar um item de bloco). */
+  normalizeService(eventId: ID): void;
   // Coleções genéricas
   upsert<K extends CollectionKey>(key: K, row: StudioData[K][number]): void;
   /** Muitas linhas de uma vez (ex.: importar 1500 músicas): uma só gravação local e envio em blocos. */
@@ -257,6 +262,14 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
           removeLocal(key, id);
           push('delete', key, undefined, id);
         }
+        /** Grava a nova ordem do roteiro, só das linhas que mudaram (ou da nova). */
+        function commitOrder(eventId: ID, next: ServiceItem[], newId?: ID) {
+          const cur = new Map(get().serviceItems.filter((x) => x.event_id === eventId).map((x) => [x.id, x]));
+          for (const x of next) {
+            const old = cur.get(x.id);
+            if (x.id === newId || !old || old.order_index !== x.order_index || (old.parent_id ?? null) !== (x.parent_id ?? null)) save('serviceItems', x);
+          }
+        }
 
         return {
           ...initialData(),
@@ -343,7 +356,11 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
 
           addServiceItem(eventId, item) {
             const list = get().serviceItems.filter((i) => i.event_id === eventId);
-            save('serviceItems', { duration_sec: 300, ...item, id: uid('si'), event_id: eventId, order_index: list.length } as ServiceItem);
+            const row = { duration_sec: 300, ...item, id: uid('si'), event_id: eventId, order_index: list.length } as ServiceItem;
+            if (!row.parent_id) { save('serviceItems', row); return row.id; }
+            // Item dentro de um bloco: entra logo depois do último item do bloco.
+            commitOrder(eventId, normalizeServiceOrder([...list, row]), row.id);
+            return row.id;
           },
           updateServiceItem(id, patch) {
             const it = get().serviceItems.find((x) => x.id === id);
@@ -351,15 +368,33 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
           },
           removeServiceItem(id) {
             const it = get().serviceItems.find((x) => x.id === id);
+            if (!it) return;
+            // Apagar um bloco apaga o que está dentro dele.
+            for (const c of get().serviceItems.filter((x) => x.parent_id === id)) drop('serviceItems', c.id);
             drop('serviceItems', id);
-            if (it) {
-              const rest = get().serviceItems.filter((x) => x.event_id === it.event_id).sort((a, b) => a.order_index - b.order_index);
-              rest.forEach((x, i) => x.order_index !== i && save('serviceItems', { ...x, order_index: i }));
-            }
+            commitOrder(it.event_id, normalizeServiceOrder(get().serviceItems.filter((x) => x.event_id === it.event_id)));
           },
+
           moveServiceItem(eventId, from, to) {
-            const list = get().serviceItems.filter((i) => i.event_id === eventId);
-            for (const x of reorder(list, from, to)) save('serviceItems', x);
+            const list = reorder(get().serviceItems.filter((i) => i.event_id === eventId), from, to);
+            // Item de dentro de um bloco passa a pertencer ao bloco acima de onde foi solto.
+            const moved = list[to];
+            if (moved?.parent_id) {
+              const above = list.slice(0, to).reverse().find((x) => !x.parent_id);
+              list[to] = { ...moved, parent_id: above ? above.id : null };
+            }
+            commitOrder(eventId, normalizeServiceOrder(list));
+          },
+          normalizeService(eventId) {
+            commitOrder(eventId, normalizeServiceOrder(get().serviceItems.filter((i) => i.event_id === eventId)));
+          },
+          moveServiceBlock(eventId, from, to) {
+            const groups = groupServiceItems(get().serviceItems.filter((i) => i.event_id === eventId));
+            const [g] = groups.splice(from, 1);
+            if (!g) return;
+            groups.splice(to, 0, g);
+            let n = 0;
+            commitOrder(eventId, groups.flatMap((x) => [x.block, ...x.children]).map((y) => ({ ...y, order_index: n++ })));
           },
 
           upsert: (key, row) => save(key, row),

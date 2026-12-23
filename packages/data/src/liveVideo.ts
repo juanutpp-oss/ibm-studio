@@ -5,9 +5,9 @@
 // Se o vídeo cair, a liturgia (liveService) continua funcionando: são independentes.
 import { create } from 'zustand';
 import type { ID } from '@ibm/core';
-import { cloudDb } from './auth';
 import { studioStore } from './react';
 import { publishLive, useLiveStatus } from './liveService';
+import { listenSignals, sendSignal, type Signal } from './signals';
 
 const ICE_SERVERS: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 /** Cada espectador custa um envio no PC da Transmissão: limite para não pesar a rede/upload. */
@@ -17,34 +17,10 @@ const MAX_BITRATE = 900_000; // ~0,9 Mbit/s por espectador (bom para celular/TV 
 const rid = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
 const myPeer = `vid-${rid()}`;
 
-interface Signal { from_peer: string; to_peer: string; from_user: ID; to_user: ID; kind: 'offer' | 'answer' | 'ice'; payload: unknown }
-
-/* ---------------------------------------------------------------- transporte */
 type Unlisten = () => void;
-function listen(onSignal: (s: Signal) => void): Unlisten {
-  const db = cloudDb();
-  if (db) {
-    const ch = db.channel(`ibm-video-${myPeer.slice(4, 12)}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'voice_signals', filter: `to_peer=eq.${myPeer}` }, (p) => onSignal(p.new as Signal))
-      .subscribe();
-    return () => void db.removeChannel(ch);
-  }
-  if (typeof BroadcastChannel === 'undefined') return () => {};
-  const bc = new BroadcastChannel('ibm-video');
-  bc.onmessage = (e: MessageEvent<Signal>) => { if (e.data.to_peer === myPeer) onSignal(e.data); };
-  return () => bc.close();
-}
-let demoBc: BroadcastChannel | null = null;
+const listen = (onSignal: (s: Signal) => void): Unlisten => listenSignals(myPeer, onSignal, 'ibm-video');
 async function send(s: Omit<Signal, 'from_peer' | 'from_user'>): Promise<void> {
-  const full: Signal = { ...s, from_peer: myPeer, from_user: studioStore.getState().currentUserId };
-  const db = cloudDb();
-  if (db) {
-    const { error } = await db.from('voice_signals').insert(full);
-    if (error) throw new Error(/voice_signals/.test(error.message) ? 'O vídeo interno usa as tabelas da chamada: rode o SQL 0010.' : error.message);
-    return;
-  }
-  demoBc ??= typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('ibm-video') : null;
-  demoBc?.postMessage(full);
+  await sendSignal({ ...s, from_peer: myPeer, from_user: studioStore.getState().currentUserId }, 'ibm-video');
 }
 
 /* ---------------------------------------------------------------- quem manda (PC da Transmissão) */
@@ -72,7 +48,9 @@ export async function startVideoSender(deviceId?: string): Promise<void> {
     return;
   }
   const label = senderStream.getVideoTracks()[0]?.label ?? 'Câmera';
-  senderUnlisten = listen((s) => void onViewerSignal(s));
+  // Um recado de cada vez por espectador: o ICE não pode chegar antes da oferta ser aplicada.
+  const queues = new Map<string, Promise<void>>();
+  senderUnlisten = listen((s) => { queues.set(s.from_peer, (queues.get(s.from_peer) ?? Promise.resolve()).then(() => onViewerSignal(s))); });
   useVideoSender.setState({ on: true, error: null, deviceLabel: label, viewers: 0 });
   await publishLive({ video_peer: myPeer, video_user: studioStore.getState().currentUserId });
 }
@@ -103,7 +81,8 @@ async function onViewerSignal(s: Signal) {
       await pc.setLocalDescription(answer);
       await send({ to_peer: s.from_peer, to_user: s.from_user, kind: 'answer', payload: pc.localDescription!.toJSON() });
     } else if (s.kind === 'ice') {
-      await senderPcs.get(s.from_peer)?.addIceCandidate(s.payload as RTCIceCandidateInit).catch(() => {});
+      const pc = senderPcs.get(s.from_peer);
+      if (pc?.remoteDescription) await pc.addIceCandidate(s.payload as RTCIceCandidateInit).catch(() => {});
     }
   } catch (e) {
     useVideoSender.setState({ error: (e as Error).message });
@@ -122,8 +101,8 @@ export async function stopVideoSender(announce = true): Promise<void> {
 
 /* ---------------------------------------------------------------- quem assiste */
 export type ViewerLink = 'off' | 'connecting' | 'connected' | 'failed';
-interface ViewerState { link: ViewerLink; stream: MediaStream | null }
-export const useVideoViewer = create<ViewerState>(() => ({ link: 'off', stream: null }));
+interface ViewerState { link: ViewerLink; stream: MediaStream | null; /** A imagem é a câmera deste aparelho (não toca o áudio, para não microfonar). */ local?: boolean }
+export const useVideoViewer = create<ViewerState>(() => ({ link: 'off', stream: null, local: false }));
 
 let viewerPc: RTCPeerConnection | null = null;
 let viewerUnlisten: Unlisten | null = null;
@@ -148,21 +127,28 @@ async function connectViewer() {
   pc.addTransceiver('audio', { direction: 'recvonly' });
   const stream = new MediaStream();
   pc.ontrack = (e) => { stream.addTrack(e.track); useVideoViewer.setState({ stream }); };
-  pc.onicecandidate = (e) => { if (e.candidate) void send({ to_peer: target.peer, to_user: target.user, kind: 'ice', payload: e.candidate.toJSON() }).catch(() => {}); };
+  // ICE só depois da oferta gravada (senão chega antes e o PC da Transmissão descarta).
+  let offerSent = false; const early: RTCIceCandidateInit[] = [];
+  const sendIce = (c: RTCIceCandidateInit) => void send({ to_peer: target.peer, to_user: target.user, kind: 'ice', payload: c }).catch(() => {});
+  pc.onicecandidate = (e) => { if (!e.candidate) return; if (offerSent) sendIce(e.candidate.toJSON()); else early.push(e.candidate.toJSON()); };
   pc.onconnectionstatechange = () => {
     if (viewerPc !== pc) return;
     if (pc.connectionState === 'connected') { retries = 0; useVideoViewer.setState({ link: 'connected', stream }); }
     if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') scheduleRetry();
   };
+  let chain = Promise.resolve();
   viewerUnlisten = listen((s) => {
     if (viewerPc !== pc || s.from_peer !== target.peer) return;
-    if (s.kind === 'answer') void pc.setRemoteDescription(s.payload as RTCSessionDescriptionInit).catch(() => scheduleRetry());
-    if (s.kind === 'ice') void pc.addIceCandidate(s.payload as RTCIceCandidateInit).catch(() => {});
+    chain = chain.then(async () => {
+      if (s.kind === 'answer' && pc.signalingState === 'have-local-offer') await pc.setRemoteDescription(s.payload as RTCSessionDescriptionInit).catch(() => scheduleRetry());
+      if (s.kind === 'ice') await pc.addIceCandidate(s.payload as RTCIceCandidateInit).catch(() => {});
+    });
   });
   try {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     await send({ to_peer: target.peer, to_user: target.user, kind: 'offer', payload: pc.localDescription!.toJSON() });
+    offerSent = true; early.splice(0).forEach(sendIce);
   } catch { scheduleRetry(); return; }
   // Sem resposta em 15 s (PC lotado, fora do ar): tenta de novo.
   setTimeout(() => { if (viewerPc === pc && pc.connectionState !== 'connected') scheduleRetry(); }, 15_000);
@@ -177,6 +163,13 @@ function scheduleRetry() {
 
 /** Assiste ao vídeo de quem está mandando agora (chamar quando video_peer mudar; null para parar). */
 export function watchVideo(peer: string | null, user: ID | null): void {
+  // Este mesmo aparelho é quem manda o vídeo: mostra a câmera direto (não dá para ligar para si mesmo).
+  if (peer && peer === myPeer) {
+    closeViewer(); viewerTarget = null;
+    useVideoViewer.setState({ link: senderStream ? 'connected' : 'connecting', stream: senderStream, local: true });
+    return;
+  }
+  if (useVideoViewer.getState().local) useVideoViewer.setState({ local: false, stream: null, link: 'off' });
   const same = viewerTarget?.peer === peer;
   viewerTarget = peer && user ? { peer, user } : null;
   if (same && viewerPc) return;

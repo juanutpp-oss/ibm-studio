@@ -13,9 +13,23 @@ configureCifraPdf(loadPdfjs);
 import { OutputWindow } from './features/projecao/OutputWindow';
 import { setupCloud } from './lib/cloud';
 import { openExternal } from './lib/platform';
-import { setExternalOpener } from '@ibm/ui';
+import { setExternalOpener, setRoteiroMediaPicker } from '@ibm/ui';
+import { mediaRef, saveMedia } from './features/projecao/mediaLibrary';
 
 setExternalOpener(openExternal);
+// Imagem/vídeo posto num bloco do roteiro: guarda na biblioteca deste computador e aponta para ela.
+setRoteiroMediaPicker(() => new Promise((resolve) => {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*,video/*';
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    const kind = f?.type.startsWith('video') ? 'video' : f?.type.startsWith('image') ? 'image' : null;
+    if (!f || !kind) return resolve(null);
+    const m = { id: `up_${f.name.replace(/[^\w.-]+/g, '_')}_${f.size}`, name: f.name.replace(/\.[^.]+$/, ''), kind, mime: f.type, blob: f, group: 'midia' as const, size: f.size, source: 'upload', createdAt: Date.now() } as const;
+    try { await saveMedia({ ...m }); resolve({ title: m.name, url: mediaRef(m) }); } catch { resolve(null); }
+  };
+  input.click();
+}));
 
 const outputMatch = /^#\/output\/(main|stage|lower)/.exec(location.hash);
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronRight, Radio } from 'lucide-react';
 import { formatDuration } from '@ibm/core';
 import { itemsOfEvent, useStudio } from '@ibm/data';
+import { logServiceEnd } from '../features/projecao/serviceLog';
 
 /** Hora atual, atualizada a cada `intervalMs`. Com 0, não fica atualizando (evita redesenhar a tela à toa). */
 export function useNow(intervalMs = 500): number {
@@ -27,7 +28,16 @@ export function useLiturgyLive() {
   const next = items[s.live.itemIndex + 1];
   const go = (index: number) => s.setLive({ itemIndex: Math.max(0, Math.min(items.length - 1, index)), itemStartedAt: Date.now() });
   const start = (eventId: string) => s.setLive({ eventId, itemIndex: 0, itemStartedAt: Date.now(), serviceStartedAt: Date.now() });
-  const stop = () => s.setLive({ eventId: null, itemStartedAt: null, serviceStartedAt: null, itemIndex: 0 });
+  const stop = () => {
+    const ended = s.live.eventId;
+    if (ended) {
+      // Encerrou: o culto vai para o Histórico (status "realizado", em todos os aparelhos) e sai da lista.
+      logServiceEnd(ended, s.live.serviceStartedAt);
+      s.updateEvent(ended, { status: 'done' });
+      if (s.activeEventId === ended) s.setActiveEvent(null);
+    }
+    s.setLive({ eventId: null, itemStartedAt: null, serviceStartedAt: null, itemIndex: 0 });
+  };
   return { live: s.live, items, item, next, elapsed, remaining, go, start, stop, isLive: !!s.live.eventId && !!item };
 }
 
