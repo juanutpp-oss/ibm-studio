@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Check, CheckCircle2, CircleHelp, Plus, Trash2, UserPlus, XCircle } from 'lucide-react';
-import { canAssignPosition, classifyVolunteers, detectConflicts, wouldConflict, type ClassifiedVolunteer, type ID, type ScheduleStatus } from '@ibm/core';
+import { canAssignPosition, classifyVolunteers, positionsBySector, detectConflicts, wouldConflict, type ClassifiedVolunteer, type ID, type ScheduleStatus } from '@ibm/core';
 import { useAccess } from './access';
 import { useStudio, positionName as posName } from '@ibm/data';
 import { Avatar, Badge, Button, Dialog, SectionTitle, Card } from './primitives';
@@ -32,29 +32,15 @@ export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: 
   const groups = classifyVolunteers(s.users, s.availabilities, eventId);
   const conflictUsers = new Set(conflicts.map((c) => c.user_id));
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-3 gap-2">
-        <Summary tone="ok" label="Disponíveis" value={groups.available.length} />
-        <Summary tone="warn" label="(Incertos)" value={groups.uncertain.length} />
-        <Summary tone="neutral" label="Indisponíveis" value={groups.unavailable.length} />
-      </div>
-
-      {conflicts.length > 0 && (
-        <Card className="border-danger/40 bg-danger/10 p-3 text-sm">
-          <div className="mb-1 flex items-center gap-2 font-semibold text-danger"><AlertTriangle size={16} /> Conflitos de escala</div>
-          <ul className="list-inside list-disc text-xs text-fg/90">
-            {conflicts.map((c, i) => <li key={i}><b>{s.users.find((u) => u.id === c.user_id)?.name}</b>: {c.message}</li>)}
-          </ul>
-        </Card>
-      )}
-
-      <div>
-        <SectionTitle right={!readOnly && <Button size="sm" variant="ghost" onClick={() => setAddingPosition(true)}><Plus size={14} /> Função</Button>}>
-          Funções do culto
-        </SectionTitle>
-        <div className="@container"><div className={cn('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-1 @3xl:grid-cols-2')}>
-          {event.required_position_ids.map((pid) => {
+  // Agrupa por setor. Líder (não Pastor/Admin) editando vê só as funções do seu setor.
+  const showAll = readOnly || access.supreme;
+  const sectorGroups = positionsBySector(positionsAll.filter((p) => event.required_position_ids.includes(p.id)))
+    .map((g) => ({ id: g.id, label: g.label, ids: g.positions.map((p) => p.id).filter((pid) => showAll || canPos(pid)) }))
+    .filter((g) => g.ids.length);
+  const unknown = event.required_position_ids.filter((pid) => !positionsAll.some((p) => p.id === pid));
+  if (unknown.length && showAll) sectorGroups.push({ id: 'x', label: 'Outras', ids: unknown });
+  const hiddenCount = event.required_position_ids.length - sectorGroups.reduce((a, g) => a + g.ids.length, 0);
+  const renderPosition = (pid: ID) => {
             const assigned = schedules.filter((x) => x.position_id === pid);
             return (
               <Card key={pid} className={cn('flex items-center transition-colors gap-3 p-2.5 hover:border-[color-mix(in_oklab,var(--tab,var(--accent))_40%,var(--line))]', compact && 'flex-wrap gap-2')}>
@@ -80,7 +66,34 @@ export function ScheduleBuilder({ eventId, readOnly = false, compact = false }: 
                 {canPos(pid) && <Button size="sm" variant="outline" className={cn(compact && 'ml-auto')} onClick={() => setPicking(pid)}><UserPlus size={14} /> Escalar</Button>}
               </Card>
             );
-          })}
+  };
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-3 gap-2">
+        <Summary tone="ok" label="Disponíveis" value={groups.available.length} />
+        <Summary tone="warn" label="(Incertos)" value={groups.uncertain.length} />
+        <Summary tone="neutral" label="Indisponíveis" value={groups.unavailable.length} />
+      </div>
+
+      {conflicts.length > 0 && (
+        <Card className="border-danger/40 bg-danger/10 p-3 text-sm">
+          <div className="mb-1 flex items-center gap-2 font-semibold text-danger"><AlertTriangle size={16} /> Conflitos de escala</div>
+          <ul className="list-inside list-disc text-xs text-fg/90">
+            {conflicts.map((c, i) => <li key={i}><b>{s.users.find((u) => u.id === c.user_id)?.name}</b>: {c.message}</li>)}
+          </ul>
+        </Card>
+      )}
+
+      <div>
+        <SectionTitle right={!readOnly && <Button size="sm" variant="ghost" onClick={() => setAddingPosition(true)}><Plus size={14} /> Função</Button>}>
+          Funções do culto
+        </SectionTitle>
+        <div className="@container"><div className={cn('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-1 @3xl:grid-cols-2')}>
+          {sectorGroups.flatMap((g) => [
+            <div key={`h-${g.id}`} className="col-span-full mt-1 text-[11px] font-bold tracking-wide text-muted uppercase">{g.label}</div>,
+            ...g.ids.map((pid) => renderPosition(pid)),
+          ])}
+          {hiddenCount > 0 && <p className="col-span-full text-[11px] text-muted">+ {hiddenCount} função(ões) de outros setores — quem escala é o líder de cada setor.</p>}
         </div></div>
       </div>
 

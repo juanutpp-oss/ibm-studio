@@ -2,7 +2,7 @@
 // Nuvem: tabela live_status (SQL 0013, uma linha só) + tempo real. Demonstração: BroadcastChannel (abas do mesmo PC).
 import { create } from 'zustand';
 import type { ID } from '@ibm/core';
-import { cloudDb } from './auth';
+import { cloudDb, useAuth } from './auth';
 import { studioStore } from './react';
 
 export interface LiveItem { title: string; type: string; duration_sec: number }
@@ -66,9 +66,19 @@ let stopWatch: (() => void) | null = null;
 /** Começa a acompanhar (pode chamar de vários lugares; para quando o último sair). */
 export function watchLive(): () => void {
   watchers++;
-  if (watchers === 1) stopWatch = startWatch();
+  if (watchers === 1) { stopWatch = startWatch(); watchingCloud = !!cloudDb(); }
   return () => { watchers--; if (watchers === 0) { stopWatch?.(); stopWatch = null; } };
 }
+
+// Quem começou a acompanhar ANTES de terminar o login ficava preso no modo demonstração (sem nuvem) para
+// sempre — era o "Sem culto ao vivo" no celular. Mudou o login: recomeça com o cliente certo.
+let watchingCloud = false;
+useAuth.subscribe(() => {
+  if (!watchers || !!cloudDb() === watchingCloud) return;
+  stopWatch?.();
+  stopWatch = startWatch();
+  watchingCloud = !!cloudDb();
+});
 
 function startWatch(): () => void {
   const db = cloudDb();
@@ -98,14 +108,15 @@ function startWatch(): () => void {
   // Rede caiu e voltou: recarrega o estado atual.
   const online = () => void load();
   const offline = () => useLiveStatus.setState({ link: 'offline' });
-  window.addEventListener('online', online);
-  window.addEventListener('offline', offline);
+  const w = typeof window !== 'undefined' ? window : null;
+  w?.addEventListener('online', online);
+  w?.addEventListener('offline', offline);
   const poll = setInterval(() => void load(), 30_000); // rede de segurança se o tempo real cair calado
   return () => {
     alive = false;
     clearInterval(poll);
-    window.removeEventListener('online', online);
-    window.removeEventListener('offline', offline);
+    w?.removeEventListener('online', online);
+    w?.removeEventListener('offline', offline);
     void db.removeChannel(ch);
   };
 }

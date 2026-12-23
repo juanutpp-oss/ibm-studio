@@ -106,11 +106,11 @@ export function App() {
 
   const tabs = ([
     { key: 'escala', label: 'Escala', title: 'Escala e Cultos', icon: CalendarDays, ok: allowed('escala'), color: '#4f8cff' },
-    { key: 'aovivo', label: 'Ao vivo', title: 'Acompanhar o culto', icon: Tv, ok: allowed('escala'), color: '#ef4444' },
     { key: 'midia', label: 'Mídia', title: mediaSubs.length === 1 ? { projecao: 'Projeção', fotografia: 'Fotografia' }[sub] : 'Mídia', icon: MonitorPlay, ok: mediaAllowed, color: '#8b5cf6' },
-    { key: 'transmissao', label: 'Transmissão', title: 'Transmissão', icon: Radio, ok: allowed('transmissao'), color: '#e11d48' },
-    { key: 'iluminacao', label: 'Iluminação', title: 'Iluminação', icon: Lightbulb, ok: allowed('iluminacao'), color: '#f59e0b' },
     { key: 'som', label: 'Som', title: 'Som', icon: SlidersVertical, ok: allowed('som'), color: '#14b8a6' },
+    { key: 'iluminacao', label: 'Iluminação', title: 'Iluminação', icon: Lightbulb, ok: allowed('iluminacao'), color: '#f59e0b' },
+    { key: 'transmissao', label: 'Transmissão', title: 'Transmissão', icon: Radio, ok: allowed('transmissao'), color: '#e11d48' },
+    { key: 'aovivo', label: 'Ao vivo', title: 'Acompanhar o culto', icon: Tv, ok: allowed('escala'), color: '#ef4444' },
   ] as ModTab[]).filter((t) => t.ok); // cada pessoa vê só os módulos da sua área
   const adminTab = { key: 'admin' as const, label: 'Ajustes', title: 'Configurações', icon: Settings, ok: allowed('admin'), color: '#94a3b8' };
   visibleRef.current = tabs.map((t) => t.key);

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { MessageCircle, Repeat } from 'lucide-react';
-import { POLL_OPTIONS, pollTitle, weeklyRule, type ChurchEvent, type ID } from '@ibm/core';
+import { POLL_OPTIONS, canAssignPosition, pollTitle, positionsBySector, weeklyRule, type ChurchEvent, type ID } from '@ibm/core';
 import { useStudio } from '@ibm/data';
 import { Button, Card, Dialog, Field, Input, Select } from './primitives';
+import { useAccess } from './access';
 
 const TEMPLATES: { label: string; title: string; time: string; positions: ID[] }[] = [
   { label: 'Culto de Domingo', title: 'Culto Domingo', time: '18:00', positions: ['pos_ministro', 'pos_vocal', 'pos_violao', 'pos_teclado', 'pos_baixo', 'pos_bateria', 'pos_projecao', 'pos_som', 'pos_luz', 'pos_transmissao', 'pos_foto'] },
@@ -14,6 +15,10 @@ const TEMPLATES: { label: string; title: string; time: string; positions: ID[] }
 /** Cria culto/evento — ao salvar, o bot do Telegram envia a enquete ao grupo. */
 export function NewEventDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated?: (e: ChurchEvent) => void }) {
   const s = useStudio((x) => x);
+  const access = useAccess();
+  // Cada líder só vê e marca as funções do seu setor (Pastor/Admin: todos os setores).
+  const mine = (id: ID) => canAssignPosition(access, id, s.positions);
+  const sectors = positionsBySector(s.positions).map((g) => ({ ...g, positions: g.positions.filter((p) => mine(p.id)) })).filter((g) => g.positions.length);
   const [tpl, setTpl] = useState(0);
   const [title, setTitle] = useState(TEMPLATES[0].title);
   // Próximo domingo (ou hoje, se já for domingo) como sugestão.
@@ -22,7 +27,7 @@ export function NewEventDialog({ open, onClose, onCreated }: { open: boolean; on
   const [duration, setDuration] = useState(120);
   const [location, setLocation] = useState('');
   const [recurring, setRecurring] = useState(false);
-  const [positions, setPositions] = useState<ID[]>(TEMPLATES[0].positions);
+  const [positions, setPositions] = useState<ID[]>(() => TEMPLATES[0].positions.filter(mine));
   const dateTime = `${date}T${time}`;
   const valid = title.trim().length > 1 && /^\d{4}-\d{2}-\d{2}$/.test(date);
 
@@ -30,7 +35,7 @@ export function NewEventDialog({ open, onClose, onCreated }: { open: boolean; on
     setTpl(i);
     setTitle(TEMPLATES[i].title);
     setTime(TEMPLATES[i].time);
-    setPositions(TEMPLATES[i].positions);
+    setPositions(TEMPLATES[i].positions.filter(mine));
   };
 
   const submit = () => {
@@ -70,17 +75,34 @@ export function NewEventDialog({ open, onClose, onCreated }: { open: boolean; on
             <input type="checkbox" checked={recurring} onChange={(e) => setRecurring(e.target.checked)} />
             <Repeat size={14} className="text-muted" /> Repetir semanalmente
           </label>
-          <Field label="Funções necessárias" className="col-span-2">
-            <div className="flex flex-wrap gap-1.5">
-              {s.positions.map((p) => {
-                const on = positions.includes(p.id);
+          <Field label="Funções necessárias" className="col-span-2" hint={access.supreme ? undefined : 'Você vê só as funções do seu setor. Os outros líderes põem as deles depois, na escala.'}>
+            <div className="flex flex-col gap-2.5">
+              {sectors.map((g) => {
+                const all = g.positions.every((p) => positions.includes(p.id));
                 return (
-                  <button key={p.id} type="button" onClick={() => setPositions(on ? positions.filter((x) => x !== p.id) : [...positions, p.id])}
-                    className={`rounded-full border px-2.5 py-1 text-xs ${on ? 'border-accent bg-accent/15 text-fg' : 'border-line text-muted'}`}>
-                    {p.name}
-                  </button>
+                  <div key={g.id}>
+                    <div className="mb-1 flex items-center gap-2">
+                      <span className="text-[11px] font-bold tracking-wide text-muted uppercase">{g.label}</span>
+                      <button type="button" className="text-[11px] text-muted underline-offset-2 hover:text-fg hover:underline"
+                        onClick={() => setPositions(all ? positions.filter((x) => !g.positions.some((p) => p.id === x)) : [...new Set([...positions, ...g.positions.map((p) => p.id)])])}>
+                        {all ? 'desmarcar' : 'marcar todas'}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {g.positions.map((p) => {
+                        const on = positions.includes(p.id);
+                        return (
+                          <button key={p.id} type="button" onClick={() => setPositions(on ? positions.filter((x) => x !== p.id) : [...positions, p.id])}
+                            className={`rounded-full border px-2.5 py-1 text-xs ${on ? 'border-accent bg-accent/15 text-fg' : 'border-line text-muted'}`}>
+                            {p.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 );
               })}
+              {!sectors.length && <p className="text-xs text-muted">Você não lidera nenhum setor: o culto é criado sem funções.</p>}
             </div>
           </Field>
         </div>

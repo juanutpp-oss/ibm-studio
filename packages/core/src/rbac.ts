@@ -32,6 +32,25 @@ export const AREA_LABELS: Record<string, string> = {
   [MIN_LOUVOR]: 'Louvor', [MIN_MIDIA]: 'Mídia', [MIN_SOM]: 'Sonoplastia', [MIN_LUZ]: 'Iluminação', [MIN_INFANTIL]: 'Infantil',
 };
 
+/**
+ * Setores da escala: cada líder monta só a escala do seu setor.
+ * Mídia = Projeção, Transmissão, Fotografia e Iluminação (o líder da Mídia escala também a Iluminação).
+ */
+export const SECTORS: { id: string; label: string; ministries: ID[] }[] = [
+  { id: 'louvor', label: 'Música', ministries: [MIN_LOUVOR] },
+  { id: 'midia', label: 'Mídia', ministries: [MIN_MIDIA, MIN_LUZ] },
+  { id: 'som', label: 'Som', ministries: [MIN_SOM] },
+  { id: 'infantil', label: 'Ministério Infantil', ministries: [MIN_INFANTIL] },
+];
+/** Funções agrupadas por setor (na ordem acima; funções de ministérios novos ficam em "Outras"). */
+export function positionsBySector(positions: Position[]): { id: string; label: string; positions: Position[] }[] {
+  const known = new Set(SECTORS.flatMap((x) => x.ministries));
+  const out = SECTORS.map((x) => ({ id: x.id, label: x.label, positions: positions.filter((p) => x.ministries.includes(p.ministry_id)) }));
+  const other = positions.filter((p) => !known.has(p.ministry_id));
+  if (other.length) out.push({ id: 'outras', label: 'Outras', positions: other });
+  return out.filter((x) => x.positions.length);
+}
+
 /** Na Mídia cada função abre só o seu módulo. */
 const MEDIA_POSITION_TAB: Record<string, TabKey> = { pos_projecao: 'projecao', pos_transmissao: 'transmissao', pos_foto: 'fotografia' };
 const MEDIA_TABS: TabKey[] = ['projecao', 'transmissao', 'fotografia'];
@@ -68,7 +87,9 @@ export function computeAccess(user: User, positions: Position[]): AccessProfile 
   if ((user.status ?? 'active') !== 'active') return { supreme: false, areas: [], leads: [], tabs: { ...NONE } };
   const tabs = { ...NONE };
   const legacy = LEGACY[user.role];
-  const leads = [...new Set([...(user.leader_of ?? []), ...(legacy?.leads ?? [])])];
+  const leads0 = [...(user.leader_of ?? []), ...(legacy?.leads ?? [])];
+  // Líder da Mídia cuida também da Iluminação (mesmo setor). Espelha my_leads no SQL 0015.
+  const leads = [...new Set([...leads0, ...(leads0.includes(MIN_MIDIA) ? [MIN_LUZ] : [])])];
   const ministryOf = new Map(positions.map((p) => [p.id, p.ministry_id]));
   const areas = new Set<ID>(leads);
   const give = (t: TabKey, a: Access) => { if (tabs[t] !== 'write') tabs[t] = a; };

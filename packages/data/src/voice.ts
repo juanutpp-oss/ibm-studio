@@ -4,7 +4,7 @@
 // Sem servidor TURN: em redes muito fechadas a conexão entre dois aparelhos pode falhar (ver PENDENCIAS).
 import { create } from 'zustand';
 import type { ID } from '@ibm/core';
-import { cloudDb } from './auth';
+import { cloudDb, useAuth } from './auth';
 import { studioStore } from './react';
 import { currentUser } from './selectors';
 import { listenSignals, sendSignal, type Signal } from './signals';
@@ -228,9 +228,20 @@ function onGone(id: string) {
 }
 
 /** Começa a mostrar quem está na chamada (sem entrar). */
+let transportIsCloud = false;
 export async function watchVoice(): Promise<void> {
-  if (useVoice.getState().watching) return;
-  transport = cloudTransport() ?? (typeof BroadcastChannel !== 'undefined' ? demoTransport() : null);
+  if (useVoice.getState().watching) {
+    // Começou antes do login (modo demonstração): troca para a nuvem assim que der.
+    if (transportIsCloud === !!cloudDb()) return;
+    const wasJoined = useVoice.getState().joined;
+    unwatchVoice();
+    await watchVoice();
+    if (wasJoined) await joinVoice();
+    return;
+  }
+  const cloud = cloudTransport();
+  transportIsCloud = !!cloud;
+  transport = cloud ?? (typeof BroadcastChannel !== 'undefined' ? demoTransport() : null);
   if (!transport) return;
   useVoice.setState({ watching: true, error: null });
   try {
@@ -301,3 +312,4 @@ export function toggleMute(): void {
 }
 
 if (typeof window !== 'undefined') window.addEventListener('beforeunload', () => leaveVoice());
+useAuth.subscribe(() => { if (useVoice.getState().watching && transportIsCloud !== !!cloudDb()) void watchVoice(); });

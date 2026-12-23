@@ -480,6 +480,19 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.26.0 — Ao vivo/chamada presos no modo demonstração, escala por setor, ordem das abas (23/12/2026)
+
+**SQL novo: 0015 (`20261223000015_setores_escala.sql`)** — `my_leads()`: quem lidera a Mídia também escala a Iluminação.
+
+- ✅ Causa real de "Sem culto ao vivo" no celular e da chamada que não conectava: o app começava a acompanhar o ao vivo (MobileApp) e a chamada (botão do chat) ANTES de terminar o login. Nesse instante não havia nuvem, e ficava preso no modo demonstração para sempre. Agora, quando o login termina, recomeça na nuvem. Teste `live.test.ts` (falha no código antigo, passa no novo).
+- ✅ Escala por setor: Música (só músicos), Mídia (Projeção, Transmissão, Fotografia e Iluminação), Som (Sonoplasta), Ministério Infantil (Professor(a), Auxiliar).
+  - "Novo culto": funções agrupadas por setor; o líder vê só o seu setor.
+  - Montar Escala: funções agrupadas por setor; o líder vê só o seu setor, mais um aviso com quantas funções são de outros setores. Pastor/Admin veem tudo.
+- ✅ Abas do topo (desktop): Escala, Mídia, Som, Iluminação, Transmissão, Ao vivo.
+- 🟡 Fotografia ficou no setor Mídia (é do ministério Mídia). Confirmar com o usuário.
+
+---
+
 ## v0.25.0 — Vídeo interno e chamada entre contas, histórico de cultos, roteiro em blocos (23/12/2026)
 
 **SQL novo: 0014 (`20261223000014_roteiro_grupos.sql`)** — coluna `parent_id` em `service_items`. ✅ Rodado pelo usuário no Supabase em 23/12/2026 (não precisa rodar de novo).
