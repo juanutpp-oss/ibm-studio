@@ -538,7 +538,7 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ## v0.20.0 — Ao vivo (Ministério Infantil), Transmissão como aba, notificações e culto sem internet (22/12/2026)
 
-**Rodar no Supabase:** `supabase/migrations/20261223000013_infantil_ao_vivo.sql` (depois do 0012; pode rodar mais de uma vez). Não rode o 0007 de novo.
+**SQL 0013 rodado no Supabase em 23/12/2026 ✅** (`supabase/migrations/20261223000013_infantil_ao_vivo.sql`). Não rode o 0007 de novo.
 
 - ✅ **Notificações:** "marcar como lidas" e "apagar" agora valem também na nuvem; a sincronização não traz mais de volta as lidas/apagadas. Botão de apagar (uma ou todas) no desktop e no celular. Teste automatizado.
 - ✅ **Transmissão** virou aba própria no topo (saiu de Mídia). A Projeção continua com o retorno "Transmissão (OBS)".
