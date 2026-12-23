@@ -13,9 +13,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@audio/neural-separate": "0.7.1",
+    "@audio/resample-sinc": "1.4.0",
     "@ibm/core": "workspace:*",
     "@supabase/supabase-js": "^2.50.0",
     "fflate": "^0.8.4",
+    "onnxruntime-web": "1.31.1",
     "spark-md5": "^3.0.2",
     "zustand": "^5.0.0"
   },

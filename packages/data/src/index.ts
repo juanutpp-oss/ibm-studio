@@ -14,3 +14,4 @@ export * from './songSlides';
 export * from './liveService';
 export * from './liveVideo';
 export * from './cifraFiles';
+export * from './stems';

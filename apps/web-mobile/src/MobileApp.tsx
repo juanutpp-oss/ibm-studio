@@ -1,15 +1,15 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Bell, MessagesSquare, Tv, CalendarCheck, CalendarDays, Cake, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, FolderOpen, Inbox, ListOrdered, MapPin, Moon, Music, Pencil, Plus, Sun, Users, X, XCircle,
+  Bell, Headphones, MessagesSquare, Tv, CalendarCheck, CalendarDays, Cake, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, FolderOpen, Inbox, ListOrdered, MapPin, Moon, Music, Pencil, Plus, Sun, Users, X, XCircle,
 } from 'lucide-react';
-import { accessLabel, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, MIN_INFANTIL, formatDateBR, formatDateLong, pollTitle, songVersions, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
+import { accessLabel, canStudy, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, MIN_INFANTIL, formatDateBR, formatDateLong, pollTitle, songVersions, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
 import { currentUser, positionName, startChat, unreadCount, upcomingEvents, useAuth, useChat, useStudio, watchVoice, useLiveStatus, watchLive } from '@ibm/data';
 import { consumeDialogPop,
   AccountDialog, AvailabilityBadge, CifraImporter, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
-  AddToServiceButton, RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, CultoAoVivo, TeamChat, TeamPanel, TelegramPollButton, useAccess,
+  AddToServiceButton, RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, CultoAoVivo, Estudos, useStudyNav, TeamChat, TeamPanel, TelegramPollButton, useAccess,
 } from '@ibm/ui';
 
-type Tab = 'minhas' | 'aovivo' | 'eventos' | 'repertorio' | 'chat' | 'notificacoes';
+type Tab = 'minhas' | 'aovivo' | 'eventos' | 'repertorio' | 'estudos' | 'chat' | 'notificacoes';
 
 /** Cada aba tem sua cor: o cabeçalho, o indicador da barra inferior e os destaques mudam junto. */
 const TABS: { key: Tab; label: string; title: string; Icon: typeof Bell; color: string }[] = [
@@ -17,6 +17,7 @@ const TABS: { key: Tab; label: string; title: string; Icon: typeof Bell; color: 
   { key: 'aovivo', label: 'Ao vivo', title: 'Acompanhar o culto', Icon: Tv, color: '#ef4444' },
   { key: 'eventos', label: 'Eventos', title: 'Eventos', Icon: CalendarDays, color: '#8b5cf6' },
   { key: 'repertorio', label: 'Repertório', title: 'Repertório', Icon: Music, color: '#f59e0b' },
+  { key: 'estudos', label: 'Estudos', title: 'Estudos', Icon: Headphones, color: '#22c55e' },
   { key: 'chat', label: 'Chat', title: 'Chat da equipe', Icon: MessagesSquare, color: '#10b981' },
   { key: 'notificacoes', label: 'Avisos', title: 'Notificações', Icon: Bell, color: '#f43f5e' },
 ];
@@ -74,7 +75,7 @@ export function MobileApp() {
   const liveOn = useLiveStatus((l) => !!l.status.event_id);
   useEffect(() => watchLive(), []);
   // "Ao vivo": sempre para o Ministério Infantil (e Pastor/Admin); para os outros, só enquanto há culto ao vivo.
-  const tabsVisible = TABS.filter((t) => (t.key !== 'repertorio' || access.supreme || access.areas.includes(MIN_LOUVOR))
+  const tabsVisible = TABS.filter((t) => ((t.key !== 'repertorio' && t.key !== 'estudos') || canStudy(access))
     && (t.key !== 'aovivo' || access.supreme || access.areas.includes(MIN_INFANTIL) || liveOn || tab === 'aovivo'));
   const unread = useStudio((s) => s.notifications.filter((n) => !n.read).length);
   const authStatus = useAuth((a) => a.status);
@@ -123,6 +124,8 @@ export function MobileApp() {
     setTab(k); setEventId(null); setSongId(null); haptic();
     mainRef.current?.scrollTo({ top: 0 });
   };
+  const studyNonce = useStudyNav((s) => s.nonce);
+  useEffect(() => { if (studyNonce) go('estudos'); }, [studyNonce]); // eslint-disable-line react-hooks/exhaustive-deps
   // Deslizar o dedo para o lado troca de aba (fora das telas de detalhe e de áreas com rolagem lateral).
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
@@ -166,6 +169,7 @@ export function MobileApp() {
                 {tab === 'aovivo' && <CultoAoVivo compact />}
                 {tab === 'eventos' && <EventsList onOpen={openEvent} />}
                 {tab === 'repertorio' && <SongsList onOpen={openSong} />}
+                {tab === 'estudos' && <Estudos />}
                 {tab === 'chat' && <TeamChat className="h-full" />}
                 {tab === 'notificacoes' && <AvisosTab onOpen={openEvent} />}
               </>

@@ -19,3 +19,14 @@ describe('escala por setor', () => {
     expect(g[1].positions.map((p) => p.id)).toContain('pos_luz');
   });
 });
+
+describe('aba Estudos', () => {
+  it('só músicos (área Música) e Pastor/Admin', async () => {
+    const { canStudy } = await import('../src');
+    const musico = { ...user([]), position_ids: ['pos_violao'] } as User;
+    const midia = { ...user([]), position_ids: ['pos_projecao'] } as User;
+    expect(canStudy(computeAccess(musico, SEED_POSITIONS))).toBe(true);
+    expect(canStudy(computeAccess(midia, SEED_POSITIONS))).toBe(false);
+    expect(canStudy(computeAccess({ ...user([]), role: 'pastor' } as User, SEED_POSITIONS))).toBe(true);
+  });
+});

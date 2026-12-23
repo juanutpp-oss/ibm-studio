@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { CalendarDays, Camera, Lightbulb, Radio, MonitorPlay, Settings, SlidersVertical, Tv } from 'lucide-react';
-import { canRead, type TabKey } from '@ibm/core';
+import { CalendarDays, Camera, Headphones, Lightbulb, Radio, MonitorPlay, Settings, SlidersVertical, Tv } from 'lucide-react';
+import { canRead, canStudy, type TabKey } from '@ibm/core';
 import { currentUser, useAuth, useStudio } from '@ibm/data';
-import { EmptyState, LoginScreen, blockNativeContextMenu, LogoMark, PendingApproval, Segmented, cn, tint, useAccess } from '@ibm/ui';
+import { EmptyState, Estudos, LoginScreen, useStudyNav, blockNativeContextMenu, LogoMark, PendingApproval, Segmented, cn, tint, useAccess } from '@ibm/ui';
 import { isTauri, outputWindowsOpen } from './lib/platform';
 import { useHardware } from './lib/status';
 import { StatusBar } from './components/StatusBar';
@@ -24,13 +24,15 @@ import { ConfigTab } from './features/config/ConfigTab';
 import { SongImportDropZone } from './components/SongImport';
 import { startDmxRuntime } from './features/iluminacao/runtime';
 
-type MainTab = 'escala' | 'aovivo' | 'midia' | 'transmissao' | 'iluminacao' | 'som' | 'admin';
+type MainTab = 'escala' | 'aovivo' | 'estudos' | 'midia' | 'transmissao' | 'iluminacao' | 'som' | 'admin';
 type MediaSub = 'projecao' | 'fotografia';
 
 export function App() {
   useEffect(() => blockNativeContextMenu(), []);
   const user = useStudio(currentUser);
   const [tab, setTab] = useState<MainTab>('escala');
+  const studyNonce = useStudyNav((s) => s.nonce);
+  useEffect(() => { if (studyNonce) setTab('estudos'); }, [studyNonce]);
   const [mediaSub, setMediaSub] = useState<MediaSub>('projecao');
 
   const authStatus = useAuth((a) => a.status);
@@ -111,6 +113,7 @@ export function App() {
     { key: 'iluminacao', label: 'Iluminação', title: 'Iluminação', icon: Lightbulb, ok: allowed('iluminacao'), color: '#f59e0b' },
     { key: 'transmissao', label: 'Transmissão', title: 'Transmissão', icon: Radio, ok: allowed('transmissao'), color: '#e11d48' },
     { key: 'aovivo', label: 'Ao vivo', title: 'Acompanhar o culto', icon: Tv, ok: allowed('escala'), color: '#ef4444' },
+    { key: 'estudos', label: 'Estudos', title: 'Estudos (músicos)', icon: Headphones, ok: canStudy(access), color: '#22c55e' },
   ] as ModTab[]).filter((t) => t.ok); // cada pessoa vê só os módulos da sua área
   const adminTab = { key: 'admin' as const, label: 'Ajustes', title: 'Configurações', icon: Settings, ok: allowed('admin'), color: '#94a3b8' };
   visibleRef.current = tabs.map((t) => t.key);
@@ -158,6 +161,7 @@ export function App() {
         {shown === 'midia' && sub === 'projecao' && (allowed('projecao') ? <ProjecaoTab /> : denied)}
         {shown === 'transmissao' && (allowed('transmissao') ? <TransmissaoTab /> : denied)}
         {shown === 'aovivo' && <CultoAoVivo />}
+        {shown === 'estudos' && <Estudos />}
         {shown === 'midia' && sub === 'fotografia' && (allowed('fotografia') ? <FotografiaTab /> : denied)}
         {shown === 'iluminacao' && (allowed('iluminacao') ? <IluminacaoTab /> : denied)}
         {shown === 'som' && (allowed('som') ? <SomTab /> : denied)}

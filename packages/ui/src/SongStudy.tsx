@@ -5,6 +5,7 @@ import { SongCover, VersionLinks } from './songBits';
 import { useStudio } from '@ibm/data';
 import { Badge, Button, Card, SectionTitle, Segmented } from './primitives';
 import { Metronome } from './Metronome';
+import { StudyButton } from './Estudos';
 import { cn } from './cn';
 
 export function ChordSheet({ text, className }: { text: string; className?: string }) {
@@ -45,8 +46,13 @@ export function SongStudy({ song, serviceKey, versionId: initialVersion }: { son
       <div className="flex flex-wrap items-start gap-3">
         <SongCover url={song.cover_url} size={72} />
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-bold">{song.title}</h2>
-          <p className="text-sm text-muted">{song.artist}</p>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold">{song.title}</h2>
+              <p className="text-sm text-muted">{song.artist}</p>
+            </div>
+            <StudyButton song={song} versionId={version.id} serviceKey={serviceKey} />
+          </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Badge tone="accent">{serviceKey ? `Tom do culto: ${baseKey}` : `Tom: ${baseKey}`}</Badge>
             {serviceKey && serviceKey !== versionKey && <Badge>Tom da versão: {versionKey}</Badge>}

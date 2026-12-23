@@ -124,6 +124,9 @@ export function canAssignPosition(a: AccessProfile, positionId: ID, positions: P
 }
 
 /** Pode editar o repertório (músicas, versões, cifras)? */
+/** Aba Estudos (faixas separadas, tom, velocidade): só músicos (área Música) e Pastor/Admin. */
+export function canStudy(a: AccessProfile): boolean { return a.supreme || a.areas.includes(MIN_LOUVOR); }
+
 export function canEditSongs(a: AccessProfile): boolean { return a.supreme || a.leads.includes(MIN_LOUVOR); }
 
 /** Pode corrigir a LETRA (slides) de uma música: quem edita o repertório ou quem opera a Projeção. */

@@ -22,3 +22,4 @@ export * from './ContextMenu';
 export * from './CultoAoVivo';
 export * from './CifraImporter';
 export * from './AddToService';
+export * from './Estudos';
