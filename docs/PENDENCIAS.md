@@ -482,7 +482,7 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ## v0.25.0 — Vídeo interno e chamada entre contas, histórico de cultos, roteiro em blocos (23/12/2026)
 
-**SQL novo: 0014 (`20261223000014_roteiro_grupos.sql`)** — coluna `parent_id` em `service_items`. Antes de rodar, o app funciona, mas o agrupamento não vai para a nuvem.
+**SQL novo: 0014 (`20261223000014_roteiro_grupos.sql`)** — coluna `parent_id` em `service_items`. ✅ Rodado pelo usuário no Supabase em 23/12/2026 (não precisa rodar de novo).
 
 - ✅ Vídeo interno (Ministério Infantil):
   - o PC que manda o vídeo agora vê a própria câmera na aba Ao vivo (antes ficava "Conectando…" para sempre, tentando ligar para si mesmo);
