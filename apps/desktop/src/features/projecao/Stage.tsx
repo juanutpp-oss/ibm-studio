@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { formatDuration, type ProjectionTheme, type ThemeStyle } from '@ibm/core';
+import { formatDuration, lyricLines, stripComments, type ProjectionTheme, type ThemeStyle } from '@ibm/core';
 import { LogoMark } from '@ibm/ui';
 import type { ProjectionState } from './state';
 import { ensureGoogleFont } from '../../lib/googleFonts';
@@ -187,26 +187,19 @@ export function textShadow(st: ThemeStyle): string {
   return parts.length ? parts.join(', ') : 'none';
 }
 
-const COMMENT_RE = /^\s*--(.*?)--\s*$/;
-/** Tira as linhas de comentário (instruções para a equipe) do texto que a igreja vê. */
-export function stripComments(text: string) {
-  return text.split('\n').filter((l) => !COMMENT_RE.test(l)).join('\n').replace(/^\n+|\n+$/g, '');
-}
-/** Retorno de palco: comentário em amarelo, sem os traços. */
+/** Retorno de palco: comentários e cifras em amarelo, menores. */
 function stageLines(text: string) {
-  return text.split('\n').map((l, i) => {
-    const c = COMMENT_RE.exec(l);
-    return c ? <div key={i} style={{ color: '#facc15', fontSize: '0.6em', fontStyle: 'italic' }}>{c[1].trim()}</div> : <div key={i}>{l}</div>;
-  });
+  return lyricLines(text).map((l, i) => (l.comment
+    ? <div key={i} style={{ color: '#facc15', fontSize: '0.6em', fontStyle: 'italic', whiteSpace: 'pre' }}>{l.text}</div>
+    : <div key={i}>{l.text}</div>));
 }
 /** Linhas normais e comentários ("--Só voz--") com o estilo de comentário do tema. */
 function renderLines(text: string, st: ThemeStyle, size: number) {
-  return text.split('\n').map((line, i) => {
-    const c = COMMENT_RE.exec(line);
-    if (!c) return <div key={i} style={{ minHeight: '0.6em' }}>{line}</div>;
+  return lyricLines(text).map((l, i) => {
+    if (!l.comment) return <div key={i} style={{ minHeight: '0.6em' }}>{l.text}</div>;
     return (
       <div key={i} style={{ color: st.comment_color ?? '#facc15', fontSize: size * (st.comment_scale ?? 0.7), fontStyle: st.comment_italic === false ? 'normal' : 'italic', fontWeight: st.comment_bold === false ? 500 : 800 }}>
-        --{c[1]}--
+        {l.text}
       </div>
     );
   });

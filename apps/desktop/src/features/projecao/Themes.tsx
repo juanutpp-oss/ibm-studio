@@ -247,7 +247,7 @@ function ThemeEditor({ theme, onClose }: { theme: ProjectionTheme; onClose: () =
 
           {tab === 'comentario' && (
             <div className="space-y-2.5">
-              <p className="text-[11px] text-muted">Na letra, uma linha escrita entre traços vira comentário. Exemplo: <code>--Só voz--</code>.</p>
+              <p className="text-[11px] text-muted">Na letra, vira comentário: linha começando com <code>//</code>, texto depois de <code> // </code>, linha entre traços (<code>--Só voz--</code>) e linhas só de acordes.</p>
               {color('Cor do comentário', st.comment_color ?? '#facc15', (v) => setS({ comment_color: v }))}
               <Slider label="Tamanho" value={Math.round((st.comment_scale ?? 0.7) * 100)} min={40} max={100} onChange={(v) => setS({ comment_scale: v / 100 })} format={(v) => `${v}%`} />
               <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={st.comment_bold !== false} onChange={(e) => setS({ comment_bold: e.target.checked })} /> Negrito</label>

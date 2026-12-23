@@ -480,6 +480,21 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.23.0 — Comentários na letra só para a equipe (23/12/2026)
+
+**Nenhum SQL novo.**
+
+- Antes: só `--assim--` virava comentário.
+- ✅ Agora também viram comentário (aparecem no retorno da equipe e nas miniaturas do operador, em amarelo; **não** aparecem no telão da igreja nem na letra da transmissão):
+  - linha começando com `//` (ex.: `// Só voz e violão`, ou `//Refrão 2x//`);
+  - texto depois de ` // ` no fim da linha (`Grande é o Senhor // segura o tempo`); links `https://` não são afetados;
+  - linhas só de acordes (`C   G/B   Am`), caso uma letra venha com cifra.
+- ✅ Importar cifras: observações da banda (• ➢, "ENTRA A BANDA...", "segue para...", "(só voz)") viram `// comentário` no slide, em vez de sumir. Cifra toda em MAIÚSCULAS não é mais confundida com instrução.
+- 🟡 Quando o mesmo trecho volta com outra observação (ex.: "Banda em apoteose"), o slide é reaproveitado e fica só a 1ª observação.
+- Opção "Mostrar também no telão da igreja" (tema) continua valendo para quem quiser exibir os comentários.
+
+---
+
 ## v0.22.0 — Importar cifras ajustado com as cifras reais da igreja (23/12/2026)
 
 **Nenhum SQL novo.** (O `0013` da v0.20.0 continua valendo, se ainda não rodou.)

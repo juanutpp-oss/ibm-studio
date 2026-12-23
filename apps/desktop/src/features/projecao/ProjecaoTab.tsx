@@ -6,7 +6,7 @@ import {
   AlertTriangle, BookOpen, Palette, Eraser, Film, Image as ImageIcon, Lightbulb, ListMusic, Monitor, MonitorOff, Music, Radio, Search,
   Copy, EyeOff, FileText, Pencil, Loader2, Snowflake, Timer, Trash2, Tv, Upload, X,
 } from 'lucide-react';
-import { applySlideOp, canAddToService, canEditSlides, canEditSongs, editableSlides, isRepeatedInOrder, slideSourceIndex, syncLegacyFields, type SlideOp, projectionSlides, formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
+import { applySlideOp, lyricLines, canAddToService, canEditSlides, canEditSongs, editableSlides, isRepeatedInOrder, slideSourceIndex, syncLegacyFields, type SlideOp, projectionSlides, formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
 import { editSongSlides, itemsOfEvent, studioStore, upcomingEvents, useStudio } from '@ibm/data';
 import { Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON, todayISO, useAccess, useContextMenu } from '@ibm/ui';
 import { SlideEditDialog } from './SlideEdit';
@@ -427,7 +427,7 @@ export function ProjecaoTab() {
                         ? <span className="flex items-center gap-1"><Radio size={11} className="animate-pulse" />NO AR</span>
                         : <span className="flex items-center gap-1 text-warn" title="Abra o telão principal (embaixo, à esquerda) para o público ver">Telão fechado</span>)}
                     </div>
-                    {sl.image ? <img src={sl.image} alt={sl.label} className="aspect-video w-full bg-black object-contain" /> : <div className="flex aspect-[16/7] items-center justify-center bg-[radial-gradient(ellipse_at_top,#173a6e,#0b1d3a_70%)] p-3 text-center text-sm leading-snug font-semibold whitespace-pre-line text-white [text-shadow:0_1px_3px_rgba(0,0,0,.5)]">{sl.text}</div>}
+                    {sl.image ? <img src={sl.image} alt={sl.label} className="aspect-video w-full bg-black object-contain" /> : <div className="flex aspect-[16/7] items-center justify-center bg-[radial-gradient(ellipse_at_top,#173a6e,#0b1d3a_70%)] p-3 text-center text-sm leading-snug font-semibold whitespace-pre-line text-white [text-shadow:0_1px_3px_rgba(0,0,0,.5)]"><div>{lyricLines(sl.text).map((l, i) => <div key={i} className={l.comment ? 'text-[10px] font-medium italic text-amber-300' : undefined}>{l.text}</div>)}</div></div>}
                   </button>
                   {slideSrc(i, sl.label) >= 0 && (
                     <button className="absolute top-1 right-1 rounded-md bg-surface/90 p-1 text-muted opacity-0 shadow group-hover:opacity-100 hover:text-fg" title="Editar slide (ou clique com o botão direito)" aria-label={`Editar slide ${i + 1}`}

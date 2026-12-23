@@ -1,6 +1,6 @@
 // Motor do estúdio de transmissão: captura (câmeras/tela), desenho das cenas em canvas,
 // mixer de áudio (Web Audio) e gravação (MediaRecorder). Tudo roda dentro do app.
-import { containFit, coverCrop, gradientStops, wrapLines, type BroadcastScene, type BroadcastSource } from '@ibm/core';
+import { containFit, stripComments, coverCrop, gradientStops, wrapLines, type BroadcastScene, type BroadcastSource } from '@ibm/core';
 import type { ProjectionState } from '../projecao/state';
 
 export const OUT_W = 1280, OUT_H = 720;
@@ -117,8 +117,9 @@ function drawSource(ctx: CanvasRenderingContext2D, src: BroadcastSource, proj: P
         if (m) { const f = containFit(m.naturalWidth, m.naturalHeight, w, h); ctx.drawImage(m, x + f.dx, y + f.dy, f.dw, f.dh); }
       }
       const tx = proj.text;
-      if (!tx?.text || proj.hideText) break;
-      const body = t?.style?.uppercase ? tx.text.toUpperCase() : tx.text;
+      const lyric = tx?.text ? stripComments(tx.text) : '';
+      if (!tx || !lyric || proj.hideText) break;
+      const body = t?.style?.uppercase ? lyric.toUpperCase() : lyric;
       if (src.style === 'lower') {
         const bh = h * 0.3, by = y + h - bh - h * 0.04;
         const g = ctx.createLinearGradient(0, by - bh * 0.3, 0, y + h);

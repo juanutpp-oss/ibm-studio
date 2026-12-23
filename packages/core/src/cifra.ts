@@ -329,7 +329,8 @@ export function parseCifra(fileName: string, text: string, linesPerSlide = 4): C
   artist = titleCase(artist);
 
   // ---- corpo: seções, estrofes e cifra limpa
-  interface Block { label: string; lines: string[]; repeat: number; auto: boolean }
+  /** notes: comentários para a equipe ("// Banda entra"), pela posição da linha em que aparecem antes. */
+  interface Block { label: string; lines: string[]; repeat: number; auto: boolean; notes?: Map<number, string[]> }
   const blocks: Block[] = [];
   /** Partes chamadas sem letra embaixo ("[Refrão]" de novo): repetem a última parte com esse nome. */
   const order: ({ block: number } | { recall: string; times: number })[] = [];
@@ -345,17 +346,33 @@ export function parseCifra(fileName: string, text: string, linesPerSlide = 4): C
     cur = null;
   };
   const flushHeader = () => { if (headerPending) { order.push({ recall: headerPending.label, times: headerPending.times }); headerPending = null; } };
+  let pendingNotes: string[] = [];
+  /** Observação da banda: vira comentário "//" no slide (só a equipe vê no retorno). */
+  const addNote = (raw: string) => {
+    const n = raw.replace(/^[\s•·▪●*➢➤►✓>\-]+/, '').replace(/^\/\/\s?/, '').replace(/\s{2,}/g, ' ').trim();
+    if (!n || !/\p{L}{2}/u.test(n)) return;
+    if (cur && (cur as Block).lines.length) { const c = cur as Block; c.notes ??= new Map(); const at = c.lines.length; c.notes.set(at, [...(c.notes.get(at) ?? []), n]); }
+    else pendingNotes.push(n);
+  };
   const addLyric = (lyric: string, repeat = 1) => {
-    if (!cur) { const inst = INSTRUMENTAL.test(label); cur = { label: inst ? 'Verso' : label, lines: [], repeat: 1, auto: inst || autoLabel }; headerPending = null; }
+    if (!cur) {
+      const inst = INSTRUMENTAL.test(label);
+      cur = { label: inst ? 'Verso' : label, lines: [], repeat: 1, auto: inst || autoLabel };
+      if (pendingNotes.length) { cur.notes = new Map([[0, pendingNotes]]); pendingNotes = []; }
+      headerPending = null;
+    }
     const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     if (cur.lines.length && norm(cur.lines[cur.lines.length - 1]) === norm(lyric)) return; // mesma linha de novo (vozes diferentes)
     cur.lines.push(lyric);
     if (repeat > 1) cur.repeat = Math.max(cur.repeat, repeat);
   };
 
+  const textLines = body.filter((l) => /\p{L}{3}/u.test(l) && !isChordish(l.trim()));
+  const mostlyLower = textLines.filter((l) => /\p{Ll}/u.test(l)).length >= textLines.length * 0.6;
   for (const line of body) {
     const t = line.trim();
     if (!t) { chords.push(''); close(); continue; }
+    if (/^\/\//.test(t)) { chords.push(line); addNote(t); continue; }
     chords.push(line);
     const sec = sectionOf(t.replace(/^>+\s*/, ''));
     if (sec) {
@@ -375,10 +392,10 @@ export function parseCifra(fileName: string, text: string, linesPerSlide = 4): C
     }
     if (TAB_RE.test(t) || /^[-=_*~.]{3,}$/.test(t)) continue;
     if (isChordish(t)) { chordLines++; continue; }
-    if (/^\s*\d\s*[ªa]\s*vez\b|\b(segue|retorna|volta)\s+(para|ao|à)\b|\b(encerra|encera)\b|^\s*(banda|com batera|sem batera|só (voz|piano|violão|teclado)|todos juntos|vocal|piano|bateria)\b/i.test(t) && !/[.!?,;]\s*\p{L}/u.test(t.slice(0, -1))) continue; // instrução para a banda
-    if (/^[•·▪●*➢➤►✓-]\s*/.test(t) && !/^-\s*\p{Ll}/u.test(t)) continue; // observação para a banda
+    if (/^\s*\d\s*[ªa]\s*vez\b|\b(segue|retorna|volta)\s+(para|ao|à)\b|\b(encerra|encera)\b|^\s*(banda|com batera|sem batera|só (voz|piano|violão|teclado)|todos juntos|vocal|piano|bateria)\b/i.test(t) && !/[.!?,;]\s*\p{L}/u.test(t.slice(0, -1))) { addNote(t); continue; } // instrução para a banda
+    if (/^[•·▪●*➢➤►✓-]\s*/.test(t) && !/^-\s*\p{Ll}/u.test(t)) { addNote(t); continue; } // observação para a banda
     const letters = t.replace(/[^\p{L}]/gu, '');
-    if (letters.length >= 6 && !/\p{Ll}/u.test(letters) && t.split(/\s+/).length >= 2) continue; // "ENTRA A BANDA..." (instrução em maiúsculas)
+    if (mostlyLower && letters.length >= 6 && !/\p{Ll}/u.test(letters) && t.split(/\s+/).length >= 2) { addNote(t); continue; } // "ENTRA A BANDA..." (instrução em maiúsculas)
     const hm = HYMN_RE.exec(t);
     if (hm) {
       close();
@@ -394,7 +411,7 @@ export function parseCifra(fileName: string, text: string, linesPerSlide = 4): C
     let lineRepeat = 1;
     if (tr && tr.index > 0) { lineRepeat = repeatCount(tr); lyric = lyric.slice(0, tr.index).trim(); }
     if (!lyric || !/\p{L}{2}/u.test(lyric)) continue;
-    if (/^[([].*[)\]]$/.test(lyric) && lyric.length < 40) continue; // (instrução) curtinha
+    if (/^[([].*[)\]]$/.test(lyric) && lyric.length < 40) { addNote(lyric.slice(1, -1)); continue; } // (instrução) curtinha
     if (barLine) { close(); addLyric(lyric, lineRepeat); close(); continue; }
     addLyric(lyric, lineRepeat);
   }
@@ -421,8 +438,15 @@ export function parseCifra(fileName: string, text: string, linesPerSlide = 4): C
     const size = Math.ceil(b.lines.length / n); // divide por igual (5 linhas → 3 + 2)
     const ids: number[] = [];
     for (let i = 0; i < b.lines.length; i += size) {
-      const txt = b.lines.slice(i, i + size).join('\n');
-      const key = txt.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      const plain = b.lines.slice(i, i + size).join('\n');
+      const withNotes: string[] = [];
+      for (let j = i; j < Math.min(i + size, b.lines.length); j++) {
+        for (const n of b.notes?.get(j) ?? []) withNotes.push(`// ${n}`);
+        withNotes.push(b.lines[j]);
+      }
+      if (i + size >= b.lines.length) for (const n of b.notes?.get(b.lines.length) ?? []) withNotes.push(`// ${n}`);
+      const txt = withNotes.join('\n');
+      const key = plain.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
       let id = byText.get(key);
       if (id === undefined) { id = slides.length; byText.set(key, id); slides.push({ label: b.label, text: txt }); }
       ids.push(id);

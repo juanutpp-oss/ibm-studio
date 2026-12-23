@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowLeftRight, Check, ChevronLeft, ChevronRight, FilePlus2, FileText, Loader2, Minus, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
-import { ALL_KEYS, baseTitle, canEditSongs, chordsInKey, findSimilarSongs, textSimilarity, parseOrder, slidesToText, slugify, songVersions, textToSlides, transposeKey, type CifraDraft, type ID, type SongMatch } from '@ibm/core';
+import { ALL_KEYS, baseTitle, canEditSongs, chordsInKey, findSimilarSongs, textSimilarity, parseOrder, slidesToText, slugify, stripComments, songVersions, textToSlides, transposeKey, type CifraDraft, type ID, type SongMatch } from '@ibm/core';
 import { CIFRA_ACCEPT, expandCifraFiles, findImportedHash, readCifraFile, saveCifra, studioStore, useStudio, type CifraTarget } from '@ibm/data';
 import { useAccess } from './access';
 import { Badge, Button, Input, Segmented, Select, Textarea } from './primitives';
@@ -365,7 +365,7 @@ function Review({ it, pos, update, onSave, onPrev, onNext, onBack, onRemove, par
       )}
       {tab === 'telao' && (
         <div className="space-y-2">
-          <div className="flex aspect-video items-center justify-center rounded-xl bg-black p-6 text-center text-xl leading-snug font-semibold whitespace-pre-line text-white sm:text-2xl">{slides[order[page]]?.text ?? 'Sem letra'}</div>
+          <div className="flex aspect-video items-center justify-center rounded-xl bg-black p-6 text-center text-xl leading-snug font-semibold whitespace-pre-line text-white sm:text-2xl">{slides[order[page]] ? stripComments(slides[order[page]].text) : 'Sem letra'}</div>
           <div className="flex items-center justify-center gap-2 text-xs text-muted">
             <Button size="sm" variant="ghost" disabled={page <= 0} onClick={() => setPage(page - 1)}><ChevronLeft size={14} /></Button>
             {order.length ? `${page + 1} / ${order.length} · ${slides[order[page]]?.label ?? ''}` : '—'}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { commentOf, lyricLines, stripComments } from '../src/comments';
 import { docxXmlToText, findSimilarSongs, parseCifra, parseOrder, slidesToText, spansToText, textToSlides } from '../src/cifra';
 import type { Song } from '../src/types';
 
@@ -125,7 +126,8 @@ describe('modelos da igreja', () => {
     expect(d.title).toBe('A Benção');
     expect(d.writtenKey).toBe('A');
     expect(d.capo).toBe(1);
-    expect(d.slides.map((s) => s.text)).toEqual(['Que o Senhor te abençoe e faça brilhar seu rosto em ti', 'Amém, amém, amém! Amém, amém, amém!', 'Que a bênção se derrame até mil gerações']);
+    expect(d.slides.map((s) => s.text)).toEqual(['Que o Senhor te abençoe e faça brilhar seu rosto em ti', 'Amém, amém, amém! Amém, amém, amém!', 'Que a bênção se derrame até mil gerações\n// Banda crescente até entrar em apoteose no refrão']);
+    expect(stripComments(d.slides[2].text)).toBe('Que a bênção se derrame até mil gerações');
     expect(d.slides[1].label).toBe('Refrão');
     expect(d.arrangement).toEqual([0, 1, 0, 1, 2]);
     expect(d.chords).not.toMatch(/gmail|youtu/);
@@ -162,5 +164,15 @@ describe('títulos', () => {
     expect(d.title).toBe('A Ele a Glória');
     expect(d.artist).toBe('Min. Diante do Trono');
     expect(d.writtenKey).toBe('Em');
+  });
+});
+
+describe('comentários na letra', () => {
+  it('"//", "--x--", texto depois de " // " e linhas de acordes ficam só para a equipe', () => {
+    const t = '// Só voz e violão\nC        G/B\nGrande é o Senhor // segura o tempo\n--Banda entra--\nE mui digno de louvor\nveja https://exemplo.org';
+    expect(stripComments(t)).toBe('Grande é o Senhor\nE mui digno de louvor\nveja https://exemplo.org');
+    expect(lyricLines(t).filter((l) => l.comment).map((l) => l.text)).toEqual(['Só voz e violão', 'C        G/B', 'segura o tempo', 'Banda entra']);
+    expect(commentOf('A casa é Tua')).toBeNull();
+    expect(commentOf('//Refrão 2x//')).toBe('Refrão 2x');
   });
 });
