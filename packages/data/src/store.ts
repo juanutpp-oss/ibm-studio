@@ -199,7 +199,7 @@ const safeLocalStorage = {
 /** Erros que não somem tentando de novo (RLS, chave duplicada, CHECK, FK): não devem travar a fila. */
 export function isPermanentError(err: unknown): boolean {
   const code = String((err as { code?: unknown })?.code ?? '');
-  return ['23505', '23503', '23514', '23502', '22P02', '42501', 'PGRST301', 'PGRST204'].includes(code);
+  return ['23505', '23503', '23514', '23502', '22P02', '42501', 'PGRST301', 'PGRST204', 'BULK'].includes(code);
 }
 
 export function createStudioStore(opts: { persistKey?: string } = {}) {

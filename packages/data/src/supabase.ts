@@ -14,7 +14,20 @@ export interface SupabaseRemoteOptions {
 }
 
 const missingCols = new Set<string>();
-function stripMissing(table: string, row: Record<string, unknown>): Record<string, unknown> {
+/** Colunas obrigatórias (not null): um valor nulo vindo de dado antigo ou importado vira o padrão do banco. */
+const NOT_NULL_DEFAULTS: Record<string, Record<string, unknown>> = {
+  songs: { title: 'Sem título', artist: '', original_key: 'C', ibm_key: 'C', bpm: 72, time_signature: '4/4', lyrics_slides: [], chords_text: '', notes: '', versions: [] },
+};
+function fillDefaults(table: string, row: Record<string, unknown>): Record<string, unknown> {
+  const d = NOT_NULL_DEFAULTS[table];
+  if (!d) return row;
+  let out = row;
+  for (const [k, v] of Object.entries(d)) if (k in row && row[k] == null) { if (out === row) out = { ...row }; out[k] = v; }
+  return out;
+}
+
+function stripMissing(table: string, row0: Record<string, unknown>): Record<string, unknown> {
+  const row = fillDefaults(table, row0);
   if (!missingCols.size) return row;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(row)) if (!missingCols.has(`${table}.${k}`)) out[k] = v;
@@ -25,6 +38,20 @@ const PAGE = 1000;
 
 export function createSupabaseClient(opts: SupabaseRemoteOptions): SupabaseClient {
   return createClient(opts.url, opts.anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+}
+
+/** Erros de dado de uma linha (valor inválido, regra da tabela, texto grande demais...): vale tentar as outras. */
+function isRowError(e: { code?: string }): boolean {
+  const c = String(e.code ?? '');
+  return /^(22|23)/.test(c) || c === '54000' || c === 'PGRST102';
+}
+
+/** Algumas linhas recusadas num envio em lote; as demais foram salvas. */
+export class BulkUpsertError extends Error {
+  code = 'BULK';
+  constructor(public table: string, public failed: { row: Record<string, unknown>; error: { message?: string; code?: string } }[]) {
+    super(`${failed.length} item(ns) recusado(s) em ${table}: ` + failed.slice(0, 5).map((f) => `“${String(f.row.title ?? f.row.name ?? f.row.id)}” (${f.error.message ?? f.error.code})`).join('; ') + (failed.length > 5 ? '…' : ''));
+  }
 }
 
 export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemoteOptions): Remote {
@@ -50,6 +77,7 @@ export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemot
     },
     async upsertMany(table, rows) {
       // em blocos de 200 linhas (um envio por bloco, em vez de um por linha)
+      const failed: { row: Record<string, unknown>; error: { message?: string; code?: string } }[] = [];
       for (let i = 0; i < rows.length; i += 200) {
         let chunk = rows.slice(i, i + 200).map((r) => stripMissing(table, r));
         for (let tries = 0; ; tries++) {
@@ -57,11 +85,17 @@ export function createSupabaseRemote(client: SupabaseClient, opts: SupabaseRemot
           const { error } = await client.from(table).upsert(chunk, { defaultToNull: false });
           if (!error) break;
           const col = /Could not find the '([^']+)' column/i.exec(error.message ?? '')?.[1];
-          if (!col || tries >= 6) throw error;
-          missingCols.add(`${table}.${col}`);
-          chunk = chunk.map((r) => stripMissing(table, r));
+          if (col && tries < 6) { missingCols.add(`${table}.${col}`); chunk = chunk.map((r) => stripMissing(table, r)); continue; }
+          if (!isRowError(error)) throw error;
+          // Um item ruim não derruba o bloco: manda um por um e junta só os que falharam.
+          for (const r of chunk) {
+            const { error: e1 } = await client.from(table).upsert(r, { defaultToNull: false });
+            if (e1) failed.push({ row: r, error: e1 });
+          }
+          break;
         }
       }
+      if (failed.length) throw new BulkUpsertError(table, failed);
     },
     async remove(table, id) {
       const { error } = await client.from(table).delete().eq('id', id);

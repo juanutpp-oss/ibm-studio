@@ -24,3 +24,19 @@ describe('importar cifra no repertório', () => {
     expect(song.versions![1]).toMatchObject({ name: 'Acústico', chords_text: 'C G\nNova', chords_key: 'C', key: 'D', source_hash: 'h3' });
   });
 });
+
+import { createSupabaseRemote } from '../src/supabase';
+describe('envio ao Supabase', () => {
+  it('nulo em coluna obrigatória vira padrão e item ruim não derruba o lote', async () => {
+    const sent: Record<string, unknown>[][] = [];
+    const client = { from: () => ({ upsert: async (rows: any) => {
+      const list = Array.isArray(rows) ? rows : [rows]; sent.push(list);
+      if (list.some((r) => r.title === 'RUIM')) return { error: { code: '22001', message: 'valor grande demais' } };
+      return { error: null };
+    } }) } as any;
+    const remote = createSupabaseRemote(client, { url: 'x', anonKey: 'y' } as any);
+    await expect(remote.upsertMany!('songs', [{ id: '1', title: 'A', notes: null }, { id: '2', title: 'RUIM' }, { id: '3', title: 'C' }])).rejects.toThrow(/“RUIM”/);
+    expect(sent[0][0].notes).toBe('');
+    expect(sent.slice(1).map((l) => l[0].id)).toEqual(['1', '2', '3']);
+  });
+});

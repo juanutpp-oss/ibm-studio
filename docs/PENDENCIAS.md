@@ -480,6 +480,16 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.23.1 — Importação do Holyrics mais segura na nuvem (23/12/2026)
+
+**Nenhum SQL novo.**
+
+- ✅ Conferido o `ibm-studio-holyrics.json` (1.584 músicas, 21 temas): convertidas e gravadas num banco de teste com o mesmo esquema do Supabase sem nenhuma recusa. Só "eis me aqui" fica de fora (não tem nenhum slide com texto).
+- ✅ Campo obrigatório nulo (ex.: `notes`) vira o padrão antes de enviar — o erro "null value in column notes" não volta nem com dados antigos na fila.
+- ✅ Envio em lote: se uma música for recusada, as outras do bloco de 200 sobem e o aviso diz qual falhou e por quê.
+
+---
+
 ## v0.23.0 — Comentários na letra só para a equipe (23/12/2026)
 
 **Nenhum SQL novo.**
