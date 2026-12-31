@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import {
   Bell, Headphones, MessagesSquare, Tv, CalendarCheck, CalendarDays, Cake, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, FolderOpen, Inbox, ListOrdered, MapPin, Moon, Music, Pencil, Plus, Sun, Users, X, XCircle,
 } from 'lucide-react';
-import { accessLabel, canStudy, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, MIN_INFANTIL, formatDateBR, formatDateLong, pollTitle, songVersions, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
+import { schedulePanorama, accessLabel, canStudy, computeAccess, canEditSongs, canWrite, MIN_LOUVOR, MIN_INFANTIL, formatDateBR, formatDateLong, pollTitle, songVersions, type AvailabilityStatus, type ChurchEvent, type ID } from '@ibm/core';
 import { currentUser, positionName, startChat, unreadCount, upcomingEvents, useAuth, useChat, useStudio, watchVoice, useLiveStatus, watchLive } from '@ibm/data';
 import { consumeDialogPop,
   AccountDialog, AvailabilityBadge, CifraImporter, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
@@ -63,6 +63,9 @@ function ToastHost({ children }: { children: ReactNode }) {
 /* ---------- Casca do app ---------- */
 export function MobileApp() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('ibm-theme') as 'dark' | 'light') ?? 'dark');
+  // Tamanho da letra (A, A+, A++): para quem enxerga pouco. Fica salvo no aparelho.
+  const [textSize, setTextSize] = useState(() => +(localStorage.getItem('ibm-text-size') ?? '1') || 1);
+  useEffect(() => { localStorage.setItem('ibm-text-size', String(textSize)); (document.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom = textSize === 1 ? '' : String(textSize); }, [textSize]);
   const [logged, setLogged] = useState(() => localStorage.getItem('ibm-mobile-logged') === '1');
   const [tab, setTab] = useState<Tab>('minhas');
   const [dir, setDir] = useState(0);
@@ -160,8 +163,9 @@ export function MobileApp() {
             <h1 key={title} className="anim-enter truncate text-[17px] leading-tight font-bold">{title}</h1>
             {!back && <div className="truncate text-[11px] text-muted">Igreja Batista Memorial · Nova Friburgo</div>}
           </div>
-          <button className="pressable rounded-full p-2 text-muted hover:bg-surface-2 hover:text-fg" onClick={() => { setTheme(theme === 'dark' ? 'light' : 'dark'); haptic(); }} aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}>
-            <span key={theme} className="anim-pop block">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</span>
+          <button className="pressable flex h-11 min-w-11 items-center justify-center rounded-full px-1 text-sm font-bold text-muted hover:bg-surface-2 hover:text-fg" onClick={() => { const n = textSize >= 1.3 ? 1 : +(textSize + 0.15).toFixed(2); setTextSize(n); haptic(); }} aria-label="Tamanho da letra" title="Tamanho da letra">A{textSize > 1 ? '+' : ''}{textSize > 1.15 ? '+' : ''}</button>
+          <button className="pressable flex h-11 min-w-11 items-center justify-center gap-1 rounded-full px-1 text-muted hover:bg-surface-2 hover:text-fg" onClick={() => { setTheme(theme === 'dark' ? 'light' : 'dark'); haptic(); }} aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}>
+            <span key={theme} className="anim-pop block">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</span><span className="text-[11px] font-semibold">{theme === 'dark' ? 'Claro' : 'Escuro'}</span>
           </button>
           <button className="pressable rounded-full ring-2 ring-transparent hover:ring-[var(--tab)]" onClick={() => { if (cloud) { setAccountOpen(true); return; } if (!confirm('Sair?')) return; localStorage.removeItem('ibm-mobile-logged'); setLogged(false); }} aria-label="Minha conta"><Avatar name={user.name} /></button>
         </header>
@@ -171,7 +175,7 @@ export function MobileApp() {
           <div key={songId ?? eventId ?? tab} className={cn(back ? 'anim-enter-x' : dir ? 'anim-enter-x' : 'anim-enter', tab === 'chat' && !back && 'h-full')} style={{ '--from-x': back ? '24px' : `${dir * 20}px` } as CSSProperties}>
             {songId ? <SongView id={songId} itemId={songItem} /> : eventId ? <EventDetail id={eventId} onSong={openSong} /> : (
               <>
-                {tab === 'minhas' && (simple ? <SimpleCulto onSong={openSong} /> : <MySchedules onOpen={openEvent} />)}
+                {tab === 'minhas' && (simple ? <SimpleCulto onSong={openSong} /> : <MySchedules onOpen={openEvent} onTab={go} />)}
                 {tab === 'aovivo' && <CultoAoVivo compact />}
                 {tab === 'eventos' && <EventsList onOpen={openEvent} />}
                 {tab === 'repertorio' && <SongsList onOpen={openSong} />}
@@ -187,14 +191,14 @@ export function MobileApp() {
           {tabsVisible.map(({ key, label, Icon, color: c }) => {
             const active = tab === key && !back;
             return (
-              <button key={key} onClick={() => go(key)} aria-current={active ? 'page' : undefined} className="pressable relative flex flex-col items-center gap-1 pt-2 pb-1.5 text-[11px] font-semibold" style={{ color: active ? c : 'var(--muted)' }}>
+              <button key={key} onClick={() => go(key)} aria-current={active ? 'page' : undefined} data-small className="pressable relative flex min-w-0 flex-col items-center gap-1 px-0.5 pt-2 pb-1.5 text-[11px] font-semibold" style={{ color: active ? c : 'var(--muted)' }}>
                 <span className="relative flex h-8 w-14 items-center justify-center rounded-full transition-[background-color,transform] duration-300" style={{ background: active ? `color-mix(in oklab, ${c} 20%, transparent)` : 'transparent', transform: active ? 'scale(1)' : 'scale(.92)' }}>
                   <Icon size={20} strokeWidth={active ? 2.4 : 2} />
                   {key === 'chat' && chatUnread > 0 && tab !== 'chat' && <span className="absolute -top-0.5 right-2 min-w-[18px] rounded-full border-2 border-surface bg-danger px-1 text-center text-[10px] leading-[14px] text-white">{chatUnread > 9 ? '9+' : chatUnread}</span>}
                   {key === 'aovivo' && liveOn && <span aria-label="ao vivo agora" className="absolute top-0.5 right-3 h-2.5 w-2.5 animate-pulse rounded-full border-2 border-surface bg-danger" />}
                   {key === 'notificacoes' && unread > 0 && <span key={unread} className="anim-pop absolute -top-0.5 right-2 min-w-[18px] rounded-full border-2 border-surface bg-danger px-1 text-center text-[10px] leading-[14px] text-white">{unread}</span>}
                 </span>
-                {tabLabel(key, label)}
+                <span className="nav-label block w-full truncate text-center">{tabLabel(key, label)}</span>
               </button>
             );
           })}
@@ -261,7 +265,7 @@ function Empty({ icon, text }: { icon: ReactNode; text: string }) {
 }
 
 /* ---------- Início ---------- */
-function MySchedules({ onOpen }: { onOpen: (id: ID) => void }) {
+function MySchedules({ onOpen, onTab }: { onOpen: (id: ID) => void; onTab?: (t: Tab) => void }) {
   const access = useAccess();
   const s = useStudio((x) => x);
   const user = currentUser(s);
@@ -294,6 +298,8 @@ function MySchedules({ onOpen }: { onOpen: (id: ID) => void }) {
           <div className="text-xs text-muted">{accessLabel(user, access)}{upcoming.length ? ` · ${upcoming.length} escala${upcoming.length > 1 ? 's' : ''} pela frente` : ''}</div>
         </div>
       </div>
+
+      {(access.supreme || access.leads.length > 0) && <ChurchOverview onOpen={onOpen} onTab={onTab} />}
 
       {next ? (
         <div className="overflow-hidden rounded-2xl border shadow-[0_6px_24px_-12px_var(--tab)]" style={{ background: `linear-gradient(135deg, ${tint(26)}, ${tint(8)})`, borderColor: tint(40, 'var(--line)') }}>
@@ -416,6 +422,39 @@ function MySchedules({ onOpen }: { onOpen: (id: ID) => void }) {
   );
 }
 
+/** Pastor/Admin e líderes: resumo da igreja no Início (vagas do próximo culto e pessoas esperando aprovação). */
+function ChurchOverview({ onOpen, onTab }: { onOpen: (id: ID) => void; onTab?: (t: Tab) => void }) {
+  const s = useStudio((x) => x);
+  const access = useAccess();
+  const pano = schedulePanorama(s.events, s.schedules, s.availabilities, s.positions, todayISO(), 3);
+  const pending = access.supreme ? s.users.filter((u) => u.status === 'pending').length : 0;
+  const next = pano[0];
+  if (!next && !pending) return null;
+  return (
+    <Section title="Visão da igreja">
+      <div className="space-y-2">
+        {next && (
+          <button onClick={() => onOpen(next.event.id)} className="pressable flex min-h-11 w-full items-center gap-3 rounded-xl border border-line bg-surface p-3 text-left">
+            <DateTile iso={next.event.date_time} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold">{next.event.title}</div>
+              <div className={cn('text-xs', next.missing.length ? 'text-warn' : 'text-ok')}>{next.missing.length ? `${next.missing.length} função(ões) sem ninguém: ${next.missing.slice(0, 3).map((p) => p.name).join(', ')}${next.missing.length > 3 ? '…' : ''}` : 'Escala completa'}{next.pending ? ` · ${next.pending} sem resposta` : ''}</div>
+            </div>
+            <ChevronRight size={18} className="text-muted" />
+          </button>
+        )}
+        {pending > 0 && (
+          <button onClick={() => onTab?.('notificacoes')} className="pressable flex min-h-11 w-full items-center gap-3 rounded-xl border border-warn/50 bg-warn/10 p-3 text-left">
+            <Users size={18} className="text-warn" />
+            <span className="flex-1 text-sm font-semibold">{pending} pessoa(s) esperando aprovação</span>
+            <span className="text-xs text-warn">Aprovar</span>
+          </button>
+        )}
+      </div>
+    </Section>
+  );
+}
+
 /* ---------- Eventos ---------- */
 function EventsList({ onOpen }: { onOpen: (id: ID) => void }) {
   const access = useAccess();
@@ -518,7 +557,7 @@ function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID, itemId?: ID) => 
       ]} />
       <div key={view} className="anim-enter">
         {view === 'escala' && <ScheduleBuilder eventId={id} readOnly={!writable} compact />}
-        {view === 'ordem' && <ServiceOrder eventId={id} readOnly={!writable} highlight={access.supreme ? undefined : noteAreas(access)} />}
+        {view === 'ordem' && <ServiceOrder eventId={id} readOnly={!writable} highlight={access.supreme ? undefined : noteAreas(access, user, s.positions)} />}
         {view === 'musicas' && <EventSongs eventId={id} onSong={onSong} />}
       </div>
     </div>
@@ -577,7 +616,7 @@ function SimpleCulto({ onSong }: { onSong: (id: ID, itemId?: ID) => void }) {
       {!ev ? <Empty icon={<CalendarDays size={22} />} text="Nenhum culto marcado por enquanto." /> : (
         <>
           {events.length > 1 && (
-            <div data-noswipe className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1">
+            <div data-noswipe className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [mask-image:linear-gradient(to_right,black_85%,transparent)]" aria-label="Próximos cultos (deslize para o lado)">
               {events.map((e) => (
                 <button key={e.id} onClick={() => { setPicked(e.id); haptic(); }} aria-pressed={e.id === ev.id}
                   className={cn('pressable shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold', e.id === ev.id ? 'border-[var(--tab)] text-[var(--tab)]' : 'border-line text-muted')}
@@ -595,13 +634,17 @@ function SimpleCulto({ onSong }: { onSong: (id: ID, itemId?: ID) => void }) {
               {ev.location && <div className="flex items-center gap-1 text-xs text-muted"><MapPin size={12} />{ev.location}</div>}
             </div>
           </div>
-          <AreaNotes areas={noteAreas(access)} eventId={ev.id} />
+          {(() => {
+            const mine = s.schedules.filter((x) => x.event_id === ev.id && x.user_id === user.id && x.status !== 'declined');
+            return mine.length > 0 && <div className="rounded-xl border border-ok/40 bg-ok/10 px-3 py-2.5 text-sm">Você está na escala como <b>{mine.map((x) => positionName(s, x.position_id)).join(' e ')}</b>.</div>;
+          })()}
+          <AreaNotes areas={noteAreas(access, user, s.positions)} eventId={ev.id} />
           <Segmented className="w-full [&>button]:flex-1" value={view} onChange={(v) => { setView(v); haptic(); }} options={[
             { value: 'musicas', label: <span className="inline-flex items-center gap-1.5"><Music size={14} />Músicas <span className="tabular text-muted">{nSongs}</span></span> },
             { value: 'roteiro', label: <span className="inline-flex items-center gap-1.5"><ListOrdered size={14} />Como vai ser</span> },
           ]} />
           <div key={view + ev.id} className="anim-enter">
-            {view === 'musicas' ? <EventSongs eventId={ev.id} onSong={onSong} /> : <ServiceOrder eventId={ev.id} readOnly highlight={noteAreas(access)} />}
+            {view === 'musicas' ? <EventSongs eventId={ev.id} onSong={onSong} /> : <ServiceOrder eventId={ev.id} readOnly highlight={noteAreas(access, user, s.positions)} />}
           </div>
         </>
       )}

@@ -57,7 +57,7 @@ export function ServiceOrder({ eventId, readOnly = false, highlight, liveIndex, 
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between px-1 text-xs text-muted">
         <span className="inline-flex items-center gap-1"><Clock size={12} /> Duração total: <b className="text-fg">{formatDuration(totalDuration(items))}</b></span>
-        {!readOnly && <Button size="sm" variant="ghost" onClick={() => setAdding(true)}><Plus size={14} /> Blocos</Button>}
+        {!readOnly && <Button size="sm" variant="ghost" onClick={() => setAdding(true)}><Plus size={14} /> Adicionar bloco</Button>}
       </div>
       {groups.map((g, gi) => {
         const Icon = ITEM_ICON[g.block.type];

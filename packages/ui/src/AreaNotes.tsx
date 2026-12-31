@@ -3,19 +3,20 @@
 // fora do culto, mostra os recados do roteiro do próximo culto.
 import { useState } from 'react';
 import { ChevronDown, MessageSquareText } from 'lucide-react';
-import { MIN_LOUVOR, MIN_LUZ, MIN_MIDIA, MIN_SOM, type AccessProfile, type ID } from '@ibm/core';
+import { MIN_LOUVOR, MIN_LUZ, MIN_MIDIA, MIN_SOM, playsInstrument, type AccessProfile, type ID } from '@ibm/core';
 import { itemsOfEvent, useLiveStatus, useStudio } from '@ibm/data';
 import { DEPT, type Department } from './ServiceOrder';
 import { cn } from './cn';
 
 /** Quais recados cada pessoa recebe, pelas áreas em que serve. Pastor/Admin: todos. */
-export function noteAreas(a: AccessProfile): Department[] {
+export function noteAreas(a: AccessProfile, me?: { position_ids: ID[] }, positions?: { id: ID; ministry_id: ID }[]): Department[] {
   if (a.supreme) return ['projection', 'lighting', 'audio', 'band'];
   const out: Department[] = [];
   if (a.areas.includes(MIN_MIDIA)) out.push('projection');
   if (a.areas.includes(MIN_LUZ) || a.leads.includes(MIN_MIDIA)) out.push('lighting');
   if (a.areas.includes(MIN_SOM)) out.push('audio');
-  if (a.areas.includes(MIN_LOUVOR)) out.push('band');
+  // Banda: quem toca instrumento (ou lidera o Louvor). Quem só canta não recebe "começa só bateria".
+  if (a.areas.includes(MIN_LOUVOR) && (!me || !positions || a.leads.includes(MIN_LOUVOR) || playsInstrument(me.position_ids, positions))) out.push('band');
   return out;
 }
 

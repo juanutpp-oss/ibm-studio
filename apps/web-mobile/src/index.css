@@ -3,3 +3,14 @@
 @source "../../../packages/ui/src";
 body { overscroll-behavior: none; }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+
+/* Celular: toques de pelo menos 44px e letras de apoio legíveis (relatórios dos testes: adolescente e senhora de 60 anos). */
+@media (pointer: coarse) {
+  main button:not([data-small]), main [role='tab'], main summary, header button, main select, main input:not([type='checkbox']):not([type='radio']):not([type='range']) { min-height: 44px; }
+  header button, main button[aria-label]:not([data-small]) { min-width: 44px; }
+}
+.text-\[10px\] { font-size: 12px !important; }
+.text-\[11px\] { font-size: 12.5px !important; }
+.text-xs { font-size: 13px !important; }
+nav[aria-label='Abas'] .nav-label { font-size: 11px !important; letter-spacing: -0.01em; }
+nav[aria-label='Abas'] button:nth-last-child(n+7) ~ button .nav-label, nav[aria-label='Abas'] button:nth-last-child(n+7) .nav-label { font-size: 10px !important; }

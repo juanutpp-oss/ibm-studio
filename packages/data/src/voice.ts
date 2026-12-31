@@ -281,7 +281,7 @@ export async function joinVoice(): Promise<void> {
     local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
   } catch (e) {
     const n = (e as DOMException).name;
-    useVoice.setState({ joining: false, error: n === 'NotAllowedError' ? 'O microfone foi bloqueado. Libere o acesso ao microfone para este app e tente de novo.' : n === 'NotFoundError' ? 'Nenhum microfone encontrado neste aparelho.' : `Não consegui abrir o microfone (${n}).` });
+    useVoice.setState({ joining: false, error: n === 'NotAllowedError' ? 'O microfone foi bloqueado. Libere o acesso ao microfone para este app e tente de novo.' : n === 'NotFoundError' ? 'Não achamos um microfone neste aparelho. Conecte um fone com microfone e toque em Entrar de novo.' : `Não consegui abrir o microfone (${n}).` });
     return;
   }
   meter('me', local);

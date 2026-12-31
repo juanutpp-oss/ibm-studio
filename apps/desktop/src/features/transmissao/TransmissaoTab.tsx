@@ -95,7 +95,7 @@ export function TransmissaoTab() {
           <Mount canvas={programCanvas} className="ring-2 ring-danger/70" />
         </div>
       </div>
-      {err && <p className="flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-1.5 text-xs text-danger">{err}<button className="ml-auto underline" onClick={() => setErr('')}>ok</button></p>}
+      {err && <p className="flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-1.5 text-xs text-danger"><span className="flex-1">{err} <span className="text-danger/80">Confira o cabo/permissão e clique de novo no botão da câmera ou da fonte.</span></span><Button size="sm" variant="ghost" aria-label="Fechar aviso" onClick={() => setErr('')}>Fechar ✕</Button></p>}
 
       <div className="grid min-h-0 flex-1 grid-cols-[220px_1fr_1fr_300px] gap-3">
         {/* Cenas */}

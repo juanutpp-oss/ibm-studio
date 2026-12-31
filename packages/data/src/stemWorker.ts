@@ -9,10 +9,12 @@ import resampleSinc from '@audio/resample-sinc';
 import { muxOggOpus } from '@ibm/core';
 // O .wasm do onnxruntime vai junto do app (não baixa de CDN de terceiros).
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
+// Versão para a placa de vídeo (WebGPU): ~2× mais rápida nas medições dos autores do pacote.
+import ortWasmGpu from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 
 export type StemWorkerIn = { channels: Float32Array[]; sampleRate: number };
 export type StemWorkerOut =
-  | { type: 'progress'; phase: 'model' | 'separate' | 'encode'; done: number; total: number }
+  | { type: 'progress'; phase: 'model' | 'separate' | 'encode'; done: number; total: number; device?: 'webgpu' | 'wasm' }
   | { type: 'done'; stems: Record<string, Uint8Array>; durationSec: number }
   | { type: 'error'; message: string };
 
@@ -46,16 +48,32 @@ async function encodeOpus(ch: Float32Array[], rate: number): Promise<Uint8Array>
   return muxOggOpus(packets, { channels: data.length, preSkip, inputRate: rate });
 }
 
+async function gpuOk(): Promise<boolean> {
+  try {
+    const gpu = (self.navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+    return !!(gpu && (await gpu.requestAdapter()));
+  } catch { return false; }
+}
+
 self.onmessage = async (ev: MessageEvent<StemWorkerIn>) => {
   try {
     if (typeof AudioEncoder === 'undefined') throw new Error('Este navegador não tem o codificador de áudio (WebCodecs). Use o app do computador ou o Chrome/Edge atualizado.');
     const { channels, sampleRate } = ev.data;
-    post({ type: 'progress', phase: 'model', done: 0, total: 1 });
-    const { stems, sampleRate: outRate } = await separate(channels, {
-      sampleRate, model: 'scnet', wasmPaths: { wasm: ortWasm },
-      step: 0.5, // metade do tempo, ~0,1 dB a menos (medido pelos autores do pacote)
-      progress: (p: { chunk: number; totalChunks: number }) => post({ type: 'progress', phase: 'separate', done: p.chunk, total: p.totalChunks }),
-    } as Parameters<typeof separate>[1]);
+    let device: 'webgpu' | 'wasm' = (await gpuOk()) ? 'webgpu' : 'wasm';
+    const run = (d: 'webgpu' | 'wasm') => {
+      post({ type: 'progress', phase: 'model', done: 0, total: 1, device: d });
+      return separate(channels, {
+        sampleRate, model: 'scnet', device: d, wasmPaths: { wasm: d === 'webgpu' ? ortWasmGpu : ortWasm },
+        step: 0.5, // metade do tempo, ~0,1 dB a menos (medido pelos autores do pacote)
+        progress: (p: { chunk: number; totalChunks: number }) => post({ type: 'progress', phase: 'separate', done: p.chunk, total: p.totalChunks, device: d }),
+      } as Parameters<typeof separate>[1]);
+    };
+    let res: Awaited<ReturnType<typeof run>>;
+    try { res = await run(device); } catch (e) {
+      if (device !== 'webgpu') throw e;
+      device = 'wasm'; res = await run('wasm'); // placa de vídeo falhou: segue pelo processador
+    }
+    const { stems, sampleRate: outRate } = res;
     const keys = Object.keys(stems);
     const out: Record<string, Uint8Array> = {};
     for (let i = 0; i < keys.length; i++) {

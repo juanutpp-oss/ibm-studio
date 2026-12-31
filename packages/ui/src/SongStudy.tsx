@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Minus, Music2, Plus } from 'lucide-react';
-import { chordsInKey, detectChordsKey, formatDateBR, songHistory, formatClock, harmonicField, isChord, songVersions, transposeKey, type Song } from '@ibm/core';
+import { chordsInKey, detectChordsKey, formatDateBR, songHistory, formatClock, harmonicField, isChord, songVersions, transposeKey, type Song, playsInstrument } from '@ibm/core';
 import { SongCover, VersionLinks } from './songBits';
 import { useStudio } from '@ibm/data';
 import { Badge, Button, Card, SectionTitle, Segmented } from './primitives';
@@ -29,7 +29,10 @@ export function SongStudy({ song, serviceKey, versionId: initialVersion }: { son
   const versionKey = version.key || song.original_key;
   const baseKey = serviceKey || versionKey;
   const [key, setKey] = useState(baseKey);
-  const [view, setView] = useState<'cifra' | 'letra'>('cifra');
+  // Quem só canta abre direto na letra; quem toca, na cifra.
+  const me = useStudio((x) => x.users.find((u) => u.id === x.currentUserId));
+  const allPositions = useStudio((x) => x.positions);
+  const [view, setView] = useState<'cifra' | 'letra'>(() => (!me || playsInstrument(me.position_ids, allPositions) || me.role === 'admin' ? 'cifra' : 'letra'));
   const chords = version.chords_text ?? song.chords_text;
   // A cifra pode estar escrita num tom e ser tocada em outro (L1): transpõe a partir do tom ESCRITO.
   const written = version.chords_key || detectChordsKey(chords, versionKey);
@@ -90,8 +93,8 @@ export function SongStudy({ song, serviceKey, versionId: initialVersion }: { son
         <Metronome bpm={bpm || 72} timeSignature={ts} />
       </Card>
 
-      <div>
-        <SectionTitle>Campo harmônico de {key}</SectionTitle>
+      <details className="group">
+        <summary className="cursor-pointer list-none px-1 pb-2 text-[13px] font-semibold text-fg/85">▸ Ver os acordes do tom {key} <span className="font-normal text-muted">(campo harmônico, para quem toca)</span></summary>
         <div className="grid grid-cols-7 gap-1.5">
           {field.map((d) => (
             <div key={d.degree} className={cn('rounded-lg border border-line p-2 text-center', d.fn === 'Tônica' && 'bg-accent/10', d.fn === 'Dominante' && 'bg-warn/10', d.fn === 'Subdominante' && 'bg-ok/10')}>
@@ -103,7 +106,7 @@ export function SongStudy({ song, serviceKey, versionId: initialVersion }: { son
         <div className="mt-1.5 flex gap-3 px-1 text-[10px] text-muted">
           <span>■ <span className="text-accent">Tônica</span></span><span>■ <span className="text-ok">Subdominante</span></span><span>■ <span className="text-warn">Dominante</span></span>
         </div>
-      </div>
+      </details>
 
       <div>
         <SectionTitle right={<Segmented size="sm" value={view} onChange={setView} options={[{ value: 'cifra', label: 'Cifra' }, { value: 'letra', label: 'Letra' }]} />}>

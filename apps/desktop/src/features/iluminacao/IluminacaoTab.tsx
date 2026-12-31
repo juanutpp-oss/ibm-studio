@@ -234,7 +234,7 @@ function ChannelMonitor() {
         {Array.from({ length: Math.min(512, used) }, (_, i) => (
           <div key={i} className="relative h-5 overflow-hidden rounded-[2px] bg-surface-3" title={`Canal ${i + 1}: ${u0[i] ?? 0}`}>
             <div className="absolute inset-x-0 bottom-0 bg-amber-400/80" style={{ height: `${((u0[i] ?? 0) / 255) * 100}%` }} />
-            <span className="absolute inset-0 text-center text-[7px] leading-5 text-white/60">{i + 1}</span>
+            <span className="absolute inset-0 text-center text-[10px] leading-5 text-white/70">{i + 1}</span>
           </div>
         ))}
       </div>

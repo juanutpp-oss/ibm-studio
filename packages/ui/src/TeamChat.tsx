@@ -35,7 +35,7 @@ function VoiceBar() {
     <div className={cn('flex flex-wrap items-center gap-2 border-b border-line px-3 py-2', v.joined && 'bg-[color-mix(in_oklab,var(--ok)_10%,transparent)]')}>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <Phone size={14} className={v.joined ? 'text-ok' : 'text-muted'} />
-        {inCall.length === 0 ? <span className="text-xs text-muted">Chamada de voz vazia</span> : (
+        {inCall.length === 0 ? <span className="text-xs text-muted">Ninguém na chamada de voz ainda</span> : (
           <div className="flex min-w-0 flex-wrap items-center gap-1">
             {inCall.map((p) => {
               const me = p.peer_id === voicePeerId;

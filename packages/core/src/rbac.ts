@@ -169,3 +169,10 @@ export function canBroadcastInternal(a: AccessProfile): boolean { return a.supre
 export function canAddToService(a: AccessProfile): boolean {
   return a.supreme || a.leads.length > 0;
 }
+
+/** Funções do Louvor que são de voz (não tocam instrumento). */
+export const VOCAL_POSITIONS = ['pos_vocal', 'pos_ministro'];
+/** A pessoa toca algum instrumento no Louvor? (decide se a música abre na cifra ou na letra, e se recebe recados da banda) */
+export function playsInstrument(positionIds: ID[], positions: { id: ID; ministry_id: ID }[]): boolean {
+  return positionIds.some((p) => !VOCAL_POSITIONS.includes(p) && positions.find((x) => x.id === p)?.ministry_id === MIN_LOUVOR);
+}

@@ -480,6 +480,50 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.29.0
+
+**Estudos**
+- A separação usa a placa de vídeo (WebGPU) quando o computador tem uma. Se a placa falhar, cai no processador.
+- O progresso diz o que está sendo usado e mostra "parte X de Y" (os pedaços do áudio não são faixas).
+- Agora é um botão só:
+  - o líder clica em "Separar e guardar para a equipe";
+  - os outros clicam em "Separar faixas".
+  - Antes dava para separar duas vezes.
+- O resultado sempre fica salvo no aparelho, na memória do navegador. Ao voltar à música, as faixas abrem sozinhas.
+- Se o envio para a equipe falhar:
+  - aparece o motivo (SQL 0016 ou permissão);
+  - o botão "Guardar para a equipe" envia de novo sem separar outra vez;
+  - o botão "Apagar deste aparelho" remove as faixas locais.
+- Não feito: COOP/COEP para usar vários núcleos do processador. Isso quebraria o vídeo do YouTube embutido.
+- Não feito: baixar música pelo link do YouTube. Os termos do YouTube proíbem.
+
+**Celular**
+- Botões com pelo menos 44px e letras de apoio maiores.
+- Botão "A / A+ / A++" para aumentar a letra.
+- Rótulo "Claro/Escuro" ao lado do ícone de tema.
+- A barra de baixo corta o texto em vez de grudar as palavras.
+- A fileira de cultos mostra que dá para deslizar para o lado.
+- A música abre na Letra para quem só canta e na Cifra para quem toca.
+- O campo harmônico fica em "Ver os acordes do tom".
+- "Estudar" só fica destacado quando já há faixas da equipe.
+- Quem só canta (Vocal/Ministro) não recebe os recados da Banda.
+- Aba Culto: linha "Você está na escala como ...".
+- Pastor e líderes: cartão "Visão da igreja" no Início, com as vagas do próximo culto e as pessoas esperando aprovação.
+- Textos mais claros para o microfone e para a chamada de voz vazia.
+- O botão "Blocos" virou "Adicionar bloco".
+
+**PC**
+- Botão de tema claro/escuro.
+- Números do DMX em 10px.
+- O erro da Transmissão diz o que fazer.
+
+**Falta**
+- "Exportar backup".
+- Itens grandes: lembretes no Telegram, escala automática + troca, "quem veio".
+- Confirmar com o usuário:
+  - os SQL 0015, 0016 e 0017;
+  - a velocidade real com WebGPU no PC da igreja (não deu para medir aqui, porque não há placa de vídeo).
+
 ## v0.28.0 — Recados por área, app simples para a banda, vídeo interno que volta sozinho, TeraBox sem F12, tempos reais das músicas (31/12/2026)
 
 | Item | Status |

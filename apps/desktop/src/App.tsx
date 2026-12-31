@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { CalendarDays, Camera, Headphones, Lightbulb, Radio, MonitorPlay, Settings, SlidersVertical, Tv } from 'lucide-react';
+import { Moon, Sun, CalendarDays, Camera, Headphones, Lightbulb, Radio, MonitorPlay, Settings, SlidersVertical, Tv } from 'lucide-react';
 import { canBroadcastInternal, canRead, canStudy, type TabKey } from '@ibm/core';
 import { currentUser, resumeVideoSender, useAuth, useStudio } from '@ibm/data';
 import { EmptyState, Estudos, LoginScreen, useStudyNav, blockNativeContextMenu, LogoMark, PendingApproval, Segmented, cn, tint, useAccess } from '@ibm/ui';
@@ -147,6 +147,7 @@ export function App() {
         <div className="ml-auto flex items-center gap-2.5">
           <LiveClock />
           <StatusBar />
+          <ThemeToggle />
           <ChatButton />
           <NotificationBell />
           {adminTab.ok && (
@@ -206,5 +207,15 @@ function ModuleNav({ tabs, value, onChange }: { tabs: ModTab[]; value: MainTab; 
         );
       })}
     </nav>
+  );
+}
+
+/** Tema claro/escuro (também no PC; fica salvo neste computador). */
+function ThemeToggle() {
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('ibm-theme') as 'dark' | 'light') ?? 'dark');
+  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('ibm-theme', theme); }, [theme]);
+  return (
+    <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'} aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}
+      className="pressable rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-fg">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
   );
 }

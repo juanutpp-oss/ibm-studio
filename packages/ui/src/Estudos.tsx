@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { AudioLines, FileAudio, Headphones, Loader2, Minus, Pause, Play, Plus, Repeat, RotateCcw, Rewind, FastForward, Search, Trash2, Wand2, Youtube } from 'lucide-react';
 import { canEditSongs, canStudy, chordsInKey, detectChordsKey, formatClock, songVersions, transposeKey, type Song } from '@ibm/core';
 import {
-  STEM_HINTS, STEM_KEYS, STEM_LABELS, canSeparateHere, decodeStem, deleteStemSet, fetchStem, saveStemSet, separateStems,
+  STEM_HINTS, STEM_KEYS, STEM_LABELS, canSeparateHere, decodeStem, deleteStemSet, fetchStem, saveStemSet, separateStems, saveLocalStems, loadLocalStems, deleteLocalStems,
   upcomingEvents, useStems, useStudio, type SeparateProgress, type StemKey,
 } from '@ibm/data';
 import { Badge, Button, Card, EmptyState, Input } from './primitives';
@@ -24,7 +24,7 @@ export function StudyButton({ song, versionId, serviceKey, className }: { song: 
   const ready = useStems((s) => !!s.sets[song.id]);
   if (!canStudy(access)) return null;
   return (
-    <Button size="sm" variant="primary" className={className} onClick={() => useStudyNav.getState().open(song.id, { versionId, serviceKey })} title="Abrir na aba Estudos (faixas separadas, tom e velocidade)">
+    <Button size="sm" variant={ready ? "primary" : "secondary"} className={className} onClick={() => useStudyNav.getState().open(song.id, { versionId, serviceKey })} title="Abrir na aba Estudos (faixas separadas, tom e velocidade)">
       <Headphones size={14} /> Estudar{ready && <AudioLines size={13} className="opacity-80" />}
     </Button>
   );
@@ -106,7 +106,11 @@ function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Son
   const recKey = version.key || song.original_key || 'C';
   const engine = useRef<StudyEngine | null>(null);
   const [tracks, setTracks] = useState<Track[]>([]);
-  const [source, setSource] = useState<'team' | 'file' | null>(null);
+  const [source, setSource] = useState<'team' | 'file' | 'local' | null>(null);
+  /** Faixas separadas guardadas neste aparelho (para poder guardar para a equipe sem separar de novo). */
+  const [held, setHeld] = useState<{ stems: Record<StemKey, Uint8Array>; durationSec: number } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -135,7 +139,7 @@ function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Son
   };
   useEffect(() => () => { abort.current?.abort(); void engine.current?.dispose(); }, []);
 
-  const start = async (buffers: AudioBuffer[], t: Track[], src: 'team' | 'file') => {
+  const start = async (buffers: AudioBuffer[], t: Track[], src: 'team' | 'file' | 'local') => {
     const e = ensureEngine();
     await e.load(buffers);
     e.setSemitones(semi); e.setRate(rate);
@@ -164,24 +168,49 @@ function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Son
     setLoading(null);
   };
 
-  const separate = async (share: boolean) => {
+  const stemTracks = () => STEM_KEYS.map((k) => ({ key: k, label: STEM_LABELS[k], hint: STEM_HINTS[k] }));
+  const playHeld = async (h: { stems: Record<StemKey, Uint8Array> }, src: 'team' | 'local') => {
+    const e = ensureEngine();
+    const bufs = await Promise.all(STEM_KEYS.map((k) => decodeStem(e.ctx, h.stems[k].slice().buffer)));
+    await start(bufs, stemTracks(), src);
+  };
+
+  /** Envia para a equipe as faixas já separadas (sem separar de novo). Se falhar, continuam guardadas neste aparelho. */
+  const shareHeld = async (h = held) => {
+    if (!h) return;
+    setSaving(true); setError(null); setSaved(null);
+    try {
+      await saveStemSet(song.id, h.stems, h.durationSec);
+      setSource('team'); setSaved('Faixas guardadas para a equipe. Todos os músicos já podem estudar com elas.');
+    } catch (err) {
+      setError(`Não consegui guardar para a equipe: ${err instanceof Error ? err.message : String(err)} As faixas continuam salvas neste aparelho; tente de novo depois.`);
+    }
+    setSaving(false);
+  };
+
+  const separate = async () => {
     if (!file) return;
-    setError(null);
+    setError(null); setSaved(null);
     abort.current = new AbortController();
     try {
       const r = await separateStems(await file.arrayBuffer(), setProg, abort.current.signal);
-      if (share) {
-        setProg({ phase: 'upload', pct: 99, label: 'Guardando para a equipe…' });
-        await saveStemSet(song.id, r.stems, r.durationSec);
-      }
-      const e = ensureEngine();
-      const bufs = await Promise.all(STEM_KEYS.map((k) => decodeStem(e.ctx, r.stems[k].slice().buffer)));
-      await start(bufs, STEM_KEYS.map((k) => ({ key: k, label: STEM_LABELS[k], hint: STEM_HINTS[k] })), share ? 'team' : 'file');
+      setProg({ phase: 'upload', pct: 99, label: 'Guardando…' });
+      await saveLocalStems(song.id, r.stems, r.durationSec).catch(() => undefined); // nunca perde o trabalho
+      setHeld(r);
+      await playHeld(r, 'local');
+      if (canSave) await shareHeld(r); // líder: já guarda para a equipe
+      else setSaved('Faixas salvas neste aparelho. Quando voltar a esta música, elas abrem sozinhas.');
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) setError(err instanceof Error ? err.message : String(err));
     }
     setProg(null); abort.current = null;
   };
+
+  // Sem faixas da equipe: abre as que foram separadas neste aparelho antes.
+  useEffect(() => {
+    if (set || source) return;
+    void loadLocalStems(song.id).then((h) => { if (h && !source) { setHeld(h); void playHeld(h, 'local'); } }).catch(() => undefined);
+  }, [song.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Com faixas prontas da equipe, já carrega.
   useEffect(() => { if (set && !source) void loadTeam(); }, [set?.created_at]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -217,6 +246,7 @@ function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Son
             <Badge tone="accent">Tocando em: {playKey}{semi ? ` (${semi > 0 ? '+' : ''}${semi})` : ''}</Badge>
             {serviceKey && <Badge>Tom do culto: {serviceKey}</Badge>}
             {set && <Badge tone="ok"><AudioLines size={11} /> Faixas da equipe</Badge>}
+            {!set && source === 'local' && <Badge tone="warn"><AudioLines size={11} /> Faixas deste aparelho</Badge>}
           </div>
         </div>
       </div>
@@ -224,19 +254,23 @@ function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Son
       <Card className="flex flex-wrap items-center gap-2 p-3">
         <input ref={fileInput} type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" hidden onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) void openFile(f); }} />
         {set && source !== 'team' && <Button size="sm" onClick={() => void loadTeam()} disabled={!!loading || separating}><AudioLines size={14} /> Usar faixas da equipe</Button>}
-        <Button size="sm" onClick={() => fileInput.current?.click()} disabled={!!loading || separating}><FileAudio size={14} /> Abrir meu arquivo</Button>
+        <Button size="sm" variant={!set && !held && !file ? 'primary' : 'secondary'} onClick={() => fileInput.current?.click()} disabled={!!loading || separating}><FileAudio size={14} /> Abrir meu arquivo (MP3)</Button>
         {file && source === 'file' && tracks.length === 1 && canSeparateHere() && !separating && (
-          <>
-            <Button size="sm" variant="primary" onClick={() => void separate(false)}><Wand2 size={14} /> Separar faixas (só para mim)</Button>
-            {canSave && <Button size="sm" variant="success" onClick={() => void separate(true)}><Wand2 size={14} /> Separar e guardar para a equipe</Button>}
-          </>
+          <Button size="sm" variant="primary" onClick={() => void separate()}><Wand2 size={14} /> {canSave ? 'Separar e guardar para a equipe' : 'Separar faixas'}</Button>
+        )}
+        {held && canSave && source === 'local' && !separating && (
+          <Button size="sm" variant="success" disabled={saving} onClick={() => void shareHeld()}>{saving ? <Loader2 size={14} className="animate-spin" /> : <AudioLines size={14} />} Guardar para a equipe</Button>
+        )}
+        {held && source === 'local' && !separating && (
+          <Button size="sm" variant="ghost" onClick={() => { if (confirm('Apagar as faixas separadas guardadas neste aparelho?')) { void deleteLocalStems(song.id); setHeld(null); setTracks([]); setSource(null); } }}><Trash2 size={14} /> Apagar deste aparelho</Button>
         )}
         {yt && <Button size="sm" variant="ghost" onClick={() => setShowYt((v) => !v)}><Youtube size={14} /> {showYt ? 'Fechar YouTube' : 'Ouvir no YouTube'}</Button>}
         {set && canSave && !separating && (
           <Button size="sm" variant="ghost" className="ml-auto text-danger" onClick={() => { if (confirm('Apagar as faixas separadas desta música para toda a equipe?')) void deleteStemSet(song.id).catch((err) => setError(String(err))); }}><Trash2 size={14} /> Apagar faixas</Button>
         )}
         {file && tracks.length === 1 && !canSeparateHere() && <p className="w-full text-[11px] text-muted">Separar as faixas só no computador (no celular fica lento demais). Aqui você pode estudar com tom e velocidade.</p>}
-        {!set && !file && <p className="w-full text-[11px] text-muted">Ainda não há faixas separadas desta música. {canSave ? 'Abra o MP3 da música no computador da igreja e toque em "Separar e guardar para a equipe".' : 'Peça ao líder do louvor para separar no computador da igreja, ou abra um arquivo seu para estudar com tom e velocidade.'}</p>}
+        {!set && !file && !held && <p className="w-full text-[11px] text-muted">Ainda não há faixas separadas desta música. Toque em <b>Abrir meu arquivo</b> e escolha o MP3: você já pode estudar com tom e velocidade{canSeparateHere() ? ', e separar voz, bateria, baixo e harmonia' : ''}.</p>}
+        {saved && <p className="w-full text-[12px] text-ok">{saved}</p>}
       </Card>
 
       {showYt && yt && (

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BellRing, Clock, Maximize2, Radio, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react';
 import { canPublishLive, formatDuration } from '@ibm/core';
-import { endingSoon, liveIsStale, publishLive, useLiveStatus, useVideoViewer, watchLive, watchVideo } from '@ibm/data';
+import { currentUser, endingSoon, liveIsStale, useStudio, publishLive, useLiveStatus, useVideoViewer, watchLive, watchVideo } from '@ibm/data';
 import { useAccess } from './access';
 import { AreaNotes, noteAreas } from './AreaNotes';
 import { Button, Card } from './primitives';
@@ -23,6 +23,8 @@ export function CultoAoVivo({ compact = false, extra }: { compact?: boolean; ext
   const { status: s, link, error } = useLiveStatus();
   const video = useVideoViewer();
   const access = useAccess();
+  const me = useStudio(currentUser);
+  const positions = useStudio((x) => x.positions);
   const now = useTick(1000);
   useEffect(() => watchLive(), []);
   useEffect(() => { watchVideo(s.event_id ? s.video_peer : null, s.video_user); }, [s.event_id, s.video_peer, s.video_user]);
@@ -73,7 +75,7 @@ export function CultoAoVivo({ compact = false, extra }: { compact?: boolean; ext
                   </div>
                 )}
               </div>
-              <AreaNotes areas={noteAreas(access)} eventId={s.event_id} />
+              <AreaNotes areas={noteAreas(access, me, positions)} eventId={s.event_id} />
               <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" aria-label="Andamento do culto">
                 <div className="h-full bg-[var(--tab,#ef4444)] transition-all" style={{ width: `${s.items.length ? ((s.item_index + 1) / s.items.length) * 100 : 0}%` }} />
               </div>

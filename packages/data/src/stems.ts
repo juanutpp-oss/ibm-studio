@@ -70,8 +70,9 @@ export function separateStems(file: ArrayBuffer, onProgress: (p: SeparateProgres
       w.onmessage = (ev: MessageEvent<StemWorkerOut>) => {
         const m = ev.data;
         if (m.type === 'progress') {
-          if (m.phase === 'model') onProgress({ phase: 'model', pct: 3, label: 'Preparando o modelo (na 1ª vez baixa ~13 MB)…' });
-          else if (m.phase === 'separate') onProgress({ phase: 'separate', pct: 5 + Math.round((85 * m.done) / m.total), label: `Separando as faixas… ${m.done}/${m.total}` });
+          const via = m.device === 'webgpu' ? ' (placa de vídeo)' : m.device === 'wasm' ? ' (processador)' : '';
+          if (m.phase === 'model') onProgress({ phase: 'model', pct: 3, label: `Preparando o modelo${via} (na 1ª vez baixa ~13 MB)…` });
+          else if (m.phase === 'separate') onProgress({ phase: 'separate', pct: 5 + Math.round((85 * m.done) / m.total), label: `Separando as faixas${via}… parte ${m.done} de ${m.total}` });
           else onProgress({ phase: 'encode', pct: 90 + Math.round((8 * m.done) / m.total), label: 'Compactando as faixas…' });
         } else {
           w.terminate(); signal?.removeEventListener('abort', stop);
@@ -178,4 +179,34 @@ export async function decodeStem(ctx: BaseAudioContext, bytes: ArrayBuffer): Pro
     }
     return out;
   }
+}
+
+/* ---------- Faixas guardadas só neste aparelho (separação "só para mim", ou se o envio à equipe falhar) ---------- */
+const LOCAL = 'ibm-stems-local-v1';
+const localKey = (songId: string, k: string) => `https://stems.local/mine/${encodeURIComponent(songId)}/${k}.ogg`;
+
+/** Guarda as faixas no aparelho (não se perdem ao sair da tela ou fechar o app). */
+export async function saveLocalStems(songId: string, stems: Record<StemKey, Uint8Array>, durationSec: number): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  const cache = await caches.open(LOCAL);
+  for (const k of STEM_KEYS) await cache.put(localKey(songId, k), new Response(stems[k].slice().buffer, { headers: { 'content-type': 'audio/ogg' } }));
+  await cache.put(localKey(songId, 'meta'), new Response(JSON.stringify({ durationSec, at: new Date().toISOString() })));
+}
+
+/** Faixas deste aparelho para a música (ou null). */
+export async function loadLocalStems(songId: string): Promise<{ stems: Record<StemKey, Uint8Array>; durationSec: number; at: string } | null> {
+  if (typeof caches === 'undefined') return null;
+  const cache = await caches.open(LOCAL).catch(() => null);
+  const meta = await cache?.match(localKey(songId, 'meta'));
+  if (!cache || !meta) return null;
+  const stems = {} as Record<StemKey, Uint8Array>;
+  for (const k of STEM_KEYS) { const r = await cache.match(localKey(songId, k)); if (!r) return null; stems[k] = new Uint8Array(await r.arrayBuffer()); }
+  const m = await meta.json() as { durationSec: number; at: string };
+  return { stems, ...m };
+}
+
+export async function deleteLocalStems(songId: string): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  const cache = await caches.open(LOCAL).catch(() => null);
+  for (const k of [...STEM_KEYS, 'meta']) await cache?.delete(localKey(songId, k));
 }
