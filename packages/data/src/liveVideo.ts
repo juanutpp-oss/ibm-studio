@@ -35,24 +35,77 @@ function countViewers() {
   useVideoSender.setState({ viewers: [...senderPcs.values()].filter((p) => p.connectionState === 'connected').length });
 }
 
+const PREF = 'ibm-internal-video';
+interface VideoPref { on: boolean; deviceId: string; label: string }
+const readPref = (): VideoPref => { try { return { on: false, deviceId: '', label: '', ...JSON.parse(localStorage.getItem(PREF) ?? '{}') }; } catch { return { on: false, deviceId: '', label: '' }; } };
+const writePref = (p: Partial<VideoPref>) => { try { localStorage.setItem(PREF, JSON.stringify({ ...readPref(), ...p })); } catch { /* sem armazenamento */ } };
+
+/**
+ * Abre a câmera escolhida. O Windows às vezes troca o identificador da câmera (atualização, outra porta USB):
+ * aí procura pelo nome e, por último, usa a câmera padrão — em vez de falhar e deixar todo mundo em "Conectando…".
+ */
+async function openCamera(deviceId: string, label: string): Promise<{ stream: MediaStream; fallback: boolean }> {
+  const md = navigator.mediaDevices;
+  const tryOpen = (id?: string) => md.getUserMedia({
+    video: id ? { deviceId: { exact: id }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 25 } } : { width: { ideal: 1280 }, height: { ideal: 720 } },
+    audio: true, // o áudio do culto vai junto (o espectador escolhe se escuta)
+  }).catch(() => md.getUserMedia({ video: id ? { deviceId: { exact: id } } : true, audio: false }));
+  if (deviceId) {
+    try { return { stream: await tryOpen(deviceId), fallback: false }; } catch { /* identificador mudou? */ }
+    if (label) {
+      const same = (await md.enumerateDevices().catch(() => [])).find((d) => d.kind === 'videoinput' && d.label === label);
+      if (same) { try { return { stream: await tryOpen(same.deviceId), fallback: false }; } catch { /* segue */ } }
+    }
+  }
+  return { stream: await tryOpen(), fallback: !!deviceId };
+}
+
 /** Começa a mandar o vídeo de uma câmera/placa de captura (ou da câmera virtual do OBS). */
-export async function startVideoSender(deviceId?: string): Promise<void> {
+export async function startVideoSender(deviceId?: string, label = ''): Promise<void> {
   await stopVideoSender(false);
+  let fallback = false;
   try {
-    senderStream = await navigator.mediaDevices.getUserMedia({
-      video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 25 } } : { width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: true, // o áudio do culto vai junto (o espectador escolhe se escuta)
-    }).catch(() => navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : true, audio: false }));
+    const r = await openCamera(deviceId ?? '', label || readPref().label);
+    senderStream = r.stream; fallback = r.fallback;
   } catch (e) {
-    useVideoSender.setState({ error: `Não consegui abrir a câmera: ${(e as Error).message}` });
+    useVideoSender.setState({ error: `Não consegui abrir a câmera: ${(e as Error).message}. Veja se outro programa (OBS, Zoom) está usando a câmera.` });
     return;
   }
-  const label = senderStream.getVideoTracks()[0]?.label ?? 'Câmera';
+  const track = senderStream.getVideoTracks()[0];
+  const name = track?.label ?? 'Câmera';
+  writePref({ on: true, deviceId: track?.getSettings().deviceId ?? deviceId ?? '', label: name });
+  // Câmera desconectada / driver reiniciado: tenta abrir de novo sozinho (sem deixar quem assiste no escuro).
+  const mine = senderStream;
+  track?.addEventListener('ended', () => {
+    if (senderStream !== mine) return;
+    useVideoSender.setState({ error: 'A câmera parou (desconectada?). Tentando religar…' });
+    setTimeout(() => { if (senderStream === mine) void startVideoSender(readPref().deviceId, readPref().label); }, 3000);
+  });
   // Um recado de cada vez por espectador: o ICE não pode chegar antes da oferta ser aplicada.
   const queues = new Map<string, Promise<void>>();
   senderUnlisten = listen((s) => { queues.set(s.from_peer, (queues.get(s.from_peer) ?? Promise.resolve()).then(() => onViewerSignal(s))); });
-  useVideoSender.setState({ on: true, error: null, deviceLabel: label, viewers: 0 });
+  useVideoSender.setState({ on: true, error: fallback ? `A câmera escolhida não foi encontrada: usando "${name}". Escolha outra se precisar.` : null, deviceLabel: name, viewers: 0 });
   await publishLive({ video_peer: myPeer, video_user: studioStore.getState().currentUserId });
+}
+
+let resumed = false;
+/**
+ * Ao abrir o app no PC da Transmissão: se o vídeo interno estava ligado quando o app fechou/recarregou, religa sozinho.
+ * (Antes, o endereço antigo ficava gravado e quem assistia ficava preso em "Conectando ao vídeo do culto…".)
+ */
+export function resumeVideoSender(): void {
+  if (resumed || typeof navigator === 'undefined' || !navigator.mediaDevices) return;
+  resumed = true;
+  const p = readPref();
+  if (p.on) void startVideoSender(p.deviceId || undefined, p.label);
+}
+
+/** Câmera preferida do vídeo interno (para o seletor). */
+export const videoSenderPref = (): { deviceId: string; label: string } => { const p = readPref(); return { deviceId: p.deviceId, label: p.label }; };
+
+if (typeof window !== 'undefined') {
+  // Fechando o app: avisa que este vídeo acabou (melhor esforço; se não der tempo, o espectador mostra "não responde").
+  window.addEventListener('pagehide', () => { if (senderStream && useLiveStatus.getState().status.video_peer === myPeer) void publishLive({ video_peer: null, video_user: null }); });
 }
 
 async function onViewerSignal(s: Signal) {
@@ -90,6 +143,7 @@ async function onViewerSignal(s: Signal) {
 }
 
 export async function stopVideoSender(announce = true): Promise<void> {
+  if (announce) writePref({ on: false });
   senderUnlisten?.(); senderUnlisten = null;
   for (const pc of senderPcs.values()) pc.close();
   senderPcs.clear();
@@ -100,7 +154,7 @@ export async function stopVideoSender(announce = true): Promise<void> {
 }
 
 /* ---------------------------------------------------------------- quem assiste */
-export type ViewerLink = 'off' | 'connecting' | 'connected' | 'failed';
+export type ViewerLink = 'off' | 'connecting' | 'connected' | 'failed' | 'noanswer';
 interface ViewerState { link: ViewerLink; stream: MediaStream | null; /** A imagem é a câmera deste aparelho (não toca o áudio, para não microfonar). */ local?: boolean }
 export const useVideoViewer = create<ViewerState>(() => ({ link: 'off', stream: null, local: false }));
 
@@ -109,6 +163,7 @@ let viewerUnlisten: Unlisten | null = null;
 let viewerTarget: { peer: string; user: ID } | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retries = 0;
+let everConnected = false;
 
 function closeViewer() {
   if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
@@ -120,7 +175,7 @@ async function connectViewer() {
   closeViewer();
   const target = viewerTarget;
   if (!target) { useVideoViewer.setState({ link: 'off', stream: null }); return; }
-  useVideoViewer.setState({ link: 'connecting' });
+  if (useVideoViewer.getState().link !== 'noanswer') useVideoViewer.setState({ link: 'connecting' });
   const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
   viewerPc = pc;
   pc.addTransceiver('video', { direction: 'recvonly' });
@@ -133,7 +188,7 @@ async function connectViewer() {
   pc.onicecandidate = (e) => { if (!e.candidate) return; if (offerSent) sendIce(e.candidate.toJSON()); else early.push(e.candidate.toJSON()); };
   pc.onconnectionstatechange = () => {
     if (viewerPc !== pc) return;
-    if (pc.connectionState === 'connected') { retries = 0; useVideoViewer.setState({ link: 'connected', stream }); }
+    if (pc.connectionState === 'connected') { retries = 0; everConnected = true; useVideoViewer.setState({ link: 'connected', stream }); }
     if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') scheduleRetry();
   };
   let chain = Promise.resolve();
@@ -156,7 +211,8 @@ async function connectViewer() {
 
 function scheduleRetry() {
   if (retryTimer || !viewerTarget) return;
-  useVideoViewer.setState({ link: 'failed' });
+  // Nunca conectou depois de várias tentativas: o PC da Transmissão provavelmente fechou/recarregou o app.
+  useVideoViewer.setState({ link: retries >= 2 && !everConnected ? 'noanswer' : 'failed' });
   const wait = Math.min(30_000, 2_000 * 2 ** retries++);
   retryTimer = setTimeout(() => { retryTimer = null; void connectViewer(); }, wait);
 }
@@ -173,7 +229,7 @@ export function watchVideo(peer: string | null, user: ID | null): void {
   const same = viewerTarget?.peer === peer;
   viewerTarget = peer && user ? { peer, user } : null;
   if (same && viewerPc) return;
-  retries = 0;
+  retries = 0; everConnected = false;
   if (!viewerTarget) { closeViewer(); useVideoViewer.setState({ link: 'off', stream: null }); return; }
   void connectViewer();
 }

@@ -112,3 +112,16 @@ describe('TeraBox', () => {
     expect((await new TeraboxClient(creds, flaky).account()).name).toBe('igreja');
   });
 });
+
+describe('extractTeraboxTokens (janela de login sem DevTools)', () => {
+  it('acha jsToken em fn("…") codificado e o bdstoken', async () => {
+    const { extractTeraboxTokens } = await import('../src/terabox');
+    const html = '<script>var templateData={"bdstoken":"0123456789abcdef0123456789abcdef"};window.jsToken=decodeURIComponent("%28function%28%29%7Bfn%28%22ABCDEF0123456789ABCDEF0123456789%22%29%7D%29");</script>';
+    expect(extractTeraboxTokens(html)).toEqual({ jsToken: 'ABCDEF0123456789ABCDEF0123456789', bdstoken: '0123456789abcdef0123456789abcdef' });
+  });
+  it('prefere as variáveis lidas da página e ignora lixo', async () => {
+    const { extractTeraboxTokens } = await import('../src/terabox');
+    expect(extractTeraboxTokens('', { js: 'XYZ0123456789XYZ01', bd: 'abc' })).toEqual({ jsToken: 'XYZ0123456789XYZ01' });
+    expect(extractTeraboxTokens('<html>nada aqui</html>')).toEqual({});
+  });
+});

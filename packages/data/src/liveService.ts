@@ -5,7 +5,7 @@ import type { ID } from '@ibm/core';
 import { cloudDb, useAuth } from './auth';
 import { studioStore } from './react';
 
-export interface LiveItem { title: string; type: string; duration_sec: number }
+export interface LiveItem { title: string; type: string; duration_sec: number; notes_projection?: string | null; notes_lighting?: string | null; notes_audio?: string | null; notes_band?: string | null }
 export interface LiveStatus {
   event_id: ID | null;
   event_title: string;

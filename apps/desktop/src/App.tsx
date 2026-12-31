@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { CalendarDays, Camera, Headphones, Lightbulb, Radio, MonitorPlay, Settings, SlidersVertical, Tv } from 'lucide-react';
-import { canRead, canStudy, type TabKey } from '@ibm/core';
-import { currentUser, useAuth, useStudio } from '@ibm/data';
+import { canBroadcastInternal, canRead, canStudy, type TabKey } from '@ibm/core';
+import { currentUser, resumeVideoSender, useAuth, useStudio } from '@ibm/data';
 import { EmptyState, Estudos, LoginScreen, useStudyNav, blockNativeContextMenu, LogoMark, PendingApproval, Segmented, cn, tint, useAccess } from '@ibm/ui';
 import { isTauri, outputWindowsOpen } from './lib/platform';
 import { useHardware } from './lib/status';
@@ -40,6 +40,9 @@ export function App() {
   const recording = useBroadcast((x) => x.recording);
   const access = useAccess();
   useLivePublisher();
+  // Vídeo interno: se estava ligado quando o app fechou/recarregou, religa sozinho (com a câmera salva).
+  const canVideo = (authStatus === 'signed_in' || authStatus === 'demo') && canBroadcastInternal(access);
+  useEffect(() => { if (canVideo) resumeVideoSender(); }, [canVideo]);
   const visibleRef = useRef<MainTab[]>([]);
   // Proteção do culto: F5 / Ctrl+R / fechar a janela pedem confirmação enquanto algo está no ar ou gravando.
   useEffect(() => {

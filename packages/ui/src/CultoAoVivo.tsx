@@ -3,6 +3,7 @@ import { BellRing, Clock, Maximize2, Radio, Volume2, VolumeX, Wifi, WifiOff } fr
 import { canPublishLive, formatDuration } from '@ibm/core';
 import { endingSoon, liveIsStale, publishLive, useLiveStatus, useVideoViewer, watchLive, watchVideo } from '@ibm/data';
 import { useAccess } from './access';
+import { AreaNotes, noteAreas } from './AreaNotes';
 import { Button, Card } from './primitives';
 import { cn } from './cn';
 
@@ -72,6 +73,7 @@ export function CultoAoVivo({ compact = false, extra }: { compact?: boolean; ext
                   </div>
                 )}
               </div>
+              <AreaNotes areas={noteAreas(access)} eventId={s.event_id} />
               <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" aria-label="Andamento do culto">
                 <div className="h-full bg-[var(--tab,#ef4444)] transition-all" style={{ width: `${s.items.length ? ((s.item_index + 1) / s.items.length) * 100 : 0}%` }} />
               </div>
@@ -108,7 +110,7 @@ function StatusPill({ ok, warn, text }: { ok: boolean; warn?: boolean; text: str
   );
 }
 
-function VideoPane({ stream, state }: { stream: MediaStream | null; state: 'nolive' | 'novideo' | 'off' | 'connecting' | 'connected' | 'failed' }) {
+function VideoPane({ stream, state }: { stream: MediaStream | null; state: 'nolive' | 'novideo' | 'off' | 'connecting' | 'connected' | 'failed' | 'noanswer' }) {
   const ref = useRef<HTMLVideoElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [muted, setMuted] = useState(true); // navegadores só tocam sozinho sem som
@@ -121,6 +123,7 @@ function VideoPane({ stream, state }: { stream: MediaStream | null; state: 'noli
     connecting: 'Conectando ao vídeo do culto…',
     connected: '',
     failed: 'O vídeo caiu — tentando reconectar. A liturgia continua funcionando.',
+    noanswer: 'O PC da Transmissão não está respondendo (o app pode ter fechado ou a câmera desligado). Peça para abrir o app de novo ou religar o vídeo interno na aba Transmissão. Continuo tentando sozinho.',
   }[state];
   return (
     <div ref={box} className="relative flex min-h-[200px] items-center justify-center overflow-hidden rounded-xl bg-black">

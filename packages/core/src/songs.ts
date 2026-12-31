@@ -247,3 +247,38 @@ export function slideSourceIndex(song: Song, visible: number): number {
   const order = (song.arrangement ?? []).filter((i) => Number.isInteger(i) && i >= 0 && i < n);
   return order.length ? (order[visible] ?? -1) : visible < n ? visible : -1;
 }
+
+/* ---------- Duração real das músicas (soma no roteiro) ---------- */
+/** Tempo usado quando a música ainda não tem duração cadastrada. */
+export const DEFAULT_SONG_SEC = 300;
+
+/** Duração cadastrada da versão escolhida (0 = sem duração). */
+export function songDurationSec(song: Song | undefined, versionId?: string | null): number {
+  if (!song) return 0;
+  const vs = songVersions(song);
+  return (vs.find((v) => v.id === versionId) ?? vs[0])?.duration_sec || 0;
+}
+
+/** Tempo da música no roteiro: a duração real, ou 5 min se ainda não tiver. */
+export function songItemDuration(song: Song | undefined, versionId?: string | null): number {
+  return songDurationSec(song, versionId) || DEFAULT_SONG_SEC;
+}
+
+/** Grava a duração na versão (ou em todas as versões sem duração, se `versionId` não vier). */
+export function withSongDuration(song: Song, sec: number, versionId?: string): Song {
+  const vs = songVersions(song).map((v) => ((versionId ? v.id === versionId : !v.duration_sec) ? { ...v, duration_sec: Math.round(sec) } : v));
+  return syncLegacyFields({ ...song, versions: vs });
+}
+
+const simpleName = (x: string) => baseTitle(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+/**
+ * O resultado do Deezer é a mesma música? Título igual (sem acento, "(Ao Vivo)" etc.) e, se os dois tiverem artista,
+ * um nome contido no outro. Na dúvida, NÃO aceita (melhor ficar sem duração do que com a de outra música).
+ */
+export function sameSong(title: string, artist: string, hitTitle: string, hitArtist: string): boolean {
+  const t = simpleName(title), ht = simpleName(hitTitle);
+  if (!t || t !== ht) return false;
+  const a = simpleName(artist), ha = simpleName(hitArtist);
+  if (!a || !ha) return true;
+  return a.includes(ha) || ha.includes(a);
+}

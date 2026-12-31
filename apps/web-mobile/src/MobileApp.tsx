@@ -6,7 +6,7 @@ import { accessLabel, canStudy, computeAccess, canEditSongs, canWrite, MIN_LOUVO
 import { currentUser, positionName, startChat, unreadCount, upcomingEvents, useAuth, useChat, useStudio, watchVoice, useLiveStatus, watchLive } from '@ibm/data';
 import { consumeDialogPop,
   AccountDialog, AvailabilityBadge, CifraImporter, Avatar, Badge, Button, Card, Dialog, Input, LoginScreen, LogoMark, NewEventDialog, ScheduleBuilder, SectionTitle, Segmented,
-  AddToServiceButton, RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, CultoAoVivo, Estudos, useStudyNav, TeamChat, TeamPanel, TelegramPollButton, useAccess,
+  AddToServiceButton, AreaNotes, noteAreas, RepertoireList, ServiceOrder, SongForm, SongStudy, cn, DateTile, MONTHS_FULL, daysUntil, relDay, tint, todayISO, PendingApproval, PastorPanel, CultoAoVivo, Estudos, useStudyNav, TeamChat, TeamPanel, TelegramPollButton, useAccess,
 } from '@ibm/ui';
 
 type Tab = 'minhas' | 'aovivo' | 'eventos' | 'repertorio' | 'estudos' | 'chat' | 'notificacoes';
@@ -78,7 +78,11 @@ export function MobileApp() {
   const studyNonce = useStudyNav((s) => s.nonce);
   useEffect(() => { if (studyNonce) { setTab('estudos'); setEventId(null); setSongId(null); } }, [studyNonce]);
   // "Ao vivo": sempre para o Ministério Infantil (e Pastor/Admin); para os outros, só enquanto há culto ao vivo.
+  // Quem não é líder (nem Pastor/Admin) vê o app simples: "Culto" (como vai ser o culto e as músicas), sem escalas
+  // nem confirmações, e sem a aba Eventos (que repetia o Início). Líderes continuam com tudo.
+  const simple = !access.supreme && access.leads.length === 0;
   const tabsVisible = TABS.filter((t) => ((t.key !== 'repertorio' && t.key !== 'estudos') || canStudy(access))
+    && (!simple || t.key !== 'eventos')
     && (t.key !== 'aovivo' || access.supreme || access.areas.includes(MIN_INFANTIL) || liveOn || tab === 'aovivo'));
   const unread = useStudio((s) => s.notifications.filter((n) => !n.read).length);
   const authStatus = useAuth((a) => a.status);
@@ -116,8 +120,9 @@ export function MobileApp() {
 
   const back = eventId || songId;
   const current = TABS.find((t) => t.key === tab)!;
+  const tabLabel = (k: Tab, label: string) => (simple && k === 'minhas' ? 'Culto' : label);
   const color = songId ? TABS[2].color : eventId ? TABS[1].color : current.color;
-  const title = songId ? 'Música' : eventId ? 'Evento' : current.title;
+  const title = songId ? 'Música' : eventId ? 'Evento' : simple && tab === 'minhas' ? 'Próximo culto' : current.title;
 
   const go = (k: Tab) => {
     const from = TABS.findIndex((t) => t.key === tab), to = TABS.findIndex((t) => t.key === k);
@@ -166,7 +171,7 @@ export function MobileApp() {
           <div key={songId ?? eventId ?? tab} className={cn(back ? 'anim-enter-x' : dir ? 'anim-enter-x' : 'anim-enter', tab === 'chat' && !back && 'h-full')} style={{ '--from-x': back ? '24px' : `${dir * 20}px` } as CSSProperties}>
             {songId ? <SongView id={songId} itemId={songItem} /> : eventId ? <EventDetail id={eventId} onSong={openSong} /> : (
               <>
-                {tab === 'minhas' && <MySchedules onOpen={openEvent} />}
+                {tab === 'minhas' && (simple ? <SimpleCulto onSong={openSong} /> : <MySchedules onOpen={openEvent} />)}
                 {tab === 'aovivo' && <CultoAoVivo compact />}
                 {tab === 'eventos' && <EventsList onOpen={openEvent} />}
                 {tab === 'repertorio' && <SongsList onOpen={openSong} />}
@@ -189,7 +194,7 @@ export function MobileApp() {
                   {key === 'aovivo' && liveOn && <span aria-label="ao vivo agora" className="absolute top-0.5 right-3 h-2.5 w-2.5 animate-pulse rounded-full border-2 border-surface bg-danger" />}
                   {key === 'notificacoes' && unread > 0 && <span key={unread} className="anim-pop absolute -top-0.5 right-2 min-w-[18px] rounded-full border-2 border-surface bg-danger px-1 text-center text-[10px] leading-[14px] text-white">{unread}</span>}
                 </span>
-                {label}
+                {tabLabel(key, label)}
               </button>
             );
           })}
@@ -513,8 +518,20 @@ function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID, itemId?: ID) => 
       ]} />
       <div key={view} className="anim-enter">
         {view === 'escala' && <ScheduleBuilder eventId={id} readOnly={!writable} compact />}
-        {view === 'ordem' && <ServiceOrder eventId={id} readOnly={!writable} highlight={user.role === 'volunteer' ? 'band' : undefined} />}
-        {view === 'musicas' && (songs.length === 0 ? <Empty icon={<Music size={22} />} text="Nenhuma música no roteiro ainda." /> : (
+        {view === 'ordem' && <ServiceOrder eventId={id} readOnly={!writable} highlight={access.supreme ? undefined : noteAreas(access)} />}
+        {view === 'musicas' && <EventSongs eventId={id} onSong={onSong} />}
+      </div>
+    </div>
+  );
+}
+
+
+/** Músicas do roteiro de um culto (com tom, quem puxa e bpm). */
+function EventSongs({ eventId, onSong }: { eventId: ID; onSong: (id: ID, itemId?: ID) => void }) {
+  const s = useStudio((x) => x);
+  const songs = s.serviceItems.filter((i) => i.event_id === eventId && i.song_id).sort((a, b) => a.order_index - b.order_index);
+  return (
+    songs.length === 0 ? <Empty icon={<Music size={22} />} text="Nenhuma música no roteiro ainda." /> : (
           <div className="stagger space-y-2">
             {songs.map((it, i) => {
               const song = s.songs.find((x) => x.id === it.song_id);
@@ -537,8 +554,57 @@ function EventDetail({ id, onSong }: { id: ID; onSong: (id: ID, itemId?: ID) => 
               );
             })}
           </div>
-        ))}
-      </div>
+    )
+  );
+}
+
+/* ---------- Culto (app simples, para quem não é líder) ---------- */
+/** Só o essencial: qual culto, como vai ser (roteiro), as músicas e os recados para a sua área. Sem confirmar nada. */
+function SimpleCulto({ onSong }: { onSong: (id: ID, itemId?: ID) => void }) {
+  const access = useAccess();
+  const s = useStudio((x) => x);
+  const user = currentUser(s);
+  const events = upcomingEvents(s, todayISO()).filter((e) => e.status !== 'draft').slice(0, 6);
+  const [picked, setPicked] = useState<ID | null>(null);
+  const ev = events.find((e) => e.id === picked) ?? events[0];
+  const [view, setView] = useState<'musicas' | 'roteiro'>('musicas');
+  const h = new Date().getHours();
+  const greet = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  const nSongs = ev ? s.serviceItems.filter((i) => i.event_id === ev.id && i.song_id).length : 0;
+  return (
+    <div className="space-y-3">
+      <div className="px-1 text-lg leading-tight font-bold">{greet}, {user.name.split(' ')[0]}!</div>
+      {!ev ? <Empty icon={<CalendarDays size={22} />} text="Nenhum culto marcado por enquanto." /> : (
+        <>
+          {events.length > 1 && (
+            <div data-noswipe className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1">
+              {events.map((e) => (
+                <button key={e.id} onClick={() => { setPicked(e.id); haptic(); }} aria-pressed={e.id === ev.id}
+                  className={cn('pressable shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold', e.id === ev.id ? 'border-[var(--tab)] text-[var(--tab)]' : 'border-line text-muted')}
+                  style={e.id === ev.id ? { background: tint(16, 'transparent') } : undefined}>
+                  {formatDateBR(e.date_time, { weekday: true })} · {e.title}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex items-center gap-3 rounded-2xl border p-3" style={{ background: tint(14), borderColor: tint(30, 'var(--line)') }}>
+            <DateTile iso={ev.date_time} big accent />
+            <div className="min-w-0">
+              <h2 className="text-lg leading-tight font-bold">{ev.title}</h2>
+              <div className="mt-0.5 text-xs text-muted">{formatDateLong(ev.date_time)} · {relDay(ev.date_time)}</div>
+              {ev.location && <div className="flex items-center gap-1 text-xs text-muted"><MapPin size={12} />{ev.location}</div>}
+            </div>
+          </div>
+          <AreaNotes areas={noteAreas(access)} eventId={ev.id} />
+          <Segmented className="w-full [&>button]:flex-1" value={view} onChange={(v) => { setView(v); haptic(); }} options={[
+            { value: 'musicas', label: <span className="inline-flex items-center gap-1.5"><Music size={14} />Músicas <span className="tabular text-muted">{nSongs}</span></span> },
+            { value: 'roteiro', label: <span className="inline-flex items-center gap-1.5"><ListOrdered size={14} />Como vai ser</span> },
+          ]} />
+          <div key={view + ev.id} className="anim-enter">
+            {view === 'musicas' ? <EventSongs eventId={ev.id} onSong={onSong} /> : <ServiceOrder eventId={ev.id} readOnly highlight={noteAreas(access)} />}
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@ export * from './react';
 export * from './selectors';
 export * from './auth';
 export * from './musicSearch';
+export * from './songDurations';
 export * from './bibles';
 export * from './terabox';
 export * from './chat';

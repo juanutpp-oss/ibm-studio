@@ -6,7 +6,7 @@ import {
   type ChannelFunction, type DmxFixture, type DmxScene, type FixtureType, type ID,
 } from '@ibm/core';
 import { useStudio } from '@ibm/data';
-import { Badge, Button, Card, Dialog, Field, Input, Kbd, SectionTitle, Segmented, Select, Slider, cn } from '@ibm/ui';
+import { AreaNotes, Badge, Button, Card, Dialog, Field, Input, Kbd, SectionTitle, Segmented, Select, Slider, cn } from '@ibm/ui';
 import {
   clearProgrammer, releaseScene, setBpm, setGroupMaster, setMaster, setProgrammer, snapshotValues, toggleBlackout, toggleFreeze,
   triggerScene, useDmx,
@@ -36,7 +36,6 @@ export function IluminacaoTab() {
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
         <Segmented value={view} onChange={setView} options={[{ value: 'live', label: 'Controle ao vivo' }, { value: 'patch', label: 'Patch DMX' }]} />
-        {live.isLive && live.item?.notes_lighting && <Badge tone="warn"><Lightbulb size={11} /> {live.item.title}: {live.item.notes_lighting}</Badge>}
         <div className="ml-auto flex items-center gap-2">
           {dmx.stageDim < 0.99 && <Badge tone="accent">Palco reduzido ({Math.round((1 - dmx.stageDim) * 100)}%) pela Projeção</Badge>}
           <Button variant={dmx.frozen ? 'primary' : 'secondary'} onClick={toggleFreeze}><Snowflake size={15} /> FREEZE <Kbd>Z</Kbd></Button>
@@ -70,6 +69,7 @@ function LiveBoard() {
   return (
     <div className="flex min-h-0 flex-1">
       <div className="min-w-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <AreaNotes areas={['lighting']} />
         {/* Cenas */}
         <div>
           <SectionTitle right={<div className="flex gap-1.5"><Button size="sm" variant="ghost" onClick={() => releaseScene()}>Liberar tudo</Button><Button size="sm" onClick={() => setRecording(true)}><Save size={13} /> Gravar cena</Button></div>}>Cenas e Chases</SectionTitle>

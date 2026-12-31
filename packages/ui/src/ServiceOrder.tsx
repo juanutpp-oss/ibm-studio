@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, BookOpen, ChevronDown, Clock, Film, GripVertical, Image as ImageIcon, Lightbulb, MonitorPlay, Music, Pencil, Plus, StickyNote, Trash2, Upload, Volume2, Guitar, X } from 'lucide-react';
-import { ALL_KEYS, MIN_LOUVOR, SERVICE_BLOCK_PRESETS, buildTimeline, formatDuration, groupServiceItems, songVersions, totalDuration, type ID, type ServiceGroup, type ServiceItem, type Song } from '@ibm/core';
+import { ALL_KEYS, MIN_LOUVOR, songItemDuration, SERVICE_BLOCK_PRESETS, buildTimeline, formatDuration, groupServiceItems, songVersions, totalDuration, type ID, type ServiceGroup, type ServiceItem, type Song } from '@ibm/core';
 import { itemsOfEvent, useStudio } from '@ibm/data';
 import { Badge, Button, Card, Dialog, Field, Input, Select, Textarea } from './primitives';
 import { cn } from './cn';
@@ -8,7 +8,7 @@ import { cn } from './cn';
 export const ITEM_ICON: Record<ServiceItem['type'], typeof Music> = { song: Music, media: Film, bible: BookOpen, note: StickyNote };
 
 export type Department = 'projection' | 'lighting' | 'audio' | 'band';
-const DEPT: Record<Department, { label: string; key: keyof ServiceItem; icon: typeof Music; tone: string }> = {
+export const DEPT: Record<Department, { label: string; key: keyof ServiceItem; icon: typeof Music; tone: string }> = {
   projection: { label: 'Mídia', key: 'notes_projection', icon: MonitorPlay, tone: 'text-sky-400' },
   lighting: { label: 'Luz', key: 'notes_lighting', icon: Lightbulb, tone: 'text-amber-400' },
   audio: { label: 'Som', key: 'notes_audio', icon: Volume2, tone: 'text-emerald-400' },
@@ -35,7 +35,7 @@ const ADD_KINDS: { kind: AddKind; label: string; icon: typeof Music }[] = [
  * o que vai acontecer nele (louvor, versículo, imagem/vídeo, anotação). Arrasta blocos para reordenar.
  */
 export function ServiceOrder({ eventId, readOnly = false, highlight, liveIndex, compact = false }: {
-  eventId: ID; readOnly?: boolean; highlight?: Department; liveIndex?: number | null; compact?: boolean;
+  eventId: ID; readOnly?: boolean; highlight?: Department | Department[]; liveIndex?: number | null; compact?: boolean;
 }) {
   const s = useStudio((x) => x);
   const event = s.events.find((e) => e.id === eventId);
@@ -156,16 +156,17 @@ export function ServiceOrder({ eventId, readOnly = false, highlight, liveIndex, 
   }
 }
 
-function DeptNotes({ item, highlight }: { item: ServiceItem; highlight?: Department }) {
+function DeptNotes({ item, highlight }: { item: ServiceItem; highlight?: Department | Department[] }) {
   const notes = (Object.keys(DEPT) as Department[]).filter((d) => item[DEPT[d].key]);
-  const shown = highlight ? notes.filter((d) => d === highlight) : notes;
+  const mine = highlight === undefined ? null : Array.isArray(highlight) ? highlight : [highlight];
+  const shown = mine ? notes.filter((d) => mine.includes(d)) : notes;
   if (!shown.length) return null;
   return (
     <div className="mt-1 flex flex-col gap-0.5">
       {shown.map((d) => {
         const D = DEPT[d];
         return (
-          <div key={d} className={cn('flex items-start gap-1.5 text-[11px]', highlight === d ? 'text-fg' : 'text-muted')}>
+          <div key={d} className={cn('flex items-start gap-1.5 text-[11px]', mine?.includes(d) ? 'text-fg' : 'text-muted')}>
             <D.icon size={11} className={cn('mt-0.5 shrink-0', D.tone)} /> <span><b className={D.tone}>{D.label}:</b> {String(item[D.key])}</span>
           </div>
         );
@@ -214,7 +215,7 @@ function AddToBlock({ eventId, block }: { eventId: ID; block: ServiceItem }) {
   const q = norm(text.trim());
   const results = useMemo(() => (kind !== 'song' ? [] : s.songs.filter((x) => !q || norm(`${x.title} ${x.artist}`).includes(q)).slice(0, 6)), [kind, q, s.songs]);
   const add = (item: Partial<ServiceItem> & Pick<ServiceItem, 'title' | 'type'>) => { s.addServiceItem(eventId, { ...item, parent_id: block.id }); setText(''); setPick(0); };
-  const addSong = (song: Song) => add({ type: 'song', title: song.title, song_id: song.id, duration_sec: 300 });
+  const addSong = (song: Song) => add({ type: 'song', title: song.title, song_id: song.id, duration_sec: songItemDuration(song) });
   const submit = () => {
     const t = text.trim();
     if (kind === 'song') { if (results[pick]) addSong(results[pick]); return; }
@@ -317,7 +318,7 @@ function ItemEditor({ item, onClose }: { item: ServiceItem; onClose: () => void 
         )}
         {draft.type === 'song' && (
           <Field label="Música" className="col-span-2">
-            <Select value={draft.song_id ?? ''} onChange={(e) => set({ song_id: e.target.value, title: s.songs.find((x) => x.id === e.target.value)?.title ?? draft.title, song_key: undefined, version_id: undefined })}>
+            <Select value={draft.song_id ?? ''} onChange={(e) => { const ns = s.songs.find((x) => x.id === e.target.value); set({ song_id: e.target.value, title: ns?.title ?? draft.title, song_key: undefined, version_id: undefined, duration_sec: songItemDuration(ns) }); }}>
               <option value="">—</option>{s.songs.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
             </Select>
           </Field>
@@ -364,7 +365,9 @@ function SongItemFields({ draft, set }: { draft: ServiceItem; set: (p: Partial<S
     <>
       {versions.length > 1 && (
         <Field label="Versão">
-          <Select value={v.id} onChange={(e) => set({ version_id: e.target.value })}>{versions.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.key})</option>)}</Select>
+          <Select value={v.id} onChange={(e) => set({ version_id: e.target.value,
+            // tempo ainda é o da versão anterior (não foi mudado à mão): acompanha a nova versão
+            ...(draft.duration_sec === songItemDuration(song, v.id) ? { duration_sec: songItemDuration(song, e.target.value) } : {}) })}>{versions.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.key})</option>)}</Select>
         </Field>
       )}
       <Field label="Tom neste culto">

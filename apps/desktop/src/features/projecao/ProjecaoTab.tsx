@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { applySlideOp, lyricLines, canAddToService, canEditSlides, canEditSongs, editableSlides, isRepeatedInOrder, slideSourceIndex, syncLegacyFields, type SlideOp, projectionSlides, formatBibleRef, formatPassage, lookupVerses, parseBibleRef, passageVerses, type BibleVerse, type RelatedPassage, type ServiceItem } from '@ibm/core';
 import { editSongSlides, itemsOfEvent, studioStore, upcomingEvents, useStudio } from '@ibm/data';
-import { Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON, todayISO, useAccess, useContextMenu } from '@ibm/ui';
+import { AreaNotes, Badge, Button, Card, Input, Kbd, SectionTitle, Segmented, cn, ITEM_ICON, todayISO, useAccess, useContextMenu } from '@ibm/ui';
 import { SlideEditDialog } from './SlideEdit';
 import { Stage } from './Stage';
 import { LibraryMediaList, MediaLibraryGrid } from './MediaLibraryGrid';
@@ -303,7 +303,7 @@ export function ProjecaoTab() {
   const addToRoteiro = (item: Partial<ServiceItem> & Pick<ServiceItem, 'title' | 'type'>) => {
     if (!eventId) { setFlash('Escolha um culto na aba Escala para montar o roteiro.'); return; }
     if (!canAddToService(access)) { setFlash('Só líderes e o Pastor/Admin mudam o roteiro do culto.'); return; }
-    s.addServiceItem(eventId, { duration_sec: 300, ...item });
+    s.addServiceItem(eventId, item.type === 'song' ? item : { duration_sec: 300, ...item });
     const added = itemsOfEvent(studioStore.getState(), eventId).at(-1);
     if (added) { setJustAdded(added.id); setSource({ type: 'item', id: added.id }); }
     setFlash(`“${item.title}” entrou no roteiro`);
@@ -396,6 +396,7 @@ export function ProjecaoTab() {
             {isBibleContext && !showRelated && <Button size="sm" variant="ghost" onClick={() => setShowRelated(true)}>Passagens relacionadas</Button>}
             {source && <div className="ml-auto flex items-center gap-1 text-[11px] text-muted"><Kbd>←</Kbd><Kbd>→</Kbd> slides <Kbd>Esc</Kbd> limpar <Kbd>B</Kbd> preto <Kbd>H</Kbd> ocultar <Kbd>F</Kbd> congelar</div>}
           </div>
+          <AreaNotes areas={['projection']} className="mx-4 mt-3" />
           <div key={sourceKey || 'vazio'} className="stagger grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto p-4 2xl:grid-cols-3">
             {!source && (
               <div className="col-span-full flex flex-col items-center gap-4 py-12 text-center">

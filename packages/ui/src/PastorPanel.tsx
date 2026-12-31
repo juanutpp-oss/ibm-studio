@@ -1,10 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { AlertTriangle, CalendarDays, CheckCircle2, Clock, Music, UserX, Users, XCircle } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, Clock, Music, Search, UserX, Users, XCircle } from 'lucide-react';
 import {
   AREA_LABELS, computeAccess, formatDateBR, lastDays, participationReport, schedulePanorama, songReport,
 } from '@ibm/core';
 import { useStudio } from '@ibm/data';
-import { Badge, Card, SectionTitle, Segmented } from './primitives';
+import { Badge, Button, Card, Input, SectionTitle, Segmented } from './primitives';
 import { TeamPanel } from './TeamPanel';
 import { cn } from './cn';
 
@@ -125,7 +125,7 @@ export function PastorPanel({ compact = false, extraTabs = [] }: { compact?: boo
             <Stat icon={<CalendarDays size={12} />} label="Cultos com músicas" value={songEvents.size} hint={RANGE_LABEL[range]} />
             <Stat icon={<Music size={12} />} label="Músicas diferentes" value={songs.length} hint={`${plays} vez(es) no total`} />
             <Stat icon={<Music size={12} />} label="Média por culto" value={songEvents.size ? (plays / songEvents.size).toFixed(1) : '—'} />
-            <Stat icon={<AlertTriangle size={12} />} label="Nunca tocadas" value={unused.length} hint={`de ${s.songs.length} no repertório`} tone={unused.length ? 'warn' : undefined} />
+            <Stat icon={<AlertTriangle size={12} />} label="Não tocadas no período" value={unused.length} hint={`de ${s.songs.length} no repertório`} tone={unused.length ? 'warn' : undefined} />
           </div>
           <div className={cn('grid gap-3', !compact && 'lg:grid-cols-3')}>
             <Card className={cn('p-3', !compact && 'lg:col-span-2')}>
@@ -153,10 +153,7 @@ export function PastorPanel({ compact = false, extraTabs = [] }: { compact?: boo
             </div>
           </div>
           {unused.length > 0 && (
-            <Card className="p-3">
-              <SectionTitle>Não tocadas no período ({unused.length})</SectionTitle>
-              <div className="mt-2 flex flex-wrap gap-1.5">{unused.map((x) => <Badge key={x.id}>{x.title}{x.artist ? ` · ${x.artist}` : ''}</Badge>)}</div>
-            </Card>
+            <UnusedSongs list={unused} compact={compact} />
           )}
         </>
       )}
@@ -235,5 +232,48 @@ export function PastorPanel({ compact = false, extraTabs = [] }: { compact?: boo
       {extra?.content}
       {!extra && <p className="flex items-center gap-1 text-[11px] text-muted"><Music size={11} /> Os números vêm dos roteiros e escalas salvos no app.</p>}
     </div>
+  );
+}
+
+const PAGE = 24;
+const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** "Não tocadas no período": fechada por padrão, com busca e de 24 em 24 (o repertório tem mais de mil músicas). */
+function UnusedSongs({ list, compact }: { list: { id: string; title: string; artist?: string | null }[]; compact?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [limit, setLimit] = useState(PAGE);
+  const sorted = useMemo(() => [...list].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR')), [list]);
+  const f = fold(q.trim());
+  const found = f ? sorted.filter((x) => fold(`${x.title} ${x.artist ?? ''}`).includes(f)) : sorted;
+  const shown = found.slice(0, limit);
+  return (
+    <Card className="p-3">
+      <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <SectionTitle className="flex-1">Não tocadas no período ({list.length})</SectionTitle>
+        <span className="text-xs text-muted">{open ? 'Fechar' : 'Ver lista'}</span>
+        <ChevronDown size={15} className={cn('text-muted transition-transform', open && 'rotate-180')} />
+      </button>
+      {!open ? <p className="text-[11px] text-muted">Músicas do repertório que não entraram em nenhum roteiro neste período. Abra para procurar uma.</p> : (
+        <div className="mt-2 space-y-2">
+          <div className="relative">
+            <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted" />
+            <Input className="pl-8" placeholder="Procurar música ou artista" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
+          </div>
+          {found.length === 0 ? <p className="py-3 text-center text-xs text-muted">Nenhuma música encontrada.</p> : (
+            <ul className={cn('grid gap-x-4 text-sm', !compact && 'sm:grid-cols-2 lg:grid-cols-3')}>
+              {shown.map((x) => (
+                <li key={x.id} className="flex min-w-0 items-baseline gap-1.5 border-b border-line/60 py-1">
+                  <span className="truncate">{x.title}</span>{x.artist && <span className="shrink-0 truncate text-[11px] text-muted">{x.artist}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex items-center justify-between text-[11px] text-muted">
+            <span>Mostrando {shown.length} de {found.length}</span>
+            {found.length > limit && <Button size="sm" variant="ghost" onClick={() => setLimit(limit + PAGE * 2)}>Ver mais</Button>}
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }

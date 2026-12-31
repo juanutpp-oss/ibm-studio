@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { CalendarPlus, Check, ListPlus } from 'lucide-react';
-import { formatDateBR, groupServiceItems, songVersions, type ID, type Song } from '@ibm/core';
+import { formatDateBR, groupServiceItems, songItemDuration, songVersions, type ID, type Song } from '@ibm/core';
 import { itemsOfEvent, upcomingEvents, useStudio } from '@ibm/data';
 import { Badge, Button, Dialog, Select } from './primitives';
 import { cn } from './cn';
@@ -24,7 +24,7 @@ export function AddToServiceDialog({ song, onClose }: { song: Song; onClose: () 
 
   const add = () => {
     if (!eventId) return;
-    s.addServiceItem(eventId, { type: 'song', title: song.title, song_id: song.id, duration_sec: 300, parent_id: chosen || null, version_id: versions.length > 1 ? versionId : undefined });
+    s.addServiceItem(eventId, { type: 'song', title: song.title, song_id: song.id, duration_sec: songItemDuration(song, versionId), parent_id: chosen || null, version_id: versions.length > 1 ? versionId : undefined });
     const ev = events.find((e) => e.id === eventId);
     const g = groups.find((x) => x.block.id === chosen);
     setDone(`“${song.title}” entrou em ${ev?.title ?? 'culto'} (${ev ? formatDateBR(ev.date_time) : ''})${g ? ` › ${g.block.title}` : ''}.`);

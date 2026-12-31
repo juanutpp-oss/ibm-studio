@@ -57,6 +57,32 @@ export function parseTeraboxCapture(text: string): Partial<TeraboxCreds> {
   if (host) out.host = host.toLowerCase().replace(/^www\./, '');
   return out;
 }
+/**
+ * Procura jsToken e bdstoken no HTML da página do TeraBox (janela de login do app, sem DevTools).
+ * O jsToken costuma vir escondido como `fn("…")` (às vezes codificado: fn%28%22…%22%29); o bdstoken em
+ * "bdstoken":"…". Formato não oficial: se o TeraBox mudar a página, pode não achar (aí use o modo avançado).
+ */
+export function extractTeraboxTokens(html: string, vars: { js?: string; bd?: string } = {}): { jsToken?: string; bdstoken?: string } {
+  const out: { jsToken?: string; bdstoken?: string } = {};
+  if (vars.js && /^[A-Za-z0-9%]{16,}$/.test(vars.js)) out.jsToken = decodeURIComponentSafe(vars.js);
+  if (vars.bd && /^[A-Za-z0-9]{16,}$/.test(vars.bd)) out.bdstoken = vars.bd;
+  const texts = [html];
+  // pedaços codificados (%22, %28…) também são procurados já decodificados
+  for (const m of html.matchAll(/[A-Za-z0-9%._-]*fn%28%22[A-Za-z0-9%]+%22%29[A-Za-z0-9%._-]*/g)) texts.push(decodeURIComponentSafe(m[0]));
+  for (const t of texts) {
+    out.jsToken ??= /fn\(\s*["']([A-Za-z0-9]{16,})["']\s*\)/.exec(t)?.[1]
+      ?? /["']?jsToken["']?\s*[:=]\s*["']([A-Za-z0-9%]{16,})["']/.exec(t)?.[1];
+    out.bdstoken ??= /["']?bdstoken["']?\s*[:=]\s*["']([A-Za-z0-9]{16,})["']/.exec(t)?.[1];
+  }
+  if (out.jsToken) out.jsToken = decodeURIComponentSafe(out.jsToken);
+  return out;
+}
+
+/** Plano B: baixa a página /main com o cookie ndus (pelo app do PC) e procura os tokens nela. */
+export async function fetchTeraboxTokens(http: TbHttp, host: string, ndus: string): Promise<{ jsToken?: string; bdstoken?: string }> {
+  const res = await http({ method: 'GET', url: `https://www.${host}/main`, headers: { Cookie: `ndus=${ndus}`, 'User-Agent': UA } });
+  return res.status === 200 ? extractTeraboxTokens(res.body) : {};
+}
 function decodeURIComponentSafe(s: string) { try { return decodeURIComponent(s); } catch { return s; } }
 
 export interface TbRequest {

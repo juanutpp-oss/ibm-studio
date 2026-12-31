@@ -124,6 +124,12 @@ export async function teraboxHttp(req: import('@ibm/data').TbRequest): Promise<{
   return inv('tb_http', req.file?.bytes ?? new Uint8Array(0), { headers: { 'x-tb-meta': btoa(bin) } });
 }
 
+/** Janela de login do TeraBox dentro do app (sem DevTools). */
+export interface TbLoginState { open: boolean; host: string | null; ndus: string | null; page: string | null }
+export async function tbLoginOpen(host: string): Promise<void> { await invoke('tb_login_open', { host }); }
+export async function tbLoginPoll(): Promise<TbLoginState> { return invoke<TbLoginState>('tb_login_poll'); }
+export async function tbLoginClose(): Promise<void> { await invoke('tb_login_close').catch(() => {}); }
+
 const b64utf8 = (s: string) => { const u = new TextEncoder().encode(s); let b = ''; for (const c of u) b += String.fromCharCode(c); return btoa(b); };
 /** Gravação direto no disco (Vídeos\IBM Studio). Devolve null fora do app instalado. */
 export async function recOpen(name: string): Promise<string | null> {

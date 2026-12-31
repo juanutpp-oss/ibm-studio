@@ -17,7 +17,7 @@ export interface TrackHit {
   preview?: string;
 }
 
-type Jsonp = (url: string) => Promise<unknown>;
+export type Jsonp = (url: string) => Promise<unknown>;
 
 /**
  * A API do Deezer não envia CORS, então o navegador não deixa usar fetch; JSONP funciona

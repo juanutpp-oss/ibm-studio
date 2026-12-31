@@ -113,6 +113,92 @@ async fn tb_http(request: tauri::ipc::Request<'_>) -> Result<TbResponse, String>
     Ok(TbResponse { status, body })
 }
 
+/* ---------- Entrar no TeraBox por uma janela do próprio app (sem precisar do F12/DevTools) ---------- */
+// O TeraBox passou a apagar a tela quando o DevTools abre. Aqui a pessoa entra na conta numa janela comum
+// (sem DevTools) e o app lê o cookie `ndus` dessa janela e as variáveis da página (jsToken/bdstoken).
+// A janela do TeraBox não tem nenhuma permissão do app (não está em capabilities).
+const TB_LOGIN: &str = "terabox-login";
+
+#[derive(serde::Serialize)]
+struct TbLoginState {
+    open: bool,
+    host: Option<String>,
+    ndus: Option<String>,
+    /// JSON com { html, js, bd } lido da página (o app procura os tokens nele).
+    page: Option<String>,
+}
+
+const TB_PAGE_JS: &str = r#"(function(){try{var o={html:'',js:'',bd:''};try{o.html=document.documentElement.outerHTML.slice(0,3000000)}catch(e){}
+try{o.js=String(window.jsToken||'')}catch(e){}
+try{var l=window.locals;o.bd=String((l&&(l.bdstoken||(typeof l.get==='function'&&l.get('bdstoken'))))||'')}catch(e){}
+return JSON.stringify(o)}catch(e){return JSON.stringify({err:String(e)})}})()"#;
+
+#[tauri::command]
+async fn tb_login_open(app: tauri::AppHandle, host: String) -> Result<(), String> {
+    use tauri::Manager;
+    let host = host.trim().trim_start_matches("www.").to_string();
+    let url = tauri::Url::parse(&format!("https://www.{host}/main")).map_err(|e| e.to_string())?;
+    if !terabox_host_ok(&url) {
+        return Err("site do TeraBox inválido".into());
+    }
+    if let Some(w) = app.get_webview_window(TB_LOGIN) {
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    tauri::WebviewWindowBuilder::new(&app, TB_LOGIN, tauri::WebviewUrl::External(url))
+        .title("Entrar no TeraBox (conta da igreja)")
+        .inner_size(1100.0, 780.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn tb_login_poll(app: tauri::AppHandle) -> Result<TbLoginState, String> {
+    use tauri::Manager;
+    let Some(w) = app.get_webview_window(TB_LOGIN) else {
+        return Ok(TbLoginState { open: false, host: None, ndus: None, page: None });
+    };
+    let url = w.url().map_err(|e| e.to_string())?;
+    if !terabox_host_ok(&url) {
+        // ainda na página de login de outro site (ex.: Google) — espera
+        return Ok(TbLoginState { open: true, host: None, ndus: None, page: None });
+    }
+    let host = url.host_str().unwrap_or("").trim_start_matches("www.").to_string();
+    // No Windows, ler cookies fora de uma thread separada trava (problema conhecido do WebView2).
+    let w2 = w.clone();
+    let u2 = url.clone();
+    let cookies = tauri::async_runtime::spawn_blocking(move || w2.cookies_for_url(u2))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let ndus = cookies.iter().find(|c| c.name() == "ndus").map(|c| c.value().to_string());
+    let mut page = None;
+    if ndus.is_some() {
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        w.eval_with_callback(TB_PAGE_JS, move |r| {
+            let _ = tx.send(r);
+        })
+        .map_err(|e| e.to_string())?;
+        let raw = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(6)).ok())
+            .await
+            .ok()
+            .flatten();
+        // o resultado vem como texto JSON de um texto JSON
+        page = raw.map(|r| serde_json::from_str::<String>(&r).unwrap_or(r));
+    }
+    Ok(TbLoginState { open: true, host: Some(host), ndus, page })
+}
+
+#[tauri::command]
+async fn tb_login_close(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(w) = app.get_webview_window(TB_LOGIN) {
+        w.close().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn rec_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     use tauri::Manager;
     let base = app.path().video_dir().or_else(|_| app.path().document_dir()).map_err(|e| e.to_string())?;
@@ -224,7 +310,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState { artnet: Mutex::new(None) })
         .manage(LiveState::default())
-        .invoke_handler(tauri::generate_handler![artnet_send, tcp_ping, tb_http, rec_open, rec_write, live_start, live_write, live_stop])
+        .invoke_handler(tauri::generate_handler![artnet_send, tcp_ping, tb_http, tb_login_open, tb_login_poll, tb_login_close, rec_open, rec_write, live_start, live_write, live_stop])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o IBM Studio")
         .run(|app, event| {

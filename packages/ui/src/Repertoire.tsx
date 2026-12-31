@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, Copy, ExternalLink, FileUp, Folder, Hand, ImagePlus, Loader2, Paperclip, Pencil, Plus, Search, Trash2, User, X, Zap,
-  MoreVertical, ListPlus,
+  MoreVertical, ListPlus, Clock,
 } from 'lucide-react';
 import {
   ALL_KEYS, NOTES_MAX, SONG_TAGS, isSameSong, VERSION_NAME_MAX, formatClock, newVersion, parseImportLines, songVersions, suggestReferences,
@@ -11,7 +11,7 @@ import {
 } from '@ibm/core';
 import {
   coverFromFile, emptySong, removeSongFile, searchLyrics, searchTracks, songFromHit, trackBpm, uploadSongFile, useStudio, type TrackHit,
-  studioStore,
+  studioStore, fillSongDurations, songsWithoutDuration, type DurationProgress,
 } from '@ibm/data';
 import { Badge, Button, Dialog, Field, Input, Segmented, Select, Textarea } from './primitives';
 import { cn } from './cn';
@@ -97,6 +97,7 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
           { value: 'pastas', label: <>Pastas <span className="text-accent">{folders.length}</span></> },
           { value: 'artistas', label: <>Artistas <span className="text-accent">{artists.length}</span></> },
         ]} />
+      {writable && <DurationFiller songs={songs} />}
 
       {tab === 'musicas' && filter && (
         <div className="flex items-center gap-2 text-xs">
@@ -122,7 +123,7 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
                   <div className="truncate text-xs text-muted">{[s.artist, tags.join(', ')].filter(Boolean).join(' · ')}</div>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
-                  <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-bold">{vs[0].key}</span>
+                  <span className="flex items-center gap-1">{vs[0].duration_sec > 0 && <span className="text-[11px] text-muted tabular-nums">{formatClock(vs[0].duration_sec)}</span>}<span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-bold">{vs[0].key}</span></span>
                   <RefIcons song={s} />
                 </div>
               </button>
@@ -551,5 +552,45 @@ export function VersionEditor({ initial, isNew, songId, title, artist, onSave, o
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * Duração real das músicas (Deezer), para o roteiro somar o tempo de louvor de verdade.
+ * Só aparece enquanto há músicas sem duração. Pode cancelar no meio sem perder o que já achou.
+ */
+function DurationFiller({ songs }: { songs: Song[] }) {
+  const missing = useMemo(() => songsWithoutDuration(songs), [songs]);
+  const [run, setRun] = useState<{ p: DurationProgress; ctl: AbortController } | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+  const [showMiss, setShowMiss] = useState<string[] | null>(null);
+  if (!missing && !run && !result) return null;
+  const start = async () => {
+    const ctl = new AbortController();
+    setResult(null); setShowMiss(null);
+    setRun({ p: { done: 0, total: missing, found: 0, notFound: [] }, ctl });
+    const p = await fillSongDurations((x) => setRun((r) => (r ? { ...r, p: x } : r)), ctl.signal) as DurationProgress & { updatedItems?: number };
+    setRun(null);
+    setResult(`${p.found} música(s) ganharam a duração do Deezer${p.updatedItems ? ` · ${p.updatedItems} item(ns) dos próximos roteiros atualizados` : ''}${p.notFound.length ? ` · ${p.notFound.length} não encontrada(s) (dá para pôr o tempo à mão em Editar)` : ''}.`);
+    if (p.notFound.length) setShowMiss(p.notFound);
+  };
+  return (
+    <div className="rounded-xl border border-line bg-surface-2/50 p-2 text-xs">
+      {run ? (
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2"><Loader2 size={13} className="animate-spin" /><span className="flex-1">Buscando tempos no Deezer… {run.p.done}/{run.p.total} · {run.p.found} achadas</span><Button size="sm" variant="ghost" onClick={() => run.ctl.abort()}>Parar</Button></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-surface-3"><div className="h-full bg-accent transition-[width]" style={{ width: `${run.p.total ? (run.p.done / run.p.total) * 100 : 0}%` }} /></div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Clock size={13} className="text-muted" />
+          <span className="flex-1">{missing ? <><b>{missing}</b> música(s) sem duração: o roteiro usa 5:00 para elas.</> : 'Todas as músicas têm duração.'}</span>
+          {missing > 0 && <Button size="sm" onClick={() => void start()}>Buscar tempos no Deezer</Button>}
+        </div>
+      )}
+      {result && <p className="mt-1.5 text-ok">{result}</p>}
+      {showMiss && <details className="mt-1 text-muted"><summary className="cursor-pointer">Ver as não encontradas</summary><p className="mt-1 max-h-32 overflow-y-auto">{showMiss.join(' · ')}</p></details>}
+      <p className="mt-1 text-[11px] text-muted">A duração é a da gravação publicada no Deezer; se a igreja toca mais longo, ajuste em Editar › Duração.</p>
+    </div>
   );
 }

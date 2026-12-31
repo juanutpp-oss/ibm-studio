@@ -480,6 +480,25 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.28.0 — Recados por área, app simples para a banda, vídeo interno que volta sozinho, TeraBox sem F12, tempos reais das músicas (31/12/2026)
+
+| Item | Status |
+| --- | --- |
+| **Recados por área** (Mídia, Luz, Som, Banda) agora chegam a todos: painel "Recados para …" na Iluminação, na Mídia (Projeção), na aba Ao vivo e no celular. Durante o culto mostra AGORA e PRÓXIMO (vem junto com o andamento publicado na nuvem); fora do culto, os recados do roteiro. Antes, no celular, quem não era líder via só os recados da Banda. | ✅ testado (demonstração) |
+| **Celular, app simples** para quem não é líder: aba "Culto" (próximo culto, escolher entre os próximos, músicas e "Como vai ser"), sem escalas nem confirmações; aba Eventos escondida. Líderes, Pastor e Admin continuam com tudo. | ✅ testado (Juliana, demonstração) |
+| **Vídeo interno travado em "Conectando…"**: a causa provável era o app do PC da Transmissão ser recarregado/fechado com o vídeo ligado (o endereço antigo ficava gravado). Agora: religa sozinho ao abrir de novo, avisa ao fechar, procura a câmera pelo nome se o Windows trocar o identificador (senão usa a padrão e avisa), tenta religar se a câmera desconectar, e quem assiste vê "O PC da Transmissão não está respondendo" em vez de ficar preso. | ✅ testado com câmera simulada (recarregar + identificador trocado) · 🟡 confirmar no PC da igreja (permissão de câmera do WebView2 ao religar sem clique) |
+| **Configurações › Músicas**: "Não tocadas no período" fechada por padrão, com busca, ordem alfabética e "Ver mais" (24 por vez). | ✅ compila · sem print (a demonstração tem só 3 músicas) |
+| **TeraBox sem F12**: botão "Entrar no TeraBox" abre o site numa janela do próprio app; a pessoa entra na conta e o app lê o cookie `ndus` (API de cookies do Tauri 2.13) e procura jsToken/bdstoken na página (plano B: baixa /main com o cookie). O jeito antigo (colar do F12) ficou como opção. | 🟡 **não testado com a conta real** (formato da página do TeraBox não é oficial; se não achar os tokens, a tela avisa) |
+| **Tempos reais das músicas**: botão "Buscar tempos no Deezer" no Repertório (só quem edita músicas), devagar para respeitar o limite do Deezer, salva aos poucos, pode parar. Só aceita quando título (e artista, se houver) batem; sem artista e com gravações de tempos muito diferentes, não chuta. Músicas novas no roteiro entram com a duração real; o Bloco de Louvor soma. Itens dos próximos roteiros ainda em 5:00 são atualizados. | ✅ testes + consulta real ao Deezer (4 de 6 achadas; as 2 restantes eram artistas errados de propósito) |
+
+**Ficou faltando / próximos passos**
+- Rodar o "Buscar tempos no Deezer" no repertório real (1638 músicas ≈ 7–10 min) e revisar as não encontradas.
+- Testar o "Entrar no TeraBox" no app instalado com a conta da igreja.
+- Confirmar no PC da Transmissão que o vídeo interno religa sozinho após reabrir o app.
+- Os testes de login (auth.test.ts) às vezes estouram o tempo nesta máquina, também na versão anterior (instabilidade antiga, não desta versão).
+
+---
+
 ## v0.27.0 — Aba Estudos (músicos) + teste de carga e reforço de estabilidade (23/12/2026)
 
 **SQL novos: 0016 (`20261223000016_estudos_faixas.sql`) e 0017 (`20261223000017_sincronia_leve.sql`)** — rodar na ordem.

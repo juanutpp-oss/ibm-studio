@@ -7,8 +7,7 @@ import {
   type ScheduleStatus, type ServiceItem, type Song, type User,
   SEED_AUDIO_PROFILES, SEED_AVAILABILITIES, SEED_EVENTS, SEED_FIXTURES, SEED_MINISTRIES, SEED_POSITIONS, SEED_PRESETS,
   SEED_SCENES, SEED_SCHEDULES, SEED_SERVICE_ITEMS, SEED_SONGS, SEED_THEMES, SEED_USERS,
-  expandRecurrence, groupServiceItems, normalizeServiceOrder, pollTitle, reorder, uid,
-} from '@ibm/core';
+  expandRecurrence, groupServiceItems, normalizeServiceOrder, pollTitle, reorder, uid, songItemDuration } from '@ibm/core';
 import type { OutboxEntry, Remote, RemoteChange, TableName } from './remote';
 
 type CollectionKey =
@@ -368,7 +367,9 @@ export function createStudioStore(opts: { persistKey?: string } = {}) {
 
           addServiceItem(eventId, item) {
             const list = get().serviceItems.filter((i) => i.event_id === eventId);
-            const row = { duration_sec: 300, ...item, id: uid('si'), event_id: eventId, order_index: list.length } as ServiceItem;
+            // Música sem tempo informado: usa a duração real cadastrada (ou 5 min).
+            const dflt = item.type === 'song' && item.song_id ? songItemDuration(get().songs.find((x) => x.id === item.song_id), item.version_id) : 300;
+            const row = { duration_sec: dflt, ...item, id: uid('si'), event_id: eventId, order_index: list.length } as ServiceItem;
             if (!row.parent_id) { save('serviceItems', row); return row.id; }
             // Item dentro de um bloco: entra logo depois do último item do bloco.
             commitOrder(eventId, normalizeServiceOrder([...list, row]), row.id);

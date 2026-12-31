@@ -174,7 +174,7 @@ export async function addSongFromChat(eventId: ID, songId: ID, songKey: string |
   const song = st.songs.find((s) => s.id === songId);
   if (!song) throw new Error('Música não encontrada no repertório.');
   if (canAddToService(computeAccess(me, st.positions))) {
-    st.addServiceItem(eventId, { type: 'song', title: song.title, song_id: song.id, song_key: songKey, duration_sec: 300 });
+    st.addServiceItem(eventId, { type: 'song', title: song.title, song_id: song.id, song_key: songKey });
     return 'added';
   }
   const sug: SongSuggestion = {
@@ -199,7 +199,7 @@ export async function decideSuggestion(id: ID, approve: boolean): Promise<void> 
     if (error) throw new Error(error.message);
     if (!data?.length) return; // outro líder já decidiu esta sugestão
   }
-  if (approve && song) st.addServiceItem(sug.event_id, { type: 'song', title: song.title, song_id: song.id, song_key: sug.song_key ?? undefined, duration_sec: 300 });
+  if (approve && song) st.addServiceItem(sug.event_id, { type: 'song', title: song.title, song_id: song.id, song_key: sug.song_key ?? undefined });
   useChat.setState((s) => ({ suggestions: upsert(s.suggestions, next) }));
   if (!db) demoSave();
 }
