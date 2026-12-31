@@ -19,3 +19,4 @@ tauri-plugin-opener = "2"
 ibm-native = { path = "../../../crates/ibm-native" }
 reqwest = { version = "0.12", features = ["multipart"] }
 base64 = "0.22"
+sha2 = "0.10"

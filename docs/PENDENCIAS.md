@@ -480,6 +480,29 @@ Relato: em um PC novo (Win 11, Ryzen 5 3600, GTX 1650) o app abria só com a tel
 
 ---
 
+## v0.30.0 — YouTube na aba Estudos + "Para estudo" no Repertório (SQL 0018)
+
+**Estudos: baixar do YouTube (só no app do computador)**
+- Cole o link e clique em "Baixar e separar". O app baixa o áudio, guarda e já separa as faixas.
+- Também dá para clicar em "Usar o vídeo cadastrado da música".
+- Por baixo, usa o yt-dlp (domínio público). O app baixa o yt-dlp das Releases oficiais na 1ª vez e confere o SHA-256 publicado lá.
+  - Ele fica na pasta de dados do app e é baixado de novo depois de 14 dias.
+  - Se um download falhar, o app atualiza o yt-dlp e tenta mais uma vez.
+- Pede o áudio M4A/WebM direto, sem conversão, então não precisa de ffmpeg.
+- O app de exemplo enviado pelo usuário (YoutubeMP3Downloader, MIT) foi só lido, não copiado. Ele é uma janela em Python em volta do yt-dlp.
+- Não testado de verdade: este ambiente não acessa o youtube.com. Conferido só o arquivo de assinaturas (SHA2-256SUMS) e os nomes dos arquivos.
+
+**Todo áudio adicionado fica para a equipe**
+- Vale para o MP3 aberto e para o áudio baixado do YouTube.
+- O Líder do louvor, o Pastor ou o Admin guardam para todos: `song-files/audio/<música>/` + tabela `song_audio` (SQL 0018).
+- Os demais guardam só no aparelho.
+- Ao abrir a música no Estudos, sem faixas, o áudio guardado abre sozinho.
+- Repertório: nova aba **"Para estudo"** com as músicas que têm áudio ou faixas, e ícones em cada linha.
+
+**Falta / atenção**
+- Rodar o SQL 0018 no Supabase.
+- Baixar do YouTube vai contra os termos de uso do YouTube. A responsabilidade pelo uso é da igreja (ver a resposta no chat).
+
 ## v0.29.0
 
 **Estudos**

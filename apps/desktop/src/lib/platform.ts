@@ -157,3 +157,14 @@ export async function onLiveStatus(cb: (e: LiveStatusEvent) => void): Promise<()
   const { listen } = await import('@tauri-apps/api/event');
   return listen<LiveStatusEvent>('live-status', (e) => cb(e.payload));
 }
+
+/** Aba Estudos: baixa o áudio de um vídeo do YouTube pelo yt-dlp (só no app instalado). */
+export async function ytAudio(url: string, onProgress: (p: { phase: 'install' | 'download'; pct: number }) => void): Promise<Uint8Array> {
+  if (!isTauri()) throw new Error('Baixar do YouTube só funciona no app instalado no computador.');
+  const { listen } = await import('@tauri-apps/api/event');
+  const off = await listen<{ phase: 'install' | 'download'; pct: number }>('yt-progress', (e) => onProgress(e.payload));
+  try {
+    const buf = await invoke<ArrayBuffer>('yt_audio', { url });
+    return new Uint8Array(buf);
+  } finally { off(); }
+}

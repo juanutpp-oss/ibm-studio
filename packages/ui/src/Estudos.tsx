@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { AudioLines, FileAudio, Headphones, Loader2, Minus, Pause, Play, Plus, Repeat, RotateCcw, Rewind, FastForward, Search, Trash2, Wand2, Youtube } from 'lucide-react';
 import { canEditSongs, canStudy, chordsInKey, detectChordsKey, formatClock, songVersions, transposeKey, type Song } from '@ibm/core';
 import {
-  STEM_HINTS, STEM_KEYS, STEM_LABELS, canSeparateHere, decodeStem, deleteStemSet, fetchStem, saveStemSet, separateStems, saveLocalStems, loadLocalStems, deleteLocalStems,
+  STEM_HINTS, STEM_KEYS, STEM_LABELS, canSeparateHere, decodeStem, deleteStemSet, fetchStem, saveStemSet, separateStems, saveLocalStems, loadLocalStems, deleteLocalStems, useSongAudio, saveSongAudio, deleteSongAudio, saveLocalAudio, loadLocalAudio, deleteLocalAudio, canDownloadYoutube, downloadYoutubeAudio, sniffAudioMime,
   upcomingEvents, useStems, useStudio, type SeparateProgress, type StemKey,
 } from '@ibm/data';
 import { Badge, Button, Card, EmptyState, Input } from './primitives';
@@ -46,6 +46,8 @@ export function Estudos() {
   const studio = useStudio((s) => s);
   const sets = useStems((s) => s.sets);
   const stemsError = useStems((s) => s.error);
+  const audios = useSongAudio((s) => s.sets);
+  const audioError = useSongAudio((s) => s.error);
   const nav = useStudyNav();
   const [songId, setSongId] = useState<string | null>(nav.songId);
   const [q, setQ] = useState('');
@@ -59,9 +61,9 @@ export function Estudos() {
   const list = useMemo(() => {
     const n = q.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const rank = (s: Song) => (next.includes(s.id) ? 0 : sets[s.id] ? 1 : 2);
+    const rank = (s: Song) => (next.includes(s.id) ? 0 : sets[s.id] ? 1 : audios[s.id] ? 2 : 3);
     return songs.filter((s) => !n || norm(`${s.title} ${s.artist}`).includes(n)).sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title)).slice(0, 80);
-  }, [songs, q, next, sets]);
+  }, [songs, q, next, sets, audios]);
 
   if (!canStudy(access)) return <EmptyState icon={<Headphones size={28} />} title="Só para músicos">A aba Estudos é para quem toca ou canta no louvor.</EmptyState>;
   const song = songs.find((s) => s.id === songId) ?? null;
@@ -74,6 +76,7 @@ export function Estudos() {
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar música…" className="pl-8" />
         </div>
         {stemsError && <p className="rounded bg-warn/15 px-2 py-1 text-[11px] text-warn">{stemsError}</p>}
+        {audioError && <p className="rounded bg-warn/15 px-2 py-1 text-[11px] text-warn">{audioError}</p>}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {list.map((s) => (
             <button key={s.id} type="button" onClick={() => setSongId(s.id)} className={cn('flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2', s.id === songId && 'bg-surface-2')}>
@@ -83,12 +86,12 @@ export function Estudos() {
                 <span className="block truncate text-[11px] text-muted">{s.artist}</span>
               </span>
               {next.includes(s.id) && <Badge tone="accent" className="text-[10px]">Culto</Badge>}
-              {sets[s.id] && <AudioLines size={14} className="text-ok" aria-label="Faixas prontas" />}
+              {sets[s.id] ? <AudioLines size={14} className="text-ok" aria-label="Faixas prontas" /> : audios[s.id] && <FileAudio size={14} className="text-accent" aria-label="Áudio disponível" />}
             </button>
           ))}
           {!list.length && <p className="p-3 text-center text-xs text-muted">Nenhuma música.</p>}
         </div>
-        <p className="px-1 text-[10px] text-muted"><AudioLines size={11} className="inline text-ok" /> = faixas separadas prontas</p>
+        <p className="px-1 text-[10px] text-muted"><AudioLines size={11} className="inline text-ok" /> = faixas separadas prontas · <FileAudio size={11} className="inline text-accent" /> = áudio disponível</p>
       </Card>
       <div className="min-h-0 overflow-y-auto">
         {song
@@ -101,6 +104,7 @@ export function Estudos() {
 
 function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Song; versionId?: string; serviceKey?: string; canSave: boolean; onBack: () => void }) {
   const set = useStems((s) => s.sets[song.id]);
+  const teamAudio = useSongAudio((s) => s.sets[song.id]);
   const versions = songVersions(song);
   const version = versions.find((v) => v.id === versionId) ?? versions[0];
   const recKey = version.key || song.original_key || 'C';
@@ -158,14 +162,45 @@ function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Son
     setLoading(null);
   };
 
-  const openFile = async (f: File) => {
-    setError(null); setFile(f); setLoading('Abrindo o arquivo…');
+  /** Abre um áudio para estudar. `persist`: guarda para a equipe (líder) ou neste aparelho (demais). */
+  const openAudio = async (bytes: ArrayBuffer, mime: string, name: string, persist: false | { source: 'file' | 'youtube'; url?: string }): Promise<File | null> => {
+    setError(null); setLoading('Abrindo o áudio…');
+    const f = new File([bytes], name, { type: mime });
     try {
       const e = ensureEngine();
-      const buf = await e.ctx.decodeAudioData(await f.arrayBuffer());
-      await start([buf], [{ key: 'mix', label: 'Música completa', hint: f.name }], 'file');
-    } catch { setError('Não consegui abrir esse arquivo de áudio. Use MP3, WAV, M4A ou OGG.'); }
+      const buf = await e.ctx.decodeAudioData(bytes.slice(0));
+      setFile(f);
+      await start([buf], [{ key: 'mix', label: 'Música completa', hint: name }], 'file');
+      if (persist) {
+        const u8 = new Uint8Array(bytes);
+        await saveLocalAudio(song.id, u8, mime).catch(() => undefined);
+        if (canSave) {
+          setLoading('Guardando o áudio para a equipe…');
+          await saveSongAudio(song.id, u8, mime, buf.duration, persist.source, persist.url)
+            .then(() => setSaved('Áudio guardado: já aparece no Repertório em "Para estudo".'))
+            .catch((err) => setError(`O áudio abriu, mas não foi guardado para a equipe: ${err instanceof Error ? err.message : String(err)} Ele ficou salvo neste aparelho.`));
+        }
+      }
+      setLoading(null);
+      return f;
+    } catch { setError('Não consegui abrir esse áudio. Use MP3, WAV, M4A ou OGG.'); }
     setLoading(null);
+    return null;
+  };
+  const openFile = async (f: File) => { setSaved(null); await openAudio(await f.arrayBuffer(), f.type || 'audio/mpeg', f.name, { source: 'file' }); };
+
+  /** Cola o link do YouTube → baixa o áudio (app do computador) → guarda → já separa as faixas. */
+  const fromYoutube = async (url: string) => {
+    setError(null); setSaved(null); setLoading('Baixando do YouTube…');
+    try {
+      const bytes = await downloadYoutubeAudio(url, (p) => setLoading(p.phase === 'install' ? 'Preparando o baixador (só na 1ª vez)…' : `Baixando do YouTube… ${Math.round(p.pct)}%`));
+      const mime = sniffAudioMime(bytes);
+      const f = await openAudio(bytes.slice().buffer, mime, `${song.title} (YouTube).${mime === 'audio/mp4' ? 'm4a' : 'webm'}`, { source: 'youtube', url });
+      if (f && canSeparateHere()) await separate(f);
+    } catch (err) {
+      setLoading(null);
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const stemTracks = () => STEM_KEYS.map((k) => ({ key: k, label: STEM_LABELS[k], hint: STEM_HINTS[k] }));
@@ -188,12 +223,12 @@ function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Son
     setSaving(false);
   };
 
-  const separate = async () => {
-    if (!file) return;
+  const separate = async (src: File | null = file) => {
+    if (!src) return;
     setError(null); setSaved(null);
     abort.current = new AbortController();
     try {
-      const r = await separateStems(await file.arrayBuffer(), setProg, abort.current.signal);
+      const r = await separateStems(await src.arrayBuffer(), setProg, abort.current.signal);
       setProg({ phase: 'upload', pct: 99, label: 'Guardando…' });
       await saveLocalStems(song.id, r.stems, r.durationSec).catch(() => undefined); // nunca perde o trabalho
       setHeld(r);
@@ -209,7 +244,14 @@ function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Son
   // Sem faixas da equipe: abre as que foram separadas neste aparelho antes.
   useEffect(() => {
     if (set || source) return;
-    void loadLocalStems(song.id).then((h) => { if (h && !source) { setHeld(h); void playHeld(h, 'local'); } }).catch(() => undefined);
+    void loadLocalStems(song.id).then(async (h) => {
+      if (h) { setHeld(h); await playHeld(h, 'local'); return; }
+      // Sem faixas: abre o áudio guardado (da equipe, ou deste aparelho) para estudar ou separar.
+      const team = useSongAudio.getState().sets[song.id];
+      if (team) { setLoading('Baixando o áudio (na 1ª vez)…'); await openAudio(await fetchStem(team.path), team.mime, `${song.title}`, false); return; }
+      const mine = await loadLocalAudio(song.id);
+      if (mine) await openAudio(mine.bytes, mine.mime, song.title, false);
+    }).catch((err) => { setLoading(null); setError(err instanceof Error ? err.message : String(err)); });
   }, [song.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Com faixas prontas da equipe, já carrega.
@@ -247,6 +289,7 @@ function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Son
             {serviceKey && <Badge>Tom do culto: {serviceKey}</Badge>}
             {set && <Badge tone="ok"><AudioLines size={11} /> Faixas da equipe</Badge>}
             {!set && source === 'local' && <Badge tone="warn"><AudioLines size={11} /> Faixas deste aparelho</Badge>}
+            {!set && teamAudio && <Badge tone="accent"><FileAudio size={11} /> Áudio da equipe{teamAudio.source === 'youtube' ? ' (YouTube)' : ''}</Badge>}
           </div>
         </div>
       </div>
@@ -256,7 +299,7 @@ function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Son
         {set && source !== 'team' && <Button size="sm" onClick={() => void loadTeam()} disabled={!!loading || separating}><AudioLines size={14} /> Usar faixas da equipe</Button>}
         <Button size="sm" variant={!set && !held && !file ? 'primary' : 'secondary'} onClick={() => fileInput.current?.click()} disabled={!!loading || separating}><FileAudio size={14} /> Abrir meu arquivo (MP3)</Button>
         {file && source === 'file' && tracks.length === 1 && canSeparateHere() && !separating && (
-          <Button size="sm" variant="primary" onClick={() => void separate()}><Wand2 size={14} /> {canSave ? 'Separar e guardar para a equipe' : 'Separar faixas'}</Button>
+          <Button size="sm" variant="primary" onClick={() => void separate(file)}><Wand2 size={14} /> {canSave ? 'Separar e guardar para a equipe' : 'Separar faixas'}</Button>
         )}
         {held && canSave && source === 'local' && !separating && (
           <Button size="sm" variant="success" disabled={saving} onClick={() => void shareHeld()}>{saving ? <Loader2 size={14} className="animate-spin" /> : <AudioLines size={14} />} Guardar para a equipe</Button>
@@ -267,6 +310,10 @@ function StudyRoom({ song, versionId, serviceKey, canSave, onBack }: { song: Son
         {yt && <Button size="sm" variant="ghost" onClick={() => setShowYt((v) => !v)}><Youtube size={14} /> {showYt ? 'Fechar YouTube' : 'Ouvir no YouTube'}</Button>}
         {set && canSave && !separating && (
           <Button size="sm" variant="ghost" className="ml-auto text-danger" onClick={() => { if (confirm('Apagar as faixas separadas desta música para toda a equipe?')) void deleteStemSet(song.id).catch((err) => setError(String(err))); }}><Trash2 size={14} /> Apagar faixas</Button>
+        )}
+        {canDownloadYoutube() && !separating && <YoutubeRow suggested={yt ? `https://www.youtube.com/watch?v=${yt}` : ''} busy={!!loading} onGo={(u) => void fromYoutube(u)} />}
+        {teamAudio && canSave && !separating && !set && (
+          <Button size="sm" variant="ghost" className="text-danger" onClick={() => { if (confirm('Apagar o áudio desta música guardado para a equipe?')) void deleteSongAudio(song.id).then(() => deleteLocalAudio(song.id)).catch((err) => setError(String(err))); }}><Trash2 size={14} /> Apagar áudio da equipe</Button>
         )}
         {file && tracks.length === 1 && !canSeparateHere() && <p className="w-full text-[11px] text-muted">Separar as faixas só no computador (no celular fica lento demais). Aqui você pode estudar com tom e velocidade.</p>}
         {!set && !file && !held && <p className="w-full text-[11px] text-muted">Ainda não há faixas separadas desta música. Toque em <b>Abrir meu arquivo</b> e escolha o MP3: você já pode estudar com tom e velocidade{canSeparateHere() ? ', e separar voz, bateria, baixo e harmonia' : ''}.</p>}
@@ -374,4 +421,18 @@ function semitonesBetween(from: string, to: string): number {
   if (d > 6) d -= 12;
   if (d < -6) d += 12;
   return d;
+}
+
+/** Campo "cole o link do YouTube" (só no app do computador). */
+function YoutubeRow({ suggested, busy, onGo }: { suggested: string; busy: boolean; onGo: (url: string) => void }) {
+  const [url, setUrl] = useState('');
+  const go = (u: string) => { if (u.trim()) onGo(u.trim()); };
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2 border-t border-line pt-2">
+      <Youtube size={16} className="text-danger" />
+      <Input className="min-w-0 flex-1" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go(url); }} placeholder="Cole o link do YouTube: baixa e já separa as faixas" aria-label="Link do YouTube" disabled={busy} />
+      <Button size="sm" variant="primary" disabled={busy || !url.trim()} onClick={() => go(url)}>Baixar e separar</Button>
+      {suggested && !url && <Button size="sm" variant="ghost" disabled={busy} onClick={() => go(suggested)} title={suggested}>Usar o vídeo cadastrado da música</Button>}
+    </div>
+  );
 }

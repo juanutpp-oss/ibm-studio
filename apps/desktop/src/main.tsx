@@ -7,12 +7,13 @@ import '@fontsource-variable/playfair-display';
 import '@fontsource/bebas-neue';
 import './index.css';
 import { App } from './App';
-import { configureCifraPdf } from '@ibm/data';
+import { configureCifraPdf, setYoutubeDownloader } from '@ibm/data';
 import { loadPdfjs } from './features/projecao/pdfDecks';
 configureCifraPdf(loadPdfjs);
 import { OutputWindow } from './features/projecao/OutputWindow';
 import { setupCloud } from './lib/cloud';
-import { openExternal } from './lib/platform';
+import { isTauri, openExternal, ytAudio } from './lib/platform';
+if (isTauri()) setYoutubeDownloader(ytAudio);
 import { setExternalOpener, setRoteiroMediaPicker } from '@ibm/ui';
 import { mediaRef, saveMedia } from './features/projecao/mediaLibrary';
 

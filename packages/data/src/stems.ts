@@ -210,3 +210,103 @@ export async function deleteLocalStems(songId: string): Promise<void> {
   const cache = await caches.open(LOCAL).catch(() => null);
   for (const k of [...STEM_KEYS, 'meta']) await cache?.delete(localKey(songId, k));
 }
+
+/* ---------- Áudio da música para estudo (MP3 aberto ou baixado do YouTube) — SQL 0018 ---------- */
+export interface SongAudio {
+  song_id: string;
+  /** caminho no Storage `song-files/audio/<música>/...` ou blob: URL (demonstração) */
+  path: string;
+  mime: string;
+  source: 'file' | 'youtube';
+  source_url?: string | null;
+  duration_sec: number;
+  created_at?: string;
+}
+interface AudioState { sets: Record<string, SongAudio>; error: string | null }
+export const useSongAudio = create<AudioState>(() => ({ sets: {}, error: null }));
+
+export async function loadSongAudio(): Promise<void> {
+  const c = cloudDb();
+  if (!c) return;
+  const { data, error } = await c.from('song_audio').select('song_id, path, mime, source, source_url, duration_sec, created_at');
+  if (error) {
+    useSongAudio.setState({ error: /relation .*song_audio|does not exist|schema cache/i.test(error.message) ? 'Falta rodar o SQL 0018 no Supabase (áudio para estudo).' : error.message });
+    return;
+  }
+  useSongAudio.setState({ error: null, sets: Object.fromEntries((data as SongAudio[]).map((s) => [s.song_id, s])) });
+}
+useAuth.subscribe((s, prev) => { if (s.status !== prev.status) void loadSongAudio(); });
+
+const audioExt = (mime: string) => (/mp4|m4a|aac/.test(mime) ? 'm4a' : /webm/.test(mime) ? 'webm' : /ogg|opus/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : /flac/.test(mime) ? 'flac' : 'mp3');
+
+/** Guarda o áudio original da música para toda a equipe (Pastor/Admin/Líder do louvor). */
+export async function saveSongAudio(songId: string, bytes: Uint8Array, mime: string, durationSec: number, source: SongAudio['source'], sourceUrl?: string): Promise<SongAudio> {
+  if (bytes.byteLength > 50 * 1024 * 1024) throw new Error('Áudio grande demais para guardar (máximo 50 MB).');
+  const c = cloudDb() as SupabaseClient | null;
+  const old = useSongAudio.getState().sets[songId];
+  const type = mime || 'audio/mpeg';
+  let path: string;
+  if (!c) path = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+  else {
+    path = `audio/${songId}/${Date.now()}.${audioExt(type)}`;
+    const { error } = await c.storage.from(BUCKET).upload(path, new Blob([bytes as BlobPart], { type }), { contentType: type, upsert: false });
+    if (error) throw new Error(/row-level security|unauthorized|403/i.test(error.message) ? 'Só o Líder do louvor, o Pastor ou o Admin podem guardar áudio para a equipe.' : error.message);
+  }
+  const row: SongAudio = { song_id: songId, path, mime: type, source, source_url: sourceUrl ?? null, duration_sec: Math.round(durationSec), created_at: new Date().toISOString() };
+  if (c) {
+    const { error } = await c.from('song_audio').upsert(row);
+    if (error) {
+      await c.storage.from(BUCKET).remove([path]).catch(() => undefined);
+      throw new Error(/relation .*song_audio|does not exist|schema cache/i.test(error.message) ? 'Falta rodar o SQL 0018 no Supabase.' : error.message);
+    }
+    if (old && old.path !== path) await c.storage.from(BUCKET).remove([old.path]).catch(() => undefined);
+  }
+  useSongAudio.setState((s) => ({ sets: { ...s.sets, [songId]: row } }));
+  return row;
+}
+
+export async function deleteSongAudio(songId: string): Promise<void> {
+  const c = cloudDb() as SupabaseClient | null;
+  const old = useSongAudio.getState().sets[songId];
+  if (!old) return;
+  if (c) {
+    const { error } = await c.from('song_audio').delete().eq('song_id', songId);
+    if (error) throw new Error(error.message);
+    await c.storage.from(BUCKET).remove([old.path]).catch(() => undefined);
+  }
+  useSongAudio.setState((s) => { const sets = { ...s.sets }; delete sets[songId]; return { sets }; });
+}
+
+/** Áudio guardado só neste aparelho (quem não é líder, ou se o envio falhar). */
+export async function saveLocalAudio(songId: string, bytes: Uint8Array, mime: string): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  const cache = await caches.open(LOCAL);
+  await cache.put(localKey(songId, 'audio'), new Response(bytes.slice().buffer, { headers: { 'content-type': mime || 'audio/mpeg' } }));
+}
+export async function loadLocalAudio(songId: string): Promise<{ bytes: ArrayBuffer; mime: string } | null> {
+  if (typeof caches === 'undefined') return null;
+  const r = await (await caches.open(LOCAL).catch(() => null))?.match(localKey(songId, 'audio'));
+  return r ? { bytes: await r.arrayBuffer(), mime: r.headers.get('content-type') ?? 'audio/mpeg' } : null;
+}
+export async function deleteLocalAudio(songId: string): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  await (await caches.open(LOCAL).catch(() => null))?.delete(localKey(songId, 'audio'));
+}
+
+/* ---------- Baixar do YouTube (só no app do computador: o Tauri registra a função) ---------- */
+export type YoutubeProgress = { phase: 'install' | 'download'; pct: number };
+type YoutubeDownloader = (url: string, onProgress: (p: YoutubeProgress) => void) => Promise<Uint8Array>;
+let ytDownloader: YoutubeDownloader | null = null;
+export function setYoutubeDownloader(fn: YoutubeDownloader | null): void { ytDownloader = fn; }
+export const canDownloadYoutube = (): boolean => !!ytDownloader;
+export function downloadYoutubeAudio(url: string, onProgress: (p: YoutubeProgress) => void): Promise<Uint8Array> {
+  if (!ytDownloader) return Promise.reject(new Error('Baixar do YouTube só funciona no app do computador.'));
+  return ytDownloader(url, onProgress);
+}
+/** M4A começa com "ftyp" no byte 4; WebM com 1A 45 DF A3. */
+export function sniffAudioMime(b: Uint8Array): string {
+  if (b.length > 8 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) return 'audio/mp4';
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'audio/webm';
+  if (b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53) return 'audio/ogg';
+  return 'audio/mpeg';
+}

@@ -1,8 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, Copy, ExternalLink, FileUp, Folder, Hand, ImagePlus, Loader2, Paperclip, Pencil, Plus, Search, Trash2, User, X, Zap,
-  MoreVertical, ListPlus, Clock,
-} from 'lucide-react';
+  MoreVertical, ListPlus, Clock, AudioLines, FileAudio, Headphones } from 'lucide-react';
 import {
   ALL_KEYS, NOTES_MAX, SONG_TAGS, isSameSong, VERSION_NAME_MAX, formatClock, newVersion, parseImportLines, songVersions, suggestReferences,
   syncLegacyFields, tapTempo, uid, type Song, type SongAttachment, type SongVersion,
@@ -11,8 +10,7 @@ import {
 } from '@ibm/core';
 import {
   coverFromFile, emptySong, removeSongFile, searchLyrics, searchTracks, songFromHit, trackBpm, uploadSongFile, useStudio, type TrackHit,
-  studioStore, fillSongDurations, songsWithoutDuration, type DurationProgress,
-} from '@ibm/data';
+  studioStore, fillSongDurations, songsWithoutDuration, type DurationProgress, useStems, useSongAudio } from '@ibm/data';
 import { Badge, Button, Dialog, Field, Input, Segmented, Select, Textarea } from './primitives';
 import { cn } from './cn';
 import { openExternal } from './external';
@@ -34,7 +32,7 @@ function Counter({ value, max }: { value: string; max: number }) {
 // Lista do repertório
 // =====================================================================================
 
-type Tab = 'musicas' | 'pastas' | 'artistas';
+type Tab = 'musicas' | 'estudo' | 'pastas' | 'artistas';
 
 /** Letra automática (LRCLIB). Em caso de erro ou sem correspondência, devolve null. */
 async function findLyrics(title: string, artist: string): Promise<string | null> {
@@ -48,6 +46,9 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(150); // desenha aos poucos (repertórios grandes, ex.: 1500 músicas)
   const [tab, setTab] = useState<Tab>('musicas');
+  const stemSets = useStems((x) => x.sets);
+  const audioSets = useSongAudio((x) => x.sets);
+  const studyCount = songs.filter((s) => stemSets[s.id] || audioSets[s.id]).length;
   const [filter, setFilter] = useState<{ kind: 'folder' | 'artist'; value: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<Song | null>(null);
@@ -75,6 +76,7 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
 
   const nq = norm(q.trim());
   const visible = sorted.filter((s) => {
+    if (tab === 'estudo' && !stemSets[s.id] && !audioSets[s.id]) return false;
     if (filter?.kind === 'folder' && (s.folder?.trim() || 'Sem pasta') !== filter.value) return false;
     if (filter?.kind === 'artist' && (s.artist.trim() || 'Sem artista') !== filter.value) return false;
     if (!nq) return true;
@@ -91,9 +93,10 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
         </div>
         {writable && <Button variant="primary" onClick={() => setAdding(true)}><Plus size={15} /> Música</Button>}
       </div>
-      <Segmented value={tab} onChange={(t) => { setTab(t); if (t !== 'musicas') setFilter(null); }} className="w-full [&>button]:flex-1"
+      <Segmented value={tab} onChange={(t) => { setTab(t); if (t !== 'musicas' && t !== 'estudo') setFilter(null); }} className="w-full [&>button]:flex-1"
         options={[
           { value: 'musicas', label: <>Músicas <span className="text-accent">{songs.length}</span></> },
+          { value: 'estudo', label: <span title="Músicas com áudio ou faixas separadas para estudar"><Headphones size={12} className="mr-1 inline" />Para estudo <span className="text-accent">{studyCount}</span></span> },
           { value: 'pastas', label: <>Pastas <span className="text-accent">{folders.length}</span></> },
           { value: 'artistas', label: <>Artistas <span className="text-accent">{artists.length}</span></> },
         ]} />
@@ -110,7 +113,8 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
       )}
 
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
-        {tab === 'musicas' && visible.slice(0, limit).map((s) => {
+        {tab === 'estudo' && !visible.length && <p className="p-6 text-center text-sm text-muted">Nenhuma música com áudio para estudo ainda. Na aba <b>Estudos</b>, abra o MP3 ou cole o link do YouTube da música.</p>}
+        {(tab === 'musicas' || tab === 'estudo') && visible.slice(0, limit).map((s) => {
           const vs = songVersions(s);
           const tags = [...new Set(vs.flatMap((v) => v.tags))];
           return (
@@ -124,7 +128,10 @@ export function RepertoireList({ writable, selectedId, onOpen, className }: {
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <span className="flex items-center gap-1">{vs[0].duration_sec > 0 && <span className="text-[11px] text-muted tabular-nums">{formatClock(vs[0].duration_sec)}</span>}<span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-bold">{vs[0].key}</span></span>
-                  <RefIcons song={s} />
+                  <span className="flex items-center gap-1">
+                    {stemSets[s.id] ? <span title="Faixas separadas prontas (Estudos)"><AudioLines size={13} className="text-ok" /></span> : audioSets[s.id] && <span title="Áudio disponível para estudo"><FileAudio size={13} className="text-accent" /></span>}
+                    <RefIcons song={s} />
+                  </span>
                 </div>
               </button>
               {writable && (

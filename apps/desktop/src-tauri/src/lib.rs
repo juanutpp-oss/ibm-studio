@@ -1,3 +1,4 @@
+mod yt;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -310,7 +311,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState { artnet: Mutex::new(None) })
         .manage(LiveState::default())
-        .invoke_handler(tauri::generate_handler![artnet_send, tcp_ping, tb_http, tb_login_open, tb_login_poll, tb_login_close, rec_open, rec_write, live_start, live_write, live_stop])
+        .invoke_handler(tauri::generate_handler![artnet_send, tcp_ping, tb_http, tb_login_open, tb_login_poll, tb_login_close, rec_open, rec_write, live_start, live_write, live_stop, yt::yt_audio])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o IBM Studio")
         .run(|app, event| {
